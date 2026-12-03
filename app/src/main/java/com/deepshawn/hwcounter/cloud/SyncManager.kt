@@ -4,7 +4,9 @@ import android.content.Context
 import android.os.Build
 import com.deepshawn.hwcounter.data.AppData
 import com.deepshawn.hwcounter.data.SchoolClass
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -38,6 +41,7 @@ data class SyncState(
     val publicRead: Boolean? = null,
     /** 凭邀请码注册的普通用户（只读查看老师的数据、模拟炒股）；老师账号为 null */
     val member: MemberInfo? = null,
+    val accountId: String? = null,
 )
 
 /** 普通用户的身份（登录后从 hw_me 取得） */
@@ -65,8 +69,10 @@ private data class SyncMeta(
  * - 云端变了、本地没改 → 下载覆盖
  * - 两边都改了 → 冲突，让老师选“用云端 / 用本机 / 合并”
  */
-class SyncManager(
-    ctx: Context,
+class SyncManager internal constructor(
+    private val file: File,
+    private val device: String,
+    baseUrl: String,
     private val scope: CoroutineScope,
     private val json: Json,
     private val current: () -> AppData,
@@ -74,14 +80,24 @@ class SyncManager(
     /** 登录（true）/ 退出（false）时通知：切换可编辑数据与预览数据 */
     private val onAuthChanged: suspend (Boolean) -> Unit,
 ) {
-    private val file = File(ctx.filesDir, "cloud_sync.json")
+    constructor(
+        ctx: Context, scope: CoroutineScope, json: Json, current: () -> AppData,
+        apply: (AppData) -> Unit, onAuthChanged: suspend (Boolean) -> Unit,
+    ) : this(File(ctx.filesDir, "cloud_sync.json"), "Android · ${Build.MANUFACTURER} ${Build.MODEL}".take(60),
+        CloudConfig.URL, scope, json, current, apply, onAuthChanged)
+
     private val metaJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private var meta: SyncMeta = runCatching { metaJson.decodeFromString<SyncMeta>(file.readText()) }.getOrDefault(SyncMeta())
-    private val device = "Android · ${Build.MANUFACTURER} ${Build.MODEL}".take(60)
+    @Volatile private var meta: SyncMeta = runCatching { metaJson.decodeFromString<SyncMeta>(file.readText()) }.getOrDefault(SyncMeta())
     private val lock = Mutex()
     private var pending: Job? = null
+    private var initialSync: Job? = null
 
-    val client = CloudClient(loadSession = { meta.session }, saveSession = { s -> setMeta(meta.copy(session = s)) })
+    val client = CloudClient(loadSession = { meta.session }, saveSession = ::saveSession, baseUrl = baseUrl,
+        onSessionExpired = {
+            scope.launch {
+                if (!loggedIn) finishSignOut("登录已过期，请重新登录", error = true)
+            }
+        })
 
     private val _state = MutableStateFlow(stateFromMeta())
     val state: StateFlow<SyncState> = _state.asStateFlow()
@@ -92,41 +108,66 @@ class SyncManager(
     ) = SyncState(
         email = CloudConfig.displayEmail(meta.session?.email), busy = busy, message = msg, error = error,
         version = meta.baseVersion, lastSyncAt = meta.lastSyncAt, auto = meta.auto,
-        conflict = conflict, conflictVersion = conflictVersion, member = meta.member,
+        conflict = conflict, conflictVersion = conflictVersion, member = meta.member, accountId = accountId,
     )
 
-    private fun setMeta(m: SyncMeta) {
-        meta = m
-        runCatching { file.writeText(metaJson.encodeToString(m)) }
+    @Synchronized
+    private fun updateMeta(change: (SyncMeta) -> SyncMeta) {
+        meta = change(meta)
+        runCatching { file.writeText(metaJson.encodeToString(meta)) }
+    }
+
+    private fun saveSession(session: Session?) = updateMeta { previous ->
+        if (session == null || session.userId != previous.session?.userId) {
+            val member = session?.takeIf { CloudConfig.isMemberEmail(it.email) }?.let {
+                val username = it.email.substringBefore('@')
+                MemberInfo("", username, username)
+            }
+            SyncMeta(session = session, auto = previous.auto, member = member)
+        } else previous.copy(session = session)
     }
 
     /** 更新提示文字，保留尚未处理的冲突与预览开关状态 */
     private fun post(msg: String, error: Boolean = false, busy: Boolean = false) {
         val c = _state.value
-        _state.value = stateFromMeta(msg, error, busy, c.conflict, c.conflictVersion).copy(publicRead = c.publicRead)
+        val next = stateFromMeta(msg, error, busy)
+        _state.value = if (next.accountId == c.accountId) {
+            next.copy(conflict = c.conflict, conflictVersion = c.conflictVersion, publicRead = c.publicRead)
+        } else next
     }
 
     val loggedIn: Boolean get() = meta.session != null
+    val accountId: String? get() = meta.session?.userId
     /** 登录的是普通用户：只读，不上传 */
     val isMember: Boolean get() = meta.member != null
     val member: MemberInfo? get() = meta.member
 
     /** 登录后查身份；查不到（网络问题）时按邮箱判断，普通用户的管理员 id 下次再补 */
     private suspend fun loadIdentity() {
-        val me = runCatching { Trade.me(client) }.getOrNull()
+        val expected = accountId ?: return
+        val me = try {
+            Trade.me(client)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: CloudException) {
+            null
+        }
+        if (accountId != expected) return
         val m = when {
             me != null && me.isMember -> MemberInfo(me.adminId ?: "", me.username, me.name, me.status == "active")
             me != null -> null
             CloudConfig.isMemberEmail(meta.session?.email) -> meta.member ?: MemberInfo("", meta.session?.email?.substringBefore("@") ?: "", "")
             else -> null
         }
-        setMeta(meta.copy(member = m))
+        updateMeta { if (it.session?.userId == expected) it.copy(member = m) else it }
     }
 
     /** 普通用户：重新读取身份（余额、是否被停用） */
     suspend fun refreshMember(): MemberInfo? {
-        if (!loggedIn || !isMember) return null
+        val expected = accountId ?: return null
+        if (!isMember) return null
         loadIdentity()
+        if (accountId != expected) return null
         post(_state.value.message)
         return meta.member
     }
@@ -134,18 +175,23 @@ class SyncManager(
     /** 普通用户：读取所属老师的班级数据（只读） */
     suspend fun pullMemberData(): AppData? {
         var m = meta.member ?: return null
-        if (m.adminId.isBlank()) { loadIdentity(); m = meta.member ?: return null }
+        if (m.adminId.isBlank()) {
+            refreshMember()
+            m = meta.member ?: return null
+        }
         if (!m.active || m.adminId.isBlank()) return null
         return client.pullOf(m.adminId)?.let { decode(it.data) }
     }
 
     /** 凭邀请码注册普通用户并登录 */
     suspend fun registerWithInvite(code: String, username: String, password: String, name: String) {
+        initialSync?.cancel()
         post("正在注册…", busy = true)
         try {
             client.registerWithInvite(code, username, password, name)
-            setMeta(meta.copy(baseVersion = 0, syncedHash = "", lastSyncAt = 0))
-            loadIdentity()
+            updateMeta { it.copy(baseVersion = 0, syncedHash = "", lastSyncAt = 0) }
+            // 邀请码账号由 Auth 签发内部邮箱，立即进入只读模式，预览任务再读取所属老师。
+            if (!isMember) loadIdentity()
             onAuthChanged(true)
             post("注册成功，已登录：${meta.member?.name ?: username}")
         } catch (e: Exception) {
@@ -187,28 +233,35 @@ class SyncManager(
     /** 上传前去掉只属于本机的东西（AI API Key） */
     private fun strip(d: AppData) = d.copy(settings = d.settings.copy(ai = d.settings.ai.copy(apiKey = "")))
 
-    private fun hash(d: AppData): String {
+    private suspend fun hash(d: AppData): String = withContext(Dispatchers.Default) {
         val bytes = MessageDigest.getInstance("SHA-256").digest(json.encodeToString(strip(d)).toByteArray())
-        return bytes.joinToString("") { "%02x".format(it) }.take(32)
+        bytes.joinToString("") { "%02x".format(it) }.take(32)
     }
 
     /** 收到云端数据后保留本机的 API Key */
     private fun withLocalKey(remote: AppData, local: AppData) =
         remote.copy(settings = remote.settings.copy(ai = remote.settings.ai.copy(apiKey = local.settings.ai.apiKey)))
 
-    private fun decode(e: JsonElement): AppData = json.decodeFromJsonElement(e)
+    private suspend fun decode(e: JsonElement): AppData = withContext(Dispatchers.Default) { json.decodeFromJsonElement(e) }
+
+    /** 登录页成功后会出栈；首次同步绑定 ViewModel，并在账号切换时取消。 */
+    private fun startInitialSync() {
+        initialSync = scope.launch { syncNow() }
+    }
 
     // ---------------- 账号 ----------------
     suspend fun signIn(email: String, password: String) {
+        initialSync?.cancel()
         post("正在登录…", busy = true)
         try {
             client.signIn(email, password)
             // 新账号/新设备：基于版本 0 开始，第一次同步会判断要不要合并
-            setMeta(meta.copy(baseVersion = 0, syncedHash = "", lastSyncAt = 0))
-            loadIdentity()
+            updateMeta { it.copy(baseVersion = 0, syncedHash = "", lastSyncAt = 0) }
+            // 邀请码账号由 Auth 签发内部邮箱，立即进入只读模式，预览任务再读取所属老师。
+            if (!isMember) loadIdentity()
             onAuthChanged(true)
             post(if (isMember) "登录成功（普通用户：只读查看，可模拟炒股）" else "登录成功")
-            if (!isMember) syncNow()
+            if (!isMember) startInitialSync()
         } catch (e: Exception) {
             post(e.message ?: "登录失败", error = true)
             throw e
@@ -217,14 +270,15 @@ class SyncManager(
 
     /** 返回 true 表示已直接登录；false 表示需要先去邮箱验证 */
     suspend fun signUp(email: String, password: String): Boolean {
+        initialSync?.cancel()
         post("正在注册…", busy = true)
         try {
             val s = client.signUp(email, password)
             return if (s != null) {
-                setMeta(meta.copy(baseVersion = 0, syncedHash = "", lastSyncAt = 0))
+                updateMeta { it.copy(baseVersion = 0, syncedHash = "", lastSyncAt = 0) }
                 onAuthChanged(true)
                 post("注册成功")
-                syncNow()
+                startInitialSync()
                 true
             } else {
                 post("注册成功！请到邮箱 $email 点确认链接，然后回来登录")
@@ -247,14 +301,24 @@ class SyncManager(
     }
 
     suspend fun signOut() {
+        initialSync?.cancel()
+        pending?.cancel()
         client.signOut()
-        setMeta(SyncMeta(auto = meta.auto))
-        _state.value = SyncState(auto = meta.auto, message = "已退出登录，回到预览模式（本机数据保留）")
+        if (!loggedIn) finishSignOut("已退出登录，回到预览模式（本机数据保留）")
+    }
+
+    private suspend fun finishSignOut(message: String, error: Boolean = false) {
+        initialSync?.cancel()
+        pending?.cancel()
+        hasMembersAt = 0
+        hasMembers = false
+        lastQuotesHash = ""
+        _state.value = SyncState(auto = meta.auto, message = message, error = error)
         onAuthChanged(false)
     }
 
     fun setAuto(on: Boolean) {
-        setMeta(meta.copy(auto = on))
+        updateMeta { it.copy(auto = on) }
         post(if (on) "已开启自动同步" else "已关闭自动同步")
         if (on) schedule(500)
     }
@@ -298,8 +362,14 @@ class SyncManager(
                 // 云端更新了
                 !localChanged || localEmpty -> {
                     val r = withLocalKey(decode(remote.data), local)
+                    val remoteHash = hash(r)
+                    if (current() !== local) {
+                        post("本机数据已变更，正在重新比对…", busy = true)
+                        schedule(300)
+                        return
+                    }
                     apply(r)
-                    setMeta(meta.copy(baseVersion = remote.version, syncedHash = hash(r), lastSyncAt = System.currentTimeMillis()))
+                    updateMeta { it.copy(baseVersion = remote.version, syncedHash = remoteHash, lastSyncAt = System.currentTimeMillis()) }
                     post("已从云端更新（来自 ${remote.device ?: "其它设备"}）")
                 }
                 else -> {
@@ -309,6 +379,8 @@ class SyncManager(
             }
             ensurePreviewDefault()
             if (_state.value.conflict == null) publishPrices(current())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: ConflictException) {
             // 上传瞬间被其它设备抢先：下一轮会走冲突/下载逻辑
             post("云端刚被其它设备更新，正在重新比对…", busy = true)
@@ -319,13 +391,14 @@ class SyncManager(
     }
 
     private suspend fun upload(local: AppData, localHash: String, base: Long) {
-        val v = client.push(json.encodeToJsonElement(strip(local)), base, device)
-        setMeta(meta.copy(baseVersion = v, syncedHash = localHash, lastSyncAt = System.currentTimeMillis()))
+        val payload = withContext(Dispatchers.Default) { json.encodeToJsonElement(strip(local)) }
+        val v = client.push(payload, base, device)
+        updateMeta { it.copy(baseVersion = v, syncedHash = localHash, lastSyncAt = System.currentTimeMillis()) }
         post("已上传到云端")
     }
 
     private fun done(msg: String) {
-        setMeta(meta.copy(lastSyncAt = System.currentTimeMillis()))
+        updateMeta { it.copy(lastSyncAt = System.currentTimeMillis()) }
         post(msg)
     }
 
@@ -340,7 +413,8 @@ class SyncManager(
                 when (choice) {
                     0 -> {
                         apply(remote)
-                        setMeta(meta.copy(baseVersion = st.conflictVersion, syncedHash = hash(remote), lastSyncAt = System.currentTimeMillis()))
+                        val remoteHash = hash(remote)
+                        updateMeta { it.copy(baseVersion = st.conflictVersion, syncedHash = remoteHash, lastSyncAt = System.currentTimeMillis()) }
                         post("已使用云端数据（本机旧数据可在“撤销”或历史版本中找回）")
                     }
                     1 -> upload(local, hash(local), st.conflictVersion)
@@ -364,14 +438,14 @@ class SyncManager(
     private suspend fun ensurePreviewDefault() {
         if (meta.previewInit || _state.value.conflict != null) return
         runCatching { client.setPublic(true) }.onSuccess {
-            setMeta(meta.copy(previewInit = true))
+            updateMeta { it.copy(previewInit = true) }
             _state.value = _state.value.copy(publicRead = true)
         }
     }
 
     suspend fun setPublic(flag: Boolean) {
         client.setPublic(flag)
-        setMeta(meta.copy(previewInit = true))
+        updateMeta { it.copy(previewInit = true) }
         _state.value = _state.value.copy(publicRead = flag)
         post(if (flag) "已开放未登录预览" else "已关闭预览，数据恢复私密")
     }

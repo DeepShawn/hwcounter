@@ -13,8 +13,8 @@ android {
         applicationId = "com.deepshawn.hwcounter"
         minSdk = 26
         targetSdk = 35
-        versionCode = 63
-        versionName = "2.27.0"
+        versionCode = 64
+        versionName = "2.27.1"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -87,6 +87,7 @@ if (shots) {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     if (shots) {
         testImplementation("org.robolectric:robolectric:4.16")
         testImplementation("androidx.compose.ui:ui-test-junit4")

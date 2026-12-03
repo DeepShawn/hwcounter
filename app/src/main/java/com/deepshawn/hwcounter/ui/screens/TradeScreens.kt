@@ -13,11 +13,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,13 +40,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deepshawn.hwcounter.cloud.CloudClient
+import com.deepshawn.hwcounter.cloud.OrderOutcomeUnknownException
 import com.deepshawn.hwcounter.cloud.Trade
 import com.deepshawn.hwcounter.data.AppData
 import com.deepshawn.hwcounter.data.AppViewModel
@@ -61,7 +67,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
 import com.deepshawn.hwcounter.ui.components.MiuixPage
 import com.deepshawn.hwcounter.ui.components.group
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -75,49 +83,85 @@ private fun sgn(x: Double) = (if (x > 0.005) "+" else if (x < -0.005) "-" else "
 private fun day(iso: String) = iso.take(10)
 
 /** 炒股页面的数据（从云端读取） */
-internal class TradeData(
-    val me: Trade.Me? = null,
+internal data class TradeData(
+    val me: Trade.Me,
     val prices: List<Trade.Price> = emptyList(),
     val positions: List<Trade.Position> = emptyList(),
-    val orders: List<Trade.Order> = emptyList(),
     val fills: List<Trade.Fill> = emptyList(),
     val cash: List<Trade.CashLog> = emptyList(),
     val ranks: List<Trade.Rank> = emptyList(),
+    val detailsLoaded: Boolean = false,
 )
 
-/** 只看这个班的股票（股票代码里带学生 id 或班级 id） */
-private fun inClass(c: SchoolClass, symbol: String): Boolean {
-    Trade.studentOf(symbol)?.let { id -> return c.students.any { it.id == id } }
-    Trade.groupOf(symbol)?.let { (cid, _) -> return cid == c.id }
-    return false
-}
+private val stockKinds = listOf("C", "A", "GC", "GA")
+
+@Composable
+private fun rememberClassPrices(prices: List<Trade.Price>, c: SchoolClass?): List<Trade.Price> =
+    remember(prices, c?.id, c?.students) {
+        val students = c?.students?.mapTo(HashSet()) { it.id }
+        prices.filter { price ->
+            price.active && (c == null || Trade.studentOf(price.symbol) in students.orEmpty() ||
+                Trade.groupOf(price.symbol)?.first == c.id)
+        }.sortedByDescending { it.price }
+    }
 
 /** 统计 → 股票 → 炒股 */
-fun LazyListScope.tradeSections(vm: AppViewModel, data: AppData, c: SchoolClass) {
+fun LazyListScope.tradeSections(vm: AppViewModel, data: AppData, c: SchoolClass?) {
     item(key = "trade-panel") { TradePanel(vm, data, c) }
 }
 
 @Composable
-private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass) {
+private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass?) {
     val kit = LocalKit.current
     val scope = rememberCoroutineScope()
     val colors = MiuixTheme.colorScheme
     val st by vm.sync.state.collectAsState()
-    // 先显示上次读到的数据（离开再回来不再空白等待），后台刷新
-    var td by remember { mutableStateOf(if (st.email != null) TradeCache.data else null) }
-    var err by remember { mutableStateOf("") }
+    val accountId = st.accountId
+    var td by remember(accountId) { mutableStateOf(TradeCache.forAccount(accountId)) }
+    var err by remember(accountId) { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     fun order(p: Trade.Price?, side: String) = kit.nav.push(Route.TradeOrder(p?.symbol, side))
-    var tab by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
-    val loggedIn = st.email != null
-    val member = st.member
+    var tab by androidx.compose.runtime.saveable.rememberSaveable(accountId) { mutableIntStateOf(0) }
+    val loggedIn = accountId != null
 
-    LaunchedEffect(st.email, tick, tradeTick.intValue) {
-        if (!loggedIn) { td = null; TradeCache.clear(); return@LaunchedEffect }
-        TradeCache.data?.let { td = it }
+    LaunchedEffect(accountId, tick, tradeTick.intValue) {
+        if (accountId == null) return@LaunchedEffect
+        if (TradeCache.reviewOrdersFor == accountId) {
+            tab = 1
+            TradeCache.reviewOrdersFor = null
+        }
         err = ""
-        runCatching { TradeCache.load(vm.sync.client) }
-            .onSuccess { td = it }.onFailure { err = it.message ?: "读取失败" }
+        try {
+            val core = loadTradeAccount(vm.sync.client, accountId)
+            if (vm.sync.accountId != accountId) return@LaunchedEffect
+            td = core
+            TradeCache.save(core)
+            val full = loadTradeHistory(vm.sync.client, core)
+            if (vm.sync.accountId == accountId) {
+                td = full
+                TradeCache.save(full)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            err = e.message ?: "读取失败"
+        }
+    }
+
+    // 核对订单只依赖自己的委托。即便排行或资金流水接口出错，也能查看下单结果。
+    var orders by remember(accountId) { mutableStateOf<List<Trade.Order>?>(null) }
+    var orderError by remember(accountId) { mutableStateOf("") }
+    LaunchedEffect(accountId, tab, tick, tradeTick.intValue) {
+        if (accountId == null || tab != 1) return@LaunchedEffect
+        orderError = ""
+        try {
+            val rows = Trade.orders(vm.sync.client, accountId)
+            if (vm.sync.accountId == accountId) orders = rows
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            orderError = e.message ?: "读取委托失败"
+        }
     }
 
     Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -132,13 +176,16 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass) {
             }
             return@Column
         }
-        if (err.isNotBlank()) Text(err, color = colors.error, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 4.dp))
-        val d = td ?: run { Text("正在读取…", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = colors.onSurfaceVariantSummary); return@Column }
-        val prices = d.prices.filter { it.active && inClass(c, it.symbol) }
-        val priceOf = d.prices.associateBy { it.symbol }
+        if (err.isNotBlank()) TradeReadError(err) { tick++ }
+        val d = td ?: run {
+            if (err.isBlank()) Text("正在读取账户和行情…", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center)
+            return@Column
+        }
+        val prices = rememberClassPrices(d.prices, c)
+        val priceOf = remember(d.prices) { d.prices.associateBy { it.symbol } }
         val updated = d.prices.maxOfOrNull { it.updatedAt }?.let { day(it) }
 
-        if (d.me?.isMember != true) {
+        if (!d.me.isMember) {
             // ---------- 管理员（老师） ----------
             HCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -152,7 +199,7 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass) {
                     }
                 }
             }
-            Leaderboard(d.ranks, null)
+            if (d.detailsLoaded) Leaderboard(d.ranks, null)
             if (d.fills.isNotEmpty()) {
                 val names = d.ranks.associate { it.userId to it.name }
                 FillList("最近成交（全部用户）", d.fills, priceOf) { names[it] }
@@ -161,12 +208,12 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass) {
         }
 
         // ---------- 普通用户 ----------
-        val me = d.me!!
+        val me = d.me
         val pos = d.positions.filter { it.qty != 0L }
         val stockValue = pos.sumOf { it.qty * (priceOf[it.symbol]?.px ?: it.avgPrice) }
         val equity = me.cash + stockValue
-        val invested = d.cash.sumOf { it.amount }.takeIf { d.cash.isNotEmpty() } ?: d.ranks.firstOrNull { it.userId == me.userId }?.invested ?: 0.0
-        val profit = equity - invested
+        val invested = if (d.detailsLoaded) d.ranks.firstOrNull { it.userId == me.userId }?.invested ?: d.cash.sumOf { it.amount } else null
+        val profit = invested?.let { equity - it }
         if (me.status != "active") Text("账号已被老师停用：不能交易", color = colors.error, fontWeight = FontWeight.Bold)
         HCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
@@ -175,12 +222,12 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass) {
                     Text("刷新", fontSize = 13.sp, color = colors.primary, modifier = Modifier.clickable { tick++ }.padding(4.dp))
                 }
                 Text("总资产 ${m2(equity)}", fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                Text("累计盈亏 ${sgn(profit)}" + (if (invested > 0) "（${sgn(profit / invested * 100)}%）" else ""), fontSize = 14.sp, color = if (profit >= 0) Color(0xFF16A34A) else Color(0xFFDC2626), fontWeight = FontWeight.SemiBold)
+                if (profit != null) Text("累计盈亏 ${sgn(profit)}" + (if (invested > 0) "（${sgn(profit / invested * 100)}%）" else ""), fontSize = 14.sp, color = if (profit >= 0) Color(0xFF16A34A) else Color(0xFFDC2626), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 Row {
                     Column(Modifier.weight(1f)) { Text("现金", fontSize = 11.sp, color = colors.onSurfaceVariantSummary); Text(m2(me.cash), fontWeight = FontWeight.Medium) }
                     Column(Modifier.weight(1f)) { Text("持仓市值", fontSize = 11.sp, color = colors.onSurfaceVariantSummary); Text(m2(stockValue), fontWeight = FontWeight.Medium) }
-                    Column(Modifier.weight(1f)) { Text("老师发放", fontSize = 11.sp, color = colors.onSurfaceVariantSummary); Text(m2(invested), fontWeight = FontWeight.Medium) }
+                    Column(Modifier.weight(1f)) { Text("老师发放", fontSize = 11.sp, color = colors.onSurfaceVariantSummary); Text(invested?.let(::m2) ?: "—", fontWeight = FontWeight.Medium) }
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -191,6 +238,10 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass) {
             }
         }
         HTabs(listOf("持仓 ${pos.size}", "委托", "成交", "行情", "排行"), tab, { tab = it }, height = 36.dp)
+        if (!d.detailsLoaded && (tab == 2 || tab == 4)) {
+            if (err.isBlank()) Text("正在读取交易记录…", modifier = Modifier.padding(12.dp), color = colors.onSurfaceVariantSummary)
+            return@Column
+        }
         when (tab) {
             0 -> Section("持仓") {
                 if (pos.isEmpty()) Text("还没有持仓。点“买入”开始。", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
@@ -211,8 +262,10 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass) {
                 }
             }
             1 -> Section("委托") {
-                if (d.orders.isEmpty()) Text("还没有委托", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
-                d.orders.forEach { o ->
+                if (orderError.isNotBlank()) TradeReadError(orderError) { tick++ }
+                if (orders == null && orderError.isBlank()) Text("正在读取委托…", fontSize = 13.sp)
+                if (orders?.isEmpty() == true) Text("还没有委托", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                orders.orEmpty().forEach { o ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${if (o.side == "buy") "买入" else "卖出"} ${priceOf[o.symbol]?.name ?: o.symbol} × ${o.qty}", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -241,8 +294,9 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass) {
             }
             3 -> Section("可交易的股票（${prices.size}）") {
                 if (prices.isEmpty()) Text("老师还没有发布这个班的股价", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
-                listOf("C", "A", "GC", "GA").forEach { k ->
-                    val l = prices.filter { it.kind == k }.sortedByDescending { it.price }
+                val byKind = remember(prices) { prices.groupBy { it.kind } }
+                stockKinds.forEach { k ->
+                    val l = byKind[k].orEmpty()
                     if (l.isNotEmpty()) {
                         Text(Trade.kindLabel(k), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
                         l.forEach { p ->
@@ -315,32 +369,43 @@ private fun Leaderboard(ranks: List<Trade.Rank>, me: String?) {
 /** 截图测试用：不连网，直接用这份行情 */
 internal var tradeFake: TradeData? = null
 
-/**
- * 炒股数据的内存缓存：页面之间来回切换时先显示上次的数据，后台再刷新；
- * 读取时各个请求并行发出（原来一个接一个，要等 7 次网络往返）。
- */
-internal object TradeCache {
-    @Volatile var data: TradeData? = null
+/** 现金、行情和持仓决定能否下单，委托流水与排行榜单独读取。 */
+private suspend fun loadTradeAccount(client: CloudClient, accountId: String): TradeData = coroutineScope {
+    val prices = async { Trade.prices(client) }
+    val me = Trade.me(client)
+    check(me.userId == accountId) { "账号已切换，请重新读取行情" }
+    val positions = if (me.isMember) Trade.positions(client, accountId) else emptyList()
+    TradeData(me, prices.await(), positions)
+}
 
-    suspend fun load(cl: com.deepshawn.hwcounter.cloud.CloudClient): TradeData = kotlinx.coroutines.coroutineScope {
-        val prices = async { Trade.prices(cl) }
-        val ranks = async { Trade.leaderboard(cl) }
-        val me = Trade.me(cl)
-        val d = if (me.isMember) {
-            val pos = async { Trade.positions(cl, me.userId) }
-            val ord = async { Trade.orders(cl, me.userId) }
-            val fil = async { Trade.fills(cl, me.userId) }
-            val cash = async { Trade.cashLog(cl, me.userId) }
-            TradeData(me, prices.await(), pos.await(), ord.await(), fil.await(), cash.await(), ranks.await())
-        } else {
-            val fil = async { Trade.fills(cl, limit = 30) }
-            TradeData(me, prices.await(), ranks = ranks.await(), fills = fil.await())
-        }
-        data = d
-        d
+private suspend fun loadTradeHistory(client: CloudClient, account: TradeData): TradeData = coroutineScope {
+    val me = account.me
+    val ranks = async { Trade.leaderboard(client) }
+    if (me.isMember) {
+        val fills = async { Trade.fills(client, me.userId) }
+        val cash = Trade.cashLog(client, me.userId)
+        account.copy(fills = fills.await(), cash = cash, ranks = ranks.await(), detailsLoaded = true)
+    } else {
+        val fills = Trade.fills(client, limit = 30)
+        account.copy(fills = fills, ranks = ranks.await(), detailsLoaded = true)
     }
+}
 
-    fun clear() { data = null }
+/** 仅在主线程使用。用服务端返回的用户 ID 核对余额、持仓和委托的归属。 */
+internal object TradeCache {
+    private var last: TradeData? = null
+    var reviewOrdersFor: String? = null
+    fun forAccount(id: String?): TradeData? = last?.takeIf { id != null && it.me.userId == id }
+    fun save(data: TradeData) { last = data }
+    fun clear() { last = null }
+}
+
+@Composable
+private fun TradeReadError(message: String, retry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Text(message, color = MiuixTheme.colorScheme.error, fontSize = 13.sp)
+        TextButton("重新读取", onClick = retry)
+    }
 }
 
 /** 下单后让炒股页重新读取 */
@@ -349,6 +414,7 @@ internal val tradeTick = androidx.compose.runtime.mutableIntStateOf(0)
 /** 选股与下单页：买入 / 卖出 / 做空 / 平空 × 市价 / 限价 */
 @Composable
 fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSide: String) {
+    val focus = LocalFocusManager.current
     val kit = LocalKit.current
     val scope = rememberCoroutineScope()
     val colors = MiuixTheme.colorScheme
@@ -356,8 +422,11 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
     val buyColor = if (us) Color(0xFF16A34A) else Color(0xFFE5384D)
     val sellColor = if (us) Color(0xFFE5384D) else Color(0xFF16A34A)
     val c = vm.currentClass(data)
-    var td by remember { mutableStateOf<TradeData?>(null) }
-    var err by remember { mutableStateOf("") }
+    val st by vm.sync.state.collectAsState()
+    val accountId = st.accountId
+    var td by remember(accountId) { mutableStateOf(tradeFake ?: TradeCache.forAccount(accountId)) }
+    var err by remember(accountId) { mutableStateOf("") }
+    var retry by remember { mutableIntStateOf(0) }
     var sel by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(symbol) }
     var side by remember { mutableStateOf(initialSide) }
     var limitMode by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
@@ -367,59 +436,69 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
     var query by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        tradeFake?.let { td = it; return@LaunchedEffect }
-        // 有缓存就立刻显示（炒股页刚读过），同时在后台并行刷新行情和持仓
-        TradeCache.data?.let { td = it }
-        runCatching {
-            val cl = vm.sync.client
-            kotlinx.coroutines.coroutineScope {
-                val prices = async { Trade.prices(cl) }
-                val me = Trade.me(cl)
-                val pos = async { Trade.positions(cl, me.userId) }
-                TradeData(me, prices.await(), pos.await())
-            }
-        }.onSuccess { fresh -> td = TradeData(fresh.me, fresh.prices, fresh.positions, td?.orders.orEmpty(), td?.fills.orEmpty(), td?.cash.orEmpty(), td?.ranks.orEmpty()) }
-            .onFailure { if (td == null) err = it.message ?: "读取失败" }
+    LaunchedEffect(accountId, retry) {
+        if (tradeFake != null || accountId == null) return@LaunchedEffect
+        err = ""
+        try {
+            val fresh = loadTradeAccount(vm.sync.client, accountId)
+            if (vm.sync.accountId == accountId) td = fresh
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            err = e.message ?: "读取失败"
+        }
     }
     val d = td
-    val prices = d?.prices.orEmpty().filter { it.active && (c == null || inClass(c, it.symbol)) }
-    val held = d?.positions.orEmpty().associate { it.symbol to it.qty }
-    val cost = d?.positions.orEmpty().associate { it.symbol to it.avgPrice }
-    val p = sel?.let { s -> prices.firstOrNull { it.symbol == s } }
-    LaunchedEffect(p?.symbol) { if (p != null && limitText.isEmpty()) limitText = "%.2f".format(p.px) }
+    val prices = rememberClassPrices(d?.prices.orEmpty(), c)
+    val positions = remember(d?.positions) { d?.positions.orEmpty().associateBy { it.symbol } }
+    val p = remember(prices, sel) { prices.firstOrNull { it.symbol == sel } }
+    val kind = stockKinds[filter]
+    val visiblePrices = remember(prices, kind, query) {
+        val search = query.trim()
+        prices.filter { it.kind == kind && search in it.name }
+    }
+    LaunchedEffect(p?.symbol) { if (p != null && limitText.isEmpty()) limitText = formatOrderLimit(p.px) }
+    val pickerScroll = rememberLazyListState()
+    val orderScroll = if (p != null) rememberLazyListState() else null
 
     MiuixPage(
+        modifier = Modifier.imePadding(), listState = orderScroll ?: pickerScroll,
         title = p?.name ?: "选择股票", largeTitle = p?.name ?: "选择股票",
         onBack = { if (p != null && symbol == null) { sel = null; limitText = "" } else kit.nav.pop() },
     ) {
+        if (err.isNotBlank()) item(key = "read-error") { TradeReadError(err) { retry++ } }
         if (d == null) {
-            item(key = "loading") { Text(err.ifBlank { "正在读取行情…" }, Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center, color = if (err.isBlank()) colors.onSurfaceVariantSummary else colors.error) }
+            if (err.isBlank()) item(key = "loading") {
+                Text(if (accountId == null) "请先登录后交易" else "正在读取行情…", Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center)
+            }
             return@MiuixPage
         }
-        val cash = d.me?.cash ?: 0.0
+        if (!d.me.isMember) {
+            item(key = "member-only") { Text("买卖股票需要学生或家长账号", Modifier.padding(16.dp)) }
+            return@MiuixPage
+        }
+        val cash = d.me.cash
         if (p == null) {
             // ---------- 选股 ----------
-            val kinds = listOf("C", "A", "GC", "GA")
             item(key = "search") {
                 FormField(query, { query = it }, "", Icons.Rounded.Search, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), placeholder = "搜索同学或小组", height = 46.dp)
             }
             item(key = "kinds") {
                 HTabs(listOf("个人信誉", "个人关注", "小组信誉", "小组关注"), filter, { filter = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), height = 40.dp)
             }
-            val l = prices.filter { it.kind == kinds[filter] && (query.isBlank() || query.trim() in it.name) }.sortedByDescending { it.price }
+            val l = visiblePrices
             item(key = "count") {
                 Text(
-                    if (prices.isEmpty()) "老师还没有发布这个班的股价" else "${Trade.kindLabel(kinds[filter])} · ${l.size} 只 · 现金 ${m2(cash)}",
+                    if (prices.isEmpty()) "老师还没有发布这个班的股价" else "${Trade.kindLabel(kind)} · ${l.size} 只 · 现金 ${m2(cash)}",
                     fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
                 )
             }
             if (l.isEmpty() && prices.isNotEmpty()) item(key = "none") { Text("没有找到", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = colors.onSurfaceVariantSummary) }
             l.forEachIndexed { i, x ->
                 item(key = "s-${x.symbol}") {
-                    val h = held[x.symbol] ?: 0L
+                    val h = positions[x.symbol]?.qty ?: 0L
                     Row(
-                        Modifier.listCell(i, l.size).clickable { sel = x.symbol; limitText = "%.2f".format(x.px) }.padding(horizontal = 14.dp, vertical = 11.dp),
+                        Modifier.listCell(i, l.size).clickable { focus.clearFocus(); sel = x.symbol; limitText = formatOrderLimit(x.px) }.padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("${i + 1}", Modifier.width(26.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (i < 3) colors.primary else colors.onSurfaceVariantSummary)
@@ -439,11 +518,12 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
         }
 
         // ---------- 下单 ----------
-        val h = held[p.symbol] ?: 0L
+        val position = positions[p.symbol]
+        val h = position?.qty ?: 0L
         val px = p.px
         val qty = qtyText.toLongOrNull() ?: 0L
-        val limit = limitText.toDoubleOrNull()
-        val usePx = if (limitMode == 1) (limit ?: px) else px
+        val limit = if (limitMode == 1) parseOrderLimit(limitText) else null
+        val usePx = estimatedOrderPrice(px, side, limit?.takeIf { it > 0.0 && it <= 100_000.0 })
         val est = qty * usePx
         val action = when {
             side == "buy" && h < 0 -> if (qty <= -h) "买入平空" else "平空并买入"
@@ -453,12 +533,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
         }
         val sideColor = if (side == "buy") buyColor else sellColor
         val cashAfter = if (side == "buy") cash - est else cash + est
-        val warn = when {
-            qty <= 0 -> "请输入数量"
-            limitMode == 1 && (limit ?: 0.0) <= 0 -> "请输入限价"
-            side == "buy" && est > cash + 1e-9 -> "现金不够：最多可买 ${(cash / usePx).toLong()} 股"
-            else -> null
-        }
+        val warn = orderInputError(qty, limitMode == 1, limit)
         item(key = "quote") {
             HCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth(), radius = 22.dp) {
                 Column(Modifier.padding(18.dp)) {
@@ -477,7 +552,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                     Spacer(Modifier.height(10.dp))
                     Row {
                         QuoteStat("持仓", if (h == 0L) "—" else (if (h < 0) "空 " else "") + "${abs(h)} 股", Modifier.weight(1f))
-                        QuoteStat("成本", cost[p.symbol]?.takeIf { h != 0L }?.let { m2(it) } ?: "—", Modifier.weight(1f))
+                        QuoteStat("成本", position?.avgPrice?.takeIf { h != 0L }?.let { m2(it) } ?: "—", Modifier.weight(1f))
                         QuoteStat("可用现金", m2(cash), Modifier.weight(1.3f))
                     }
                 }
@@ -500,16 +575,16 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
             HCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(), radius = 22.dp) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     if (limitMode == 1) FormField(
-                        limitText, { limitText = it.filter { ch -> ch.isDigit() || ch == '.' }.take(9) }, "限价", null,
-                        keyboard = KeyboardType.Decimal, mono = true, fontSize = 18.sp,
+                        limitText, { limitText = it }, "限价", null,
+                        keyboard = KeyboardType.Decimal, imeAction = ImeAction.Next, mono = true, fontSize = 18.sp,
                         hint = if (side == "buy") "股价 ≤ 限价时自动成交；可在 委托 里撤单" else "股价 ≥ 限价时自动成交；可在 委托 里撤单",
                     )
                     Column {
                         Text("数量（股）", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            StepButton("−") { qtyText = maxOf(1L, qty - 1).toString() }
-                            FormField(qtyText, { qtyText = it.filter { ch -> ch.isDigit() }.take(7) }, "", null, Modifier.weight(1f).padding(horizontal = 10.dp), keyboard = KeyboardType.Number, mono = true, fontSize = 22.sp, textAlign = TextAlign.Center)
-                            StepButton("+") { qtyText = (qty + 1).toString() }
+                            StepButton("−") { qtyText = (qty.coerceIn(1, maxOrderQuantity + 1) - 1).coerceAtLeast(1).toString() }
+                            FormField(qtyText, { qtyText = it }, "", null, Modifier.weight(1f).padding(horizontal = 10.dp), keyboard = KeyboardType.Number, imeAction = ImeAction.Done, inputDescription = "数量（股）", mono = true, fontSize = 22.sp, textAlign = TextAlign.Center)
+                            StepButton("+") { qtyText = (qty.coerceIn(0, maxOrderQuantity - 1) + 1).toString() }
                         }
                     }
                     // 快捷数量：买入按现金，卖出按持仓，做空按保证金（2 倍空头市值）
@@ -535,33 +610,49 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                 Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SummaryRow("操作", action, sideColor)
                     SummaryRow("价格", if (limitMode == 1) "限价 ${limit?.let { m2(it) } ?: "—"}" else "市价 ≈ ${m2(px)}")
-                    SummaryRow("预估金额", m2(est), bold = true)
-                    SummaryRow("成交后现金", m2(cashAfter), if (cashAfter < 0) colors.error else null)
+                    SummaryRow("预估金额", if (warn == null) m2(est) else "—", bold = true)
+                    SummaryRow("成交后现金", if (warn == null) m2(cashAfter) else "—", if (warn == null && cashAfter < 0) colors.error else null)
+                    if (warn == null && side == "buy" && cashAfter < 0) {
+                        Text("预估现金不足，能否成交以撮合时的保证金为准。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                    }
                 }
             }
         }
         item(key = "go") {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 warn?.let { Text(it, fontSize = 13.sp, color = colors.error, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)) }
-                if (d.me?.status != "active") Text("账号已被老师停用：不能交易", fontSize = 13.sp, color = colors.error, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+                if (d.me.status != "active") Text("账号已被老师停用：不能交易", fontSize = 13.sp, color = colors.error, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
                 BigButton("$action ${if (qty > 0) "$qty 股" else ""}".trim(), {
+                    if (busy) return@BigButton
+                    val submittedSide = side
                     busy = true
+                    focus.clearFocus()
                     scope.launch {
-                        runCatching { Trade.place(vm.sync.client, p.symbol, side, qty, if (limitMode == 1) limit else null) }
+                        runCatching { Trade.place(vm.sync.client, p.symbol, submittedSide, qty, limit, d.me.userId) }
                             .onSuccess { r ->
                                 kit.toast(when (r.status) { "filled" -> "已成交，价格 ${r.price?.let { m2(it) } ?: ""}"; "open" -> "已挂单，到价自动成交"; else -> "未成交：${r.reason}" })
                                 if (r.status == "filled" || r.status == "open") {
-                                    // 立刻返回；炒股页先显示缓存，同时并行刷新账户、持仓、委托
-                                    kit.nav.pop()
+                                    // 成交或挂单后重新拉取账户，避免继续使用下单前的余额。
+                                    TradeCache.clear()
                                     tradeTick.intValue++
+                                    kit.nav.pop()
                                 }
                             }
-                            .onFailure { kit.toast(it.message ?: "下单失败") }
+                            .onFailure {
+                                if (it is CancellationException) throw it
+                                if (it is OrderOutcomeUnknownException) {
+                                    TradeCache.clear()
+                                    TradeCache.reviewOrdersFor = accountId
+                                    tradeTick.intValue++
+                                    kit.nav.pop()
+                                    kit.toast("未收到下单确认，请先在委托记录中核对")
+                                } else kit.toast(it.message ?: "下单失败")
+                            }
                         busy = false
                     }
-                }, enabled = warn == null && d.me?.status == "active", busy = busy, color = sideColor)
+                }, enabled = warn == null && d.me.status == "active", busy = busy, color = sideColor)
                 Text(
-                    "市价单按老师最近发布的股价立即成交；限价单挂单等待。做空需保留 2 倍空头市值的现金。模拟币与真实货币无关。",
+                    "市价单按老师最近发布的股价成交。限价单达到指定价格时成交。做空需保留 2 倍空头市值的现金。模拟币与真实货币无关。",
                     fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 24.dp),
                 )
             }
