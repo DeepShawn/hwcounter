@@ -16,7 +16,8 @@ html, body { margin: 0; background: var(--bg); color: var(--fg); }
 /* 禁用浏览器手势：不下拉刷新、不左右滑动前进/后退、不双击/捏合缩放（js/gestures.js 补齐 Safari） */
 html, body { overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 * { touch-action: pan-x pan-y; }
-body * { overscroll-behavior: contain; }
+/* 卡片和横向列表允许滚动传给页面；弹层在自己的边界停止。 */
+.guide, .sheet-bg { overscroll-behavior-y: contain; }
 body { font: 15px/1.45 -apple-system, BlinkMacSystemFont, "MiSans", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", sans-serif; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
 .boot { display: grid; place-items: center; height: 100vh; font-size: 18px; color: var(--sub); }
@@ -196,7 +197,7 @@ button.ib:active { background: var(--chip); }
 }
 
 /* 新手提示 */
-.guide { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .5); display: grid; place-items: center; padding: 20px; }
+.guide { overflow-y: auto; position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .5); display: grid; place-items: center; padding: 20px; }
 .guide-card { width: min(100%, 420px); background: var(--card); border-radius: 26px; padding: 14px 22px 22px; text-align: center; box-shadow: var(--shadow); }
 .motion .guide-card { animation: rise .4s cubic-bezier(.2, .8, .2, 1); }
 .guide-top { display: flex; justify-content: space-between; align-items: center; color: var(--sub); font-size: 13px; }
@@ -366,7 +367,7 @@ button.ib:active { background: var(--chip); }
 .an-pill { min-width: 70px; padding: 3px 8px; border-radius: 7px; color: #fff; font-size: 12.5px; font-weight: 700; text-align: center; }
 .heat th.rb, .heat td.rb { box-shadow: inset 2px 0 0 var(--accent); }
 .heat th button { color: var(--sub); }
-.sheet-bg { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; justify-content: center; }
+.sheet-bg { overflow: hidden; position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .45); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: min(100%, 560px); max-height: 86vh; display: flex; flex-direction: column; background: var(--card); border-radius: 24px 24px 0 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
 .sheet-h { display: flex; justify-content: space-between; align-items: center; font-size: 16px; }
 .sheet-btns { display: flex; gap: 10px; margin: 8px 0; }

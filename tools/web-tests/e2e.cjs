@@ -45,6 +45,31 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   const page = await ctx.newPage();
   const errors = []; globalThis.pageErrors = errors; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !m.text().startsWith('Failed to load resource')) errors.push(m.text()); });
   const shot = async (n) => { await page.waitForTimeout(700); await page.screenshot({ path: `${OUT}/${n}.png`, fullPage: true }); };
+  // 浏览器处理真实触摸之后才会滚动；dispatchEvent('touchmove') 无法验证滚动链。
+  const touch = await ctx.newCDPSession(page);
+  const swipe = async (x, y, dx, dy, hold = 0) => {
+    const send = (type, px, py) => touch.send('Input.dispatchTouchEvent', {
+      type, touchPoints: type === 'touchEnd' ? [] : [{ x: px, y: py, id: 1 }],
+    });
+    await send('touchStart', x, y);
+    if (hold) await page.waitForTimeout(hold);
+    for (let step = 1; step <= 8; step++) {
+      await send('touchMove', x + dx * step / 8, y + dy * step / 8);
+      await page.waitForTimeout(20);
+    }
+    await page.waitForTimeout(100); // 手指停住再松开，避免惯性影响下一个检查
+    await send('touchEnd');
+  };
+  const scrollPageFrom = async (target, dy, { edgeX, hold } = {}) => {
+    const point = await target.evaluate((el) => {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const box = el.getBoundingClientRect();
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2, start: scrollY };
+    });
+    await swipe(edgeX ?? point.x, point.y, 0, dy, hold);
+    const actual = await page.evaluate(() => scrollY);
+    return (actual - point.start) * -Math.sign(dy) > 40;
+  };
   await page.goto(base);
 
   // 新手提示：第一次打开出现，可以跳过
@@ -61,6 +86,13 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   check(!(await page.content()).includes('登录'), '页面里没有“登录”字样');
   await shot('1-home');
 
+  check(await scrollPageFrom(page.locator('.home-trend'), -140), '首页：在趋势卡片上滑动可向下浏览');
+  const record = page.locator('.home-records .cell').nth(3);
+  check(await scrollPageFrom(record, 140), '首页：在作业记录上滑动可返回上方内容');
+  check(await scrollPageFrom(record, -140, { edgeX: 5 }), '左侧边缘的纵向手势可以滚动页面');
+  check(await scrollPageFrom(record, 140, { edgeX: page.viewportSize().width - 5 }), '右侧边缘的纵向手势可以滚动页面');
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+
   // 作业详情：只读网格、复审不合格
   await page.click('text=练习12');
   await page.waitForSelector('.stu');
@@ -69,16 +101,20 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   check((await page.locator('button:has-text("多选"), button:has-text("剩余标未交"), button:has-text("语音登记"), form').count()) === 0, '作业页没有任何登记 / 修改按钮');
   await shot('2-assignment');
   // 浏览器手势已禁用：不下拉刷新、不左右滑动前进 / 后退、不缩放；左边缘右滑由页面自己返回
-  check(await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY === 'none' && getComputedStyle(document.body).overscrollBehaviorX === 'none'), '浏览器手势：禁用下拉刷新和左右滑动前进 / 后退');
-  check(await page.evaluate(() => { const e = new WheelEvent('wheel', { deltaY: -5, ctrlKey: true, bubbles: true, cancelable: true }); document.body.dispatchEvent(e); const z = e.defaultPrevented;
-    const x = new WheelEvent('wheel', { deltaX: -80, bubbles: true, cancelable: true }); document.body.dispatchEvent(x); return z && x.defaultPrevented; }), '浏览器手势：触控板缩放、横向滑动返回被拦下');
+  check(await page.evaluate(() => getComputedStyle(document.scrollingElement).overscrollBehaviorY === 'none' && getComputedStyle(document.scrollingElement).overscrollBehaviorX === 'none'), '浏览器手势：禁用下拉刷新和左右滑动前进 / 后退');
+  const wheel = await page.evaluate(() => {
+    const prevented = (deltaX, deltaY, ctrlKey = false) => {
+      const event = new WheelEvent('wheel', { deltaX, deltaY, ctrlKey, bubbles: true, cancelable: true });
+      document.body.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    return { zoom: prevented(0, -5, true), horizontal: prevented(-80, 0), diagonal: prevented(-80, 30) };
+  });
+  check(wheel.zoom && wheel.horizontal && !wheel.diagonal, '触控板拦截缩放与纯横向返回，斜向滚动可正常浏览');
   const pinch = await page.evaluate(() => { const t = (id, x) => new Touch({ identifier: id, target: document.body, clientX: x, clientY: 300 }); const e = new TouchEvent('touchstart', { touches: [t(1, 100), t(2, 200)], bubbles: true, cancelable: true }); document.body.dispatchEvent(e); document.body.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true, cancelable: true })); return e.defaultPrevented; });
   check(pinch, '浏览器手势：双指缩放被拦下');
-  const edgeSwipe = () => page.evaluate(async () => { const el = document.querySelector('main'); const t = (x) => new Touch({ identifier: 9, target: el, clientX: x, clientY: 400 });
-    const s = new TouchEvent('touchstart', { touches: [t(4)], bubbles: true, cancelable: true }); el.dispatchEvent(s);
-    for (const x of [40, 90, 150]) el.dispatchEvent(new TouchEvent('touchmove', { touches: [t(x)], bubbles: true, cancelable: true }));
-    el.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [t(150)], bubbles: true, cancelable: true })); return s.defaultPrevented; });
-  check(await edgeSwipe(), '浏览器手势：边缘滑动不交给浏览器');
+  const edgeSwipe = () => swipe(5, 400, 150, 0);
+  await edgeSwipe();
   await page.waitForSelector('.tabbar'); check(await page.isVisible('text=练习12') && (await page.locator('.stu').count()) === 0, '左边缘右滑：页面内返回上一页');
   await edgeSwipe(); await page.waitForTimeout(300); check(await page.isVisible('.tabbar') && page.url().startsWith(base), '首页左边缘右滑：不离开网页');
   await page.click('text=练习12'); await page.waitForSelector('.stu');
@@ -109,6 +145,8 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   await page.waitForSelector('text=主要发现');
   for (const t of ['交齐率趋势', '每次作业构成', '状态分布', '学生分层', '交齐率分布（人数）', '需要关注', '进步之星 · 退步关注', '积分来源（本范围，全班合计）', '各科对比', '分析报告'])
     check(await page.isVisible(`.st:has-text("${t}")`), `作业分析：${t}`);
+  check(await scrollPageFrom(page.locator('.an-stack').first(), -140), '统计：从横向排列的作业图表起手可以纵向浏览页面');
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   check((await page.locator('.heat .hc').count()) === 12 * 12, '作业热力图');
   check(await page.isVisible('text=有记录以来全部 12 次作业'), '范围：全部');
   await shot('7-stats');
@@ -269,6 +307,27 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   const nativeMotion = page.locator('.lg-switch').and(page.getByRole('switch', { name: '界面动效' }));
   await nativeSettings.waitFor();
   check(await native.getAttribute('aria-pressed') === 'true' && await followSystem.isVisible() && await nativeMotion.isVisible(), '原生 LiquidUI 展示官方 TabBar、SegmentedControl 和 Switch');
+  const normalViewport = page.viewportSize();
+  await page.setViewportSize({ ...normalViewport, width: 320 });
+  await page.locator('.lg-tab-bar').getByRole('tab', { name: '统计' }).tap();
+  const plagTab = page.getByRole('radio', { name: '抄袭', exact: true });
+  const statsStrip = page.locator('.native-segments').filter({ has: plagTab });
+  const homeworkTab = statsStrip.getByRole('radio', { name: '作业', exact: true });
+  await homeworkTab.tap();
+  check(await scrollPageFrom(statsStrip, -100, { hold: 220 }), '原生七项统计分段：长按后纵向滑动能滚动页面');
+  await statsStrip.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const stripBox = await statsStrip.boundingBox();
+  await swipe(stripBox.x + stripBox.width * .77, stripBox.y + stripBox.height / 2, -140, 0);
+  const scrolled = await statsStrip.evaluate((el) => el.scrollWidth > el.clientWidth && el.scrollLeft > 5);
+  check(scrolled && await homeworkTab.getAttribute('aria-checked') === 'true', '320px：横滑原生统计分段能浏览更多选项，并保留当前选择');
+  const lastBox = await plagTab.boundingBox();
+  const lastX = lastBox.x + lastBox.width / 2;
+  check(lastX >= stripBox.x && lastX < stripBox.x + stripBox.width, '横滑后最后一项落在分段可视范围内');
+  await page.touchscreen.tap(lastX, lastBox.y + lastBox.height / 2);
+  await page.waitForSelector('.an-graph');
+  check(await plagTab.getAttribute('aria-checked') === 'true', '触摸最后一项打开抄袭统计');
+  await page.setViewportSize(normalViewport);
+  await nativeSettings.tap();
   await followSystem.press('End');
   await nativeMotion.press('Space');
   check(await nativeDark.getAttribute('aria-checked') === 'true' && await nativeMotion.getAttribute('aria-checked') === 'true', '键盘可操作原生分段控件和开关');
