@@ -32,7 +32,7 @@ export function useLongPress(onLong, onTap, ms = 480) {
 export function Sheet({ title, onClose, children, foot }) {
   useEffect(() => { const f = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, []);
   return html`<div class="sheet-bg" onClick=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div class="sheet ed-sheet" role="dialog" aria-modal="true" aria-label=${title}>
+    <div class="sheet ed-sheet lg-glass" data-variant="regular" role="dialog" aria-modal="true" aria-label=${title}>
       <div class="sheet-h"><b>${title}</b><button class="guide-skip" onClick=${onClose}>关闭</button></div>
       <div class="ed-body">${children}</div>
       ${foot && html`<div class="sheet-btns">${foot}</div>`}
@@ -243,7 +243,7 @@ export function HistorySheet({ onRestore, onClose }) {
   </${Sheet}>`;
 }
 export function ConflictSheet({ onPick }) {
-  return html`<div class="sheet-bg"><div class="sheet ed-sheet" role="dialog" aria-modal="true">
+  return html`<div class="sheet-bg"><div class="sheet ed-sheet lg-glass" data-variant="regular" role="dialog" aria-modal="true">
     <div class="sheet-h"><b>本机和云端都有改动</b></div>
     <p class="ed-text muted">可能在别的设备（安卓 / iPad / 另一台电脑）上也改过。请选择怎么处理：</p>
     <div class="ed-col"><button class="btn1" onClick=${() => onPick('merge')}>合并两边（推荐）</button><button class="btn2" onClick=${() => onPick('cloud')}>使用云端的数据</button><button class="btn2 danger-t" onClick=${() => onPick('local')}>用本机覆盖云端</button></div>

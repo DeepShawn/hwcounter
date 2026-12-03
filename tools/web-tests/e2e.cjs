@@ -231,6 +231,32 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   await page.click('.seg button:has-text("作业")');
   await page.click('.tabbar button:has-text("设置")'); await page.waitForSelector('text=主题配色');
   check((await page.locator('.acct input').count()) === 0 && !(await page.content()).includes('登录'), '设置：登录入口默认隐藏');
+  const liquid = page.getByRole('button', { name: 'LiquidUI', exact: true });
+  const mt3 = page.getByRole('button', { name: 'Material 3（MT3）', exact: true });
+  const glass = page.locator('.sw[aria-label="毛玻璃效果"]');
+  const barFilter = () => page.locator('.tabbar').evaluate((bar) => getComputedStyle(bar).backdropFilter);
+  check(await liquid.getAttribute('aria-pressed') === 'true' && (await barFilter()).includes('blur('), '默认使用 LiquidUI，导航栏显示毛玻璃');
+  await mt3.click();
+  check(await mt3.getAttribute('aria-pressed') === 'true' && await barFilter() === 'none', '切到 MT3 后导航栏使用实色');
+  await page.reload();
+  await page.click('.tabbar button:has-text("设置")');
+  check(await mt3.getAttribute('aria-pressed') === 'true' && await barFilter() === 'none', '刷新后保留 MT3');
+  await liquid.click();
+  check((await barFilter()).includes('blur('), '返回 LiquidUI 时恢复毛玻璃');
+  await glass.click();
+  // 旧版偏好没有 design 字段；升级后仍须保留用户选定的玻璃材质。
+  await page.evaluate(() => {
+    const prefs = JSON.parse(localStorage.getItem('hw.view'));
+    delete prefs.design;
+    localStorage.setItem('hw.view', JSON.stringify(prefs));
+  });
+  await page.reload();
+  await page.click('.tabbar button:has-text("设置")');
+  check(await liquid.getAttribute('aria-pressed') === 'true' && !await glass.locator('input').isChecked(), '旧版偏好升级为 LiquidUI，保留关闭毛玻璃的选择');
+  await mt3.click();
+  await liquid.click();
+  check(!await glass.locator('input').isChecked() && await barFilter() === 'none', '原先手动关闭毛玻璃的偏好同样保留');
+  await glass.click();
   const logo = '.about .logo';
   await page.click(logo); await page.click(logo); await page.waitForTimeout(700); await page.click(logo);
   check((await page.locator('.acct input').count()) === 0, '设置：不连续的三下不会打开登录');
@@ -250,7 +276,7 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   await page.click('.seg button:has-text("深色")');
   check(await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark', null, { timeout: 3000 }).then(() => true, () => false), '深色模式');
   await page.click('.pal:has-text("樱花粉")');
-  await page.click('.sw >> nth=0');
+  await page.click('.sw[aria-label="界面动效"]');
   await shot('11-settings-dark');
   await page.click('.tabbar button:has-text("首页")'); await page.waitForSelector('text=练习12');
   await shot('12-home-dark');
