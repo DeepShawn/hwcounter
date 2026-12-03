@@ -239,8 +239,20 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   const barFilter = () => page.locator('.tabbar').evaluate((bar) => getComputedStyle(bar).backdropFilter);
   const barAppearance = () => page.locator('.tabbar').evaluate((bar) => {
     const style = getComputedStyle(bar);
-    return [style.backgroundColor, style.borderRadius, style.backdropFilter, style.boxShadow].join('|');
+    return { backgroundColor: style.backgroundColor, borderRadius: style.borderRadius, backdropFilter: style.backdropFilter, boxShadow: style.boxShadow };
   });
+  async function checkRestoredNav(name, appearance, message) {
+    await nativeSettings.waitFor({ state: 'detached' });
+    await page.locator(`html[data-design="${name}"] .tabbar`).waitFor();
+    const restored = await page.waitForFunction((expected) => {
+      const style = getComputedStyle(document.querySelector('.tabbar'));
+      return !matchMedia(document.getElementById('native-liquidui-style').media).matches
+        && Object.entries(expected).every(([key, value]) => style[key] === value);
+    }, appearance, { timeout: 5000 }).then(() => true, () => false);
+    const pressed = await (name === 'mt3' ? mt3 : liquid).getAttribute('aria-pressed');
+    const ok = restored && pressed === 'true';
+    check(ok, ok ? message : `${message}（选中 ${pressed}，预期 ${JSON.stringify(appearance)}，实际 ${JSON.stringify(await barAppearance())}）`);
+  }
   check(await liquid.getAttribute('aria-pressed') === 'true' && (await barFilter()).includes('blur('), '默认使用 LiquidUI，导航栏显示毛玻璃');
   const liquidAppearance = await barAppearance();
   await quickDesign.click();
@@ -271,11 +283,11 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   await nativeDark.press('Home');
   await nativeMotion.press('Space');
   await quickDesign.click();
-  check(await liquid.getAttribute('aria-pressed') === 'true' && !await nativeSettings.count() && await barAppearance() === liquidAppearance, '页首循环回到 LiquidUI 后恢复原导航样式');
+  await checkRestoredNav('liquid', liquidAppearance, '页首循环回到 LiquidUI 后恢复原导航样式');
   await native.click();
   await nativeSettings.waitFor();
   await mt3.click();
-  check(!await nativeSettings.count() && await barAppearance() === mt3Appearance, '设置可直接选择原生 LiquidUI，切回 MT3 后恢复实色导航');
+  await checkRestoredNav('mt3', mt3Appearance, '设置可直接选择原生 LiquidUI，切回 MT3 后恢复实色导航');
   await liquid.click();
   check((await barFilter()).includes('blur('), '返回 LiquidUI 时恢复毛玻璃');
   await glass.click();
