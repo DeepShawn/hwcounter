@@ -1,5 +1,6 @@
 package com.deepshawn.hwcounter.cloud
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -44,28 +45,52 @@ data class Remote(val data: JsonElement, val version: Long, val updatedAt: Strin
 
 data class HistoryItem(val id: Long, val version: Long, val device: String?, val savedAt: String)
 
-class CloudException(message: String, val status: Int = 0) : Exception(message)
+open class CloudException(message: String, val status: Int = 0, cause: Throwable? = null) : Exception(message, cause)
+
+class OrderOutcomeUnknownException(cause: Throwable? = null) : Exception("未能确认下单结果，请先查看委托记录", cause)
+
+private class NetworkFailure(val writingStarted: Boolean, cause: java.io.IOException) :
+    CloudException("网络连接失败：${cause.message ?: "请检查网络"}", cause = cause)
 
 /** 云端版本已被别的设备更新 */
 class ConflictException(val remoteVersion: Long) : Exception("云端已有更新的版本 v$remoteVersion")
 
 /** 直接调用 Supabase Auth（GoTrue）与 PostgREST 的 REST 接口 */
-class CloudClient(
+class CloudClient internal constructor(
     private val loadSession: () -> Session?,
     private val saveSession: (Session?) -> Unit,
+    private val baseUrl: String,
+    private val onSessionExpired: () -> Unit = {},
 ) {
+    constructor(loadSession: () -> Session?, saveSession: (Session?) -> Unit) : this(loadSession, saveSession, CloudConfig.URL)
+
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private var rotation: Pair<Session, CompletableDeferred<String>>? = null
+
+    @Synchronized
+    private fun storeSession(session: Session?) = saveSession(session)
+
+    @Synchronized
+    private fun updateIfCurrent(expected: Session, next: Session?) {
+        if (loadSession() != expected) throw CloudException("登录状态已变化，请重新打开页面", 401)
+        saveSession(next)
+    }
 
     private data class Resp(val code: Int, val body: String)
 
     /** 复用的连接可能已被服务器关掉：读取类请求（GET）失败时换新连接再试一次；写入类请求不重试，免得重复下单 */
     private fun http(method: String, path: String, body: String? = null, bearer: String? = null, extra: Map<String, String> = emptyMap()): Resp =
         try { http1(method, path, body, bearer, extra) } catch (e: CloudException) {
-            if (method == "GET") http1(method, path, body, bearer, extra) else throw e
+            val failure = e.cause
+            if (method == "GET" && (failure is java.io.EOFException ||
+                    (failure is java.net.SocketException && failure !is java.net.ConnectException && failure !is java.net.NoRouteToHostException))) {
+                http1(method, path, body, bearer, extra)
+            } else throw e
         }
 
     private fun http1(method: String, path: String, body: String? = null, bearer: String? = null, extra: Map<String, String> = emptyMap()): Resp {
-        val conn = URL(CloudConfig.URL + path).openConnection() as HttpURLConnection
+        val conn = URL(baseUrl + path).openConnection() as HttpURLConnection
+        var writingStarted = false
         try {
             conn.requestMethod = method
             conn.connectTimeout = 15_000
@@ -77,7 +102,12 @@ class CloudClient(
             if (body != null) {
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", "application/json")
-                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                conn.setFixedLengthStreamingMode(bytes.size)
+                conn.outputStream.use {
+                    writingStarted = true
+                    it.write(bytes)
+                }
             }
             val code = conn.responseCode
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
@@ -85,7 +115,7 @@ class CloudClient(
         } catch (e: java.io.IOException) {
             // 出错的连接不再复用
             conn.disconnect()
-            throw CloudException("网络连接失败：${e.message ?: "请检查网络"}")
+            throw NetworkFailure(writingStarted, e)
         }
         // 正常读完响应后不调用 disconnect()：连接留在连接池里复用，下一次请求省掉 TLS 握手（炒股连续请求快很多）
     }
@@ -127,7 +157,7 @@ class CloudClient(
         val r = http("POST", "/auth/v1/token?grant_type=password", body)
         if (r.code !in 200..299) throw CloudException(friendly(r), r.code)
         val s = parseSession(r.body, email) ?: throw CloudException("登录响应异常")
-        saveSession(s)
+        storeSession(s)
         s
     }
 
@@ -140,7 +170,7 @@ class CloudClient(
         val r = http("POST", "/auth/v1/signup", body)
         if (r.code !in 200..299) throw CloudException(friendly(r), r.code)
         val s = parseSession(r.body, email)
-        if (s != null) saveSession(s)
+        if (s != null) storeSession(s)
         s
     }
 
@@ -155,30 +185,66 @@ class CloudClient(
         val check = http("POST", "/auth/v1/token?grant_type=password", buildJsonObject { put("email", s.email); put("password", oldPassword) }.toString())
         if (check.code !in 200..299) throw CloudException(if (check.code == 400) "旧密码不对" else friendly(check), check.code)
         val fresh = parseSession(check.body, s.email)?.let { if (it.userId.isEmpty()) it.copy(userId = s.userId) else it } ?: s
-        saveSession(fresh)
+        updateIfCurrent(s, fresh)
         val r = http("PUT", "/auth/v1/user", buildJsonObject { put("password", newPassword) }.toString(), fresh.accessToken)
         if (r.code !in 200..299) throw CloudException(friendly(r), r.code)
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {
-        val s = loadSession()
+        val s = synchronized(this@CloudClient) {
+            loadSession().also { if (it != null) saveSession(null) }
+        }
         if (s != null) runCatching { http("POST", "/auth/v1/logout", "{}", s.accessToken) }
-        saveSession(null)
+        Unit
     }
 
-    /** 有效的 access token，快过期时自动刷新 */
-    private fun token(): String {
-        val s = loadSession() ?: throw CloudException("请先登录云端账号", 401)
-        if (s.expiresAt - System.currentTimeMillis() > 60_000) return s.accessToken
+    /** 多个交易请求共用一次令牌轮换；晚到的响应不能覆盖另一份会话。 */
+    private suspend fun token(expectedUserId: String? = null): String {
+        var owner = false
+        val (session, result) = synchronized(this) {
+            val current = loadSession() ?: throw CloudException("请先登录云端账号", 401)
+            if (expectedUserId != null && expectedUserId != current.userId) throw CloudException("账号已切换，请重新打开交易页", 401)
+            if (current.expiresAt - System.currentTimeMillis() > 60_000) return current.accessToken
+            rotation?.takeIf { it.first == current } ?: (current to CompletableDeferred<String>()).also {
+                rotation = it
+                owner = true
+            }
+        }
+        if (!owner) return result.await()
+        try {
+            val access = refresh(session)
+            result.complete(access)
+            return access
+        } catch (e: Throwable) {
+            result.completeExceptionally(e)
+            throw e
+        } finally {
+            synchronized(this) { if (rotation?.second === result) rotation = null }
+        }
+    }
+
+    private fun refresh(s: Session): String {
         val r = http("POST", "/auth/v1/token?grant_type=refresh_token", buildJsonObject { put("refresh_token", s.refreshToken) }.toString())
         if (r.code !in 200..299) {
-            if (r.code in 400..499) saveSession(null)
-            throw CloudException("登录已过期，请重新登录", 401)
+            if (r.code in setOf(400, 401, 403) && invalidRefresh(r)) {
+                updateIfCurrent(s, null)
+                onSessionExpired()
+                throw CloudException("登录已过期，请重新登录", 401)
+            }
+            throw CloudException(friendly(r), r.code)
         }
-        val ns = parseSession(r.body, s.email)?.let { if (it.userId.isEmpty()) it.copy(userId = s.userId) else it }
+        val fresh = parseSession(r.body, s.email)?.let { if (it.userId.isEmpty()) it.copy(userId = s.userId) else it }
             ?: throw CloudException("刷新登录失败")
-        saveSession(ns)
-        return ns.accessToken
+        updateIfCurrent(s, fresh)
+        return fresh.accessToken
+    }
+
+    private fun invalidRefresh(r: Resp): Boolean {
+        val error = runCatching { json.parseToJsonElement(r.body).jsonObject }.getOrNull()
+        val code = (error?.get("error_code") as? JsonPrimitive)?.contentOrNull
+            ?: (error?.get("code") as? JsonPrimitive)?.contentOrNull
+        return code in setOf("refresh_token_not_found", "refresh_token_already_used", "session_expired", "session_not_found") ||
+            "invalid refresh token" in r.body.lowercase()
     }
 
     suspend fun pull(): Remote? = withContext(Dispatchers.IO) {
@@ -264,8 +330,16 @@ class CloudClient(
     // ---------------- 通用：调用数据库函数 / 读表（邀请码账号、模拟炒股） ----------------
 
     /** 调用 /rest/v1/rpc/[name]，返回响应正文；出错时抛出带中文说明的异常 */
-    suspend fun rpc(name: String, body: JsonObject = buildJsonObject { }): String = withContext(Dispatchers.IO) {
-        val r = http("POST", "/rest/v1/rpc/$name", body.toString(), token())
+    suspend fun rpc(name: String, body: JsonObject = buildJsonObject { }, expectedUserId: String? = null): String = withContext(Dispatchers.IO) {
+        val access = token(expectedUserId)
+        val placingOrder = name == "hw_place_order"
+        val r = try {
+            http("POST", "/rest/v1/rpc/$name", body.toString(), access)
+        } catch (e: NetworkFailure) {
+            if (placingOrder && e.writingStarted) throw OrderOutcomeUnknownException(e)
+            throw e
+        }
+        if (placingOrder && (r.code == 408 || r.code in 500..599)) throw OrderOutcomeUnknownException()
         if (r.code !in 200..299) throw CloudException(rpcError(r), r.code)
         r.body
     }

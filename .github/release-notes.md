@@ -1,12 +1,16 @@
-## 📚 作业通 {{TAG}}（Android · iPad · Windows · 网页 同步）
+## 作业通 {{TAG}}
 
-老师的收作业神器：拍照识别学号、语音登记、数本数、积分、统计、一键导出 Excel。
+### v2.27.1 安卓登录与模拟炒股修复
+
+- 登录成功后即可进入应用，班级数据在后台加载。服务器繁忙时保留登录状态。
+- 炒股页先显示现金、行情和持仓，买卖操作可以在交易记录和排行榜加载期间进行。
+- 修复限价买入和平空可能被错误拦截的问题。下单确认中断时，应用会打开委托记录，方便核对成交或挂单结果。
 
 **下载安装**
-- 📱 Android：下方 `HwCounter-arm64-v8a-*.apk`（Android 8.0+，64 位 ARM 手机）
-- 📲 iPad：下方 `HwCounter-iPad-unsigned-*.ipa`（iPadOS 16+，未签名，需用 AltStore / Sideloadly / 爱思助手 等用自己的 Apple ID 签名安装）
-- 💻 Windows：下方 `HwCounter-Windows-*.msi`（安装版）或 `HwCounter-Windows-portable-*.zip`（免安装，解压后运行 HwCounter.exe），Windows 10/11 64 位；功能与网页版相同
-- 🌐 网页版：https://deepshawn.github.io/hwcounter/ （可“添加到主屏幕”离线使用）
+
+- Android 8.0 及以上的 64 位 ARM 设备可下载本页的 `HwCounter-arm64-v8a-*.apk`。已安装正式版的用户也可在应用内检查更新。
+- iPad 和 Windows 的安装包见 [v2.27.0 下载页](https://github.com/DeepShawn/hwcounter/releases/tag/v2.27.0)。
+- [打开网页版](https://deepshawn.github.io/hwcounter/)
 
 ### 🚫 v2.27.0：考试可以不计入分析（安卓、iPad、网页、Windows）
 - 某一场或几场考试（摸底、练习卷、补考等）可以设为**不计入分析**：

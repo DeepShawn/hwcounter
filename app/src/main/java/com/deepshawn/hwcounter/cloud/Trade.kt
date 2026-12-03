@@ -4,10 +4,15 @@ import com.deepshawn.hwcounter.data.AppData
 import com.deepshawn.hwcounter.data.Attention
 import com.deepshawn.hwcounter.data.Credit
 import com.deepshawn.hwcounter.data.MetricStock
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -94,7 +99,8 @@ object Trade {
     fun sideLabel(side: String, qtyBefore: Long? = null) = if (side == "buy") (if (qtyBefore != null && qtyBefore < 0) "买入平空" else "买入") else (if (qtyBefore != null && qtyBefore <= 0) "卖出做空" else "卖出")
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
-    private inline fun <reified T> list(body: String): List<T> = json.decodeFromString(body)
+    private suspend inline fun <reified T> list(body: String): List<T> =
+        withContext(Dispatchers.Default) { json.decodeFromString<List<T>>(body) }
 
     // ---------------- 身份 ----------------
     suspend fun me(c: CloudClient): Me = json.decodeFromString(c.rpc("hw_me"))
@@ -114,12 +120,19 @@ object Trade {
     data class PlaceResult(val status: String, val price: Double?, val reason: String)
 
     /** 下单：limit 为空是市价单 */
-    suspend fun place(c: CloudClient, symbol: String, side: String, qty: Long, limit: Double?): PlaceResult {
-        val o = json.parseToJsonElement(c.rpc("hw_place_order", buildJsonObject {
+    suspend fun place(c: CloudClient, symbol: String, side: String, qty: Long, limit: Double?, expectedUserId: String? = null): PlaceResult {
+        val body = c.rpc("hw_place_order", buildJsonObject {
             put("p_symbol", symbol); put("p_side", side); put("p_qty", qty); if (limit != null) put("p_limit", limit)
-        })) as kotlinx.serialization.json.JsonObject
-        fun s(k: String) = (o[k] as? JsonPrimitive)?.content
-        return PlaceResult(s("status") ?: "", s("price")?.toDoubleOrNull(), s("reason") ?: "")
+        }, expectedUserId)
+        val o = try {
+            json.parseToJsonElement(body) as? JsonObject
+        } catch (e: SerializationException) {
+            throw OrderOutcomeUnknownException(e)
+        }
+        fun field(key: String) = (o?.get(key) as? JsonPrimitive)?.contentOrNull
+        val status = field("status")
+        if (status != "filled" && status != "open" && status != "cancelled") throw OrderOutcomeUnknownException()
+        return PlaceResult(status, field("price")?.toDoubleOrNull(), field("reason").orEmpty())
     }
     suspend fun cancel(c: CloudClient, id: Long) { c.rpc("hw_cancel_order", buildJsonObject { put("p_id", id) }) }
 

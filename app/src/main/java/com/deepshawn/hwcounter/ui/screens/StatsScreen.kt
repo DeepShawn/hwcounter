@@ -113,10 +113,19 @@ private fun exportExcelReport(ctx: Context, c: SchoolClass, r: Analytics.Report,
 fun StatsScreen(vm: AppViewModel, data: AppData) {
     val kit = LocalKit.current
     val ctx = LocalContext.current
-    val c = vm.currentClass(data) ?: run { EmptyState("📊", "还没有班级", ""); return }
+    val c = vm.currentClass(data)
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    val stockUi = rememberStockUi()
+    if (c == null) {
+        val session by vm.sync.state.collectAsState()
+        if (session.member != null) {
+            androidx.compose.runtime.LaunchedEffect(session.accountId) { mode = 5; stockUi.level2 = 1 }
+            MiuixPage(title = "统计", largeTitle = "模拟炒股") { tradeSections(vm, data, null) }
+        } else EmptyState("📊", "还没有班级", "")
+        return
+    }
     val rules = data.settings.rules
     val colors = MiuixTheme.colorScheme
-    var mode by rememberSaveable { mutableIntStateOf(0) }
     var share by remember { mutableStateOf(false) }
     val readOnly by vm.readOnly.collectAsState()
     // 范围：全部 / 本轮 / 近 10 次 / 按时间（年 季 月 周 日 自定义）
@@ -133,24 +142,21 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
         else -> calRanges[calIdx].let { r -> if (r == Analytics.Range.CUSTOM) Analytics.Spec(r, from = customFrom ?: (System.currentTimeMillis() - 29 * 86_400_000L), to = customTo ?: System.currentTimeMillis()) else Analytics.Spec(r, offset) }
     }
     // 分析报告在后台计算，不卡页面切换；换范围时先显示上一次的结果，算好再替换
-    var reportState by remember { mutableStateOf<Analytics.Report?>(null) }
-    androidx.compose.runtime.LaunchedEffect(c, rules, spec) {
-        reportState = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Analytics.report(c, rules, spec) }
-    }
-    val report = reportState ?: run {
-        MiuixPage(title = "统计", largeTitle = "数据分析") {
-            item(key = "loading") { Text("正在分析…", Modifier.fillMaxWidth().padding(40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = colors.onSurfaceVariantSummary) }
+    var reportState by remember(c.id) { mutableStateOf<Analytics.Report?>(null) }
+    if (mode == 0 || mode == 1 || share) {
+        androidx.compose.runtime.LaunchedEffect(c, rules, spec) {
+            reportState = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Analytics.report(c, rules, spec) }
         }
-        return
     }
+    val report = reportState
     var scoreFor by remember { mutableStateOf<Pair<List<String>, String>?>(null) }
-    // 关注度：数据一变就重算（实时追踪）
-    val attention = remember(c, rules) { com.deepshawn.hwcounter.data.Attention.all(c, rules) }
+    // 炒股读取服务器的成交价，不需要在手机上重算全班关注度与信誉分。
+    val quotesVisible = mode == 5 && stockUi.level2 == 0
+    val attention = if (mode == 2 || quotesVisible) remember(c, rules) { com.deepshawn.hwcounter.data.Attention.all(c, rules) } else emptyList()
     val attentionWeekly = remember(c, rules, mode == 2) { if (mode == 2) com.deepshawn.hwcounter.data.Attention.weekly(c, rules) else emptyMap() }
     // 股票栏目（一级）：行情（关注度 / 信誉分 / 小组综合 × 个人 / 小组）与炒股
-    val stockUi = rememberStockUi()
-    val stockBoard = if (mode == 5 && stockUi.level2 == 0) rememberStockBoard(c, rules, stockUi.span, stockUi.metric, if (stockUi.metric == 2) 1 else stockUi.kind) else null
-    val creditAll = remember(c, mode == 5 || mode == 6) { if (mode == 5 || mode == 6) com.deepshawn.hwcounter.data.Credit.all(c) else emptyList() }
+    val stockBoard = if (quotesVisible) rememberStockBoard(c, rules, stockUi.span, stockUi.metric, if (stockUi.metric == 2) 1 else stockUi.kind) else null
+    val creditAll = if (mode == 6 || quotesVisible) remember(c) { com.deepshawn.hwcounter.data.Credit.all(c) } else emptyList()
     val creditWeekly = remember(c, mode == 6) { if (mode == 6) com.deepshawn.hwcounter.data.Credit.weekly(c) else emptyMap() }
     val creditGroups = remember(c, mode == 6) { if (mode == 6) com.deepshawn.hwcounter.data.Credit.groups(c) else emptyMap() }
     // 栏目显示顺序：作业 考试 关注 信誉 股票 小组 抄袭（mode 值保持不变，信誉为 6，股票为 5）
@@ -163,8 +169,7 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
     val groupReport = remember(c, rules, mode == 3) { if (mode == 3) com.deepshawn.hwcounter.data.GroupAnalysis.report(c, rules) else null }
     val subjectsWithExams = remember(c.exams) { c.exams.map { it.subject }.filter { it.isNotBlank() }.distinct() }
     var examSubject by rememberSaveable { mutableIntStateOf(0) }
-    val examReport = remember(c, examSubject, subjectsWithExams) { Analytics.examReport(c, subjectsWithExams.getOrNull(examSubject - 1)) }
-    val reportText = { Analytics.text(c, report, exam = Analytics.examReport(c)) }
+    val examReport = if (mode == 1) remember(c, examSubject) { Analytics.examReport(c, subjectsWithExams.getOrNull(examSubject - 1)) } else null
 
     MiuixPage(
         title = "统计", largeTitle = "数据分析",
@@ -179,7 +184,9 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
                 HTabs(listOf("作业", "考试", "关注", "信誉", "股票", "小组", "抄袭"), order.indexOf(mode).coerceAtLeast(0), { mode = order[it] })
             }
         }
-        if (mode == 0) {
+        if (report == null && (mode == 0 || mode == 1)) {
+            item(key = "loading") { Text("正在分析…", Modifier.fillMaxWidth().padding(40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = colors.onSurfaceVariantSummary) }
+        } else if (mode == 0 && report != null) {
             item(key = "range") {
                 RangePicker(
                     top, { top = it; offset = 0 }, calIdx, { calIdx = it; offset = 0 }, offset, { offset = it },
@@ -207,29 +214,32 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
             ) { x -> val (id, m) = split(x, if (stockUi.metric == 1) 1 else 0); kit.nav.push(Route.Stock(id, m)) }
             else tradeSections(vm, data, c)
         }
-        else examSections(
+        else if (examReport != null && report != null) examSections(
             c, examReport, subjectsWithExams, examSubject, { examSubject = it }, report.examCorrelation, onOpenExam = { kit.nav.push(Route.Exam(it)) }, onManage = { kit.nav.push(Route.Exams) }, onOpenStudent = { kit.nav.push(Route.StudentDetail(it)) },
             onScore = if (readOnly) null else { ids, reason -> scoreFor = ids to reason },
             onBatch = if (readOnly) null else { ids, reason -> kit.nav.push(Route.BatchScore(ids, reason)) },
         )
     }
 
-    ActionSheet(share, "一键生成分析报告", listOf(
-        SheetAction("复制文字报告", "${report.range.label}：总体、主要发现、分项、学生、考试") {
-            (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("分析报告", reportText()))
-            kit.toast("已复制分析报告")
-        },
-        SheetAction("分享文字报告", "发到家长群或教研记录") { shareReportText(ctx, reportText()) },
-        SheetAction("导出 PDF 分析报告", "排版好的多页报告：图表、结论、进步与退步、学生明细，可直接打印") {
-            runCatching { exportPdfReport(ctx, c, report, Analytics.examReport(c)) }.onFailure { kit.toast("生成 PDF 失败：${it.message}") }
-        },
-        SheetAction("导出 Excel 分析报告", "概览、结论、学生明细、每次作业、进步退步、各轮、积分来源、考试") { exportExcelReport(ctx, c, report, Analytics.examReport(c)) },
-        SheetAction("导出各次统计名单 Excel", "每次作业一行：未交、迟交、请假、未登记名单") {
-            val f = java.io.File(com.deepshawn.hwcounter.export.Exporter.exportDir(ctx), "${c.name}_各次作业统计名单_${com.deepshawn.hwcounter.export.Exporter.fileStamp()}.xlsx".replace("/", "_"))
-            f.outputStream().use { com.deepshawn.hwcounter.export.Exporter.writeClassStatList(c, it) }
-            com.deepshawn.hwcounter.export.Exporter.shareFile(ctx, f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "分享统计名单")
-        },
-    ), onDismiss = { share = false })
+    if (report != null) {
+        val reportText = { Analytics.text(c, report, exam = Analytics.examReport(c)) }
+        ActionSheet(share, "一键生成分析报告", listOf(
+            SheetAction("复制文字报告", "${report.range.label}：总体、主要发现、分项、学生、考试") {
+                (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("分析报告", reportText()))
+                kit.toast("已复制分析报告")
+            },
+            SheetAction("分享文字报告", "发到家长群或教研记录") { shareReportText(ctx, reportText()) },
+            SheetAction("导出 PDF 分析报告", "排版好的多页报告：图表、结论、进步与退步、学生明细，可直接打印") {
+                runCatching { exportPdfReport(ctx, c, report, Analytics.examReport(c)) }.onFailure { kit.toast("生成 PDF 失败：${it.message}") }
+            },
+            SheetAction("导出 Excel 分析报告", "概览、结论、学生明细、每次作业、进步退步、各轮、积分来源、考试") { exportExcelReport(ctx, c, report, Analytics.examReport(c)) },
+            SheetAction("导出各次统计名单 Excel", "每次作业一行：未交、迟交、请假、未登记名单") {
+                val f = java.io.File(com.deepshawn.hwcounter.export.Exporter.exportDir(ctx), "${c.name}_各次作业统计名单_${com.deepshawn.hwcounter.export.Exporter.fileStamp()}.xlsx".replace("/", "_"))
+                f.outputStream().use { com.deepshawn.hwcounter.export.Exporter.writeClassStatList(c, it) }
+                com.deepshawn.hwcounter.export.Exporter.shareFile(ctx, f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "分享统计名单")
+            },
+        ), onDismiss = { share = false })
+    }
 
     scoreFor?.let { (ids, reason) ->
         val targets = c.students.filter { it.id in ids }

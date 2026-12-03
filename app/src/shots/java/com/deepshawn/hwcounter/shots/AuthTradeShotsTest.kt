@@ -1,11 +1,20 @@
 package com.deepshawn.hwcounter.shots
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
@@ -78,6 +87,60 @@ class AuthTradeShotsTest {
         click("限价单"); save("${prefix}_trade_order_limit")
     }
     @Test fun tradeLight() = trade("light", 1)
+
+    @Test fun orderFormValidatesMarketAndLimitOrders() {
+        tradeFake = TradeData(
+            me = Trade.Me(role = "member", userId = "u1", cash = 100.0),
+            prices = listOf(Trade.Price("C:s0", "张锦宇", "C", price = 5.0)),
+            positions = listOf(Trade.Position("C:s0", qty = 20, avgPrice = 5.0)),
+        )
+        start(1, listOf(Route.Stats, Route.TradeOrder(null, "buy")))
+        click("张锦宇")
+
+        val list = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+        fun checkButton(label: String, enabled: Boolean) {
+            list.performScrollToKey("go")
+            val button = rule.onNode(hasText(label) and hasClickAction())
+            if (enabled) button.assertIsEnabled() else button.assertIsNotEnabled()
+        }
+
+        checkButton("买入 10 股", true)
+        list.performScrollToKey("type")
+        click("限价单")
+        rule.onNode(hasContentDescription("限价") and hasSetTextAction()).performTextReplacement("20.00")
+        // 当前价 5 元、现金 100 元。限价 20 元的 10 股买单可按当前价成交。
+        checkButton("买入 10 股", true)
+        list.performScrollToKey("side")
+        click("卖出")
+        list.performScrollToKey("type")
+        click("市价单")
+        checkButton("卖出 10 股", true)
+        list.performScrollToKey("form")
+        rule.onNode(hasText("10") and hasSetTextAction()).performTextReplacement("1000001")
+        checkButton("卖出并做空 1000001 股", false)
+        val quantityError = rule.onNodeWithText("数量须为 1 至 1,000,000 股的整数")
+        quantityError.assertExists()
+        list.performScrollToKey("form")
+        rule.onNode(hasText("1000001") and hasSetTextAction()).performTextReplacement("1")
+        checkButton("卖出 1 股", true)
+        quantityError.assertDoesNotExist()
+    }
+
+    @Test fun validTeacherEmailClearsErrorAndEnablesRegistration() {
+        start(1, listOf(Route.Settings, Route.Auth(1)))
+        click("老师")
+        fun field(label: String) = rule.onNode(hasContentDescription(label) and hasSetTextAction())
+        val submit = rule.onNode(hasText("注册老师账号") and hasClickAction())
+
+        field("密码").performTextReplacement("Example7!")
+        field("确认密码").performTextReplacement("Example7!")
+        field("邮箱").performTextReplacement("student")
+        rule.onNodeWithText("邮箱格式不对").assertExists()
+        submit.assertIsNotEnabled()
+        field("邮箱").performTextReplacement("student@example.org")
+        rule.onNodeWithText("邮箱格式不对").assertDoesNotExist()
+        submit.assertIsEnabled()
+    }
 
     /** 多级页面返回：统计 → 股票 → 炒股 → 下一级页面 → 返回，仍停在“炒股”，不回到第一级 */
     private fun backKeepsLevel(prefix: String, ui: UiPrefs) {

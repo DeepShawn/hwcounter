@@ -13,12 +13,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Badge
@@ -51,9 +53,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -82,6 +88,8 @@ fun FormField(
     keyboard: KeyboardType = KeyboardType.Text, error: String? = null, hint: String? = null,
     mono: Boolean = false, letterSpacing: TextUnit = TextUnit.Unspecified, fontSize: TextUnit = 16.sp,
     textAlign: TextAlign = TextAlign.Start, height: Dp = 52.dp, trailing: (@Composable () -> Unit)? = null,
+    imeAction: ImeAction = ImeAction.Default, keyboardActions: KeyboardActions = KeyboardActions.Default,
+    inputDescription: String = label.ifEmpty { placeholder },
 ) {
     val colors = MiuixTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
@@ -90,30 +98,39 @@ fun FormField(
     val stroke = when { error != null && value.isNotEmpty() -> colors.error; focused -> colors.primary; else -> Color.Transparent }
     Column(modifier) {
         if (label.isNotEmpty()) Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-        Row(
-            Modifier.fillMaxWidth().height(height).clip(shape).background(colors.secondaryContainer).border(1.5.dp, stroke, shape).padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) { Icon(icon, null, tint = if (focused) colors.primary else colors.onSurfaceVariantSummary, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp)) }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                val style = TextStyle(
-                    fontSize = fontSize, color = colors.onSurface, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
-                    letterSpacing = letterSpacing, textAlign = textAlign, fontWeight = if (mono) FontWeight.SemiBold else FontWeight.Normal,
-                )
-                if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = style.copy(color = colors.onSurfaceVariantSummary.copy(alpha = 0.7f), fontFamily = FontFamily.Default, letterSpacing = TextUnit.Unspecified, fontWeight = FontWeight.Normal), modifier = Modifier.fillMaxWidth(), maxLines = 1)
-                BasicTextField(
-                    value, onChange, singleLine = true, textStyle = style, cursorBrush = SolidColor(colors.primary),
-                    visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
-                    keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard),
-                    modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
-                )
-            }
-            trailing?.invoke()
-            if (password) Icon(
-                if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (show) "隐藏密码" else "显示密码",
-                tint = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 8.dp).size(22.dp).clip(CircleShape).clickable { show = !show },
-            )
-        }
+        val style = TextStyle(
+            fontSize = fontSize, color = colors.onSurface, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+            letterSpacing = letterSpacing, textAlign = textAlign, fontWeight = if (mono) FontWeight.SemiBold else FontWeight.Normal,
+        )
+        BasicTextField(
+            value, onChange, singleLine = true, textStyle = style, cursorBrush = SolidColor(colors.primary),
+            visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, imeAction = imeAction),
+            keyboardActions = keyboardActions,
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+                .semantics { if (inputDescription.isNotEmpty()) contentDescription = inputDescription },
+            decorationBox = { innerTextField ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = height).clip(shape).background(colors.secondaryContainer)
+                        .border(1.5.dp, stroke, shape).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (icon != null) {
+                        Icon(icon, null, tint = if (focused) colors.primary else colors.onSurfaceVariantSummary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart, propagateMinConstraints = true) {
+                        if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = style.copy(color = colors.onSurfaceVariantSummary.copy(alpha = 0.7f), fontFamily = FontFamily.Default, letterSpacing = TextUnit.Unspecified, fontWeight = FontWeight.Normal), modifier = Modifier.fillMaxWidth(), maxLines = 1)
+                        innerTextField()
+                    }
+                    trailing?.invoke()
+                    if (password) Box(Modifier.size(44.dp).clip(CircleShape).clickable { show = !show }, contentAlignment = Alignment.Center) {
+                        Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (show) "隐藏密码" else "显示密码",
+                            tint = colors.onSurfaceVariantSummary, modifier = Modifier.size(22.dp))
+                    }
+                }
+            },
+        )
         val note = if (error != null && value.isNotEmpty()) error else hint
         if (note != null) Text(note, fontSize = 12.sp, color = if (error != null && value.isNotEmpty()) colors.error else colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, top = 5.dp))
     }
@@ -167,6 +184,7 @@ private fun PasswordRules(pw: String, again: String?) {
 /** 登录与注册页：mode 0 登录、1 注册 */
 @Composable
 fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
+    val focus = LocalFocusManager.current
     val kit = LocalKit.current
     val scope = rememberCoroutineScope()
     val colors = MiuixTheme.colorScheme
@@ -190,18 +208,24 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
     LaunchedEffect(st.email) { if (st.email != null && !wasLoggedIn) kit.nav.pop() }
 
     fun run(ok: String?, f: suspend () -> Unit) {
+        if (busy) return
         busy = true; err = ""
+        focus.clearFocus()
         scope.launch {
             runCatching { f() }.onSuccess { if (ok != null) kit.toast(ok) }.onFailure { err = it.message ?: "操作失败" }
             busy = false
         }
     }
 
-    val okUser = Regex("^[A-Za-z0-9_]{3,20}$").matches(user)
-    val okPw = pwRules(pw1, pw2).all { it.second }
-    val okMail = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(email)
+    fun login() {
+        if (account.isNotBlank() && pw.isNotEmpty()) run(null) { vm.sync.signIn(account, pw) }
+    }
 
-    MiuixPage(title = if (mode == 0) "登录" else "注册", largeTitle = if (mode == 0) "登录" else "注册", onBack = { kit.nav.pop() }) {
+    val okUser = remember { Regex("^[A-Za-z0-9_]{3,20}$") }.matches(user)
+    val okPw = pwRules(pw1, pw2).all { it.second }
+    val okMail = remember { Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$") }.matches(email)
+
+    MiuixPage(modifier = Modifier.imePadding(), title = if (mode == 0) "登录" else "注册", largeTitle = if (mode == 0) "登录" else "注册", onBack = { kit.nav.pop() }) {
         item(key = "hero") {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
@@ -230,8 +254,8 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     when {
                         mode == 0 -> {
-                            FormField(account, { account = it.trim() }, "账号", Icons.Rounded.Person, placeholder = "邮箱或用户名", keyboard = KeyboardType.Email)
-                            FormField(pw, { pw = it }, "密码", Icons.Rounded.Lock, placeholder = "输入密码", password = true)
+                            FormField(account, { account = it.trim() }, "账号", Icons.Rounded.Person, placeholder = "邮箱或用户名", keyboard = KeyboardType.Email, imeAction = ImeAction.Next)
+                            FormField(pw, { pw = it }, "密码", Icons.Rounded.Lock, placeholder = "输入密码", password = true, imeAction = ImeAction.Done, keyboardActions = KeyboardActions(onDone = { login() }))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(Modifier.weight(1f))
                                 Text("忘记密码？", fontSize = 13.sp, color = colors.primary, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
@@ -240,7 +264,7 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
                                 }.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
                             ErrorText(err)
-                            BigButton("登录", { run(null) { vm.sync.signIn(account, pw) } }, enabled = account.isNotBlank() && pw.isNotEmpty(), busy = busy)
+                            BigButton("登录", ::login, enabled = account.isNotBlank() && pw.isNotEmpty(), busy = busy)
                         }
                         role == 0 -> {
                             FormField(
@@ -248,7 +272,7 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
                                 placeholder = "8 位，向老师索取", mono = true, letterSpacing = 3.sp, fontSize = 18.sp,
                                 trailing = { Text("${code.length}/8", fontSize = 12.sp, color = if (code.length == 8) Color(0xFF16A34A) else colors.onSurfaceVariantSummary) },
                             )
-                            FormField(user, { user = it.trim().take(20) }, "用户名", Icons.Rounded.Person, placeholder = "以后用它登录", error = "3–20 位字母、数字或下划线", hint = "3–20 位字母、数字或下划线")
+                            FormField(user, { user = it.trim().take(20) }, "用户名", Icons.Rounded.Person, placeholder = "以后用它登录", error = if (okUser) null else "3–20 位字母、数字或下划线", hint = "3–20 位字母、数字或下划线")
                             FormField(name, { name = it.take(20) }, "显示名（可选）", Icons.Rounded.Badge, placeholder = "如：张三家长")
                             FormField(pw1, { pw1 = it }, "密码", Icons.Rounded.Lock, placeholder = "设置密码", password = true)
                             FormField(pw2, { pw2 = it }, "确认密码", Icons.Rounded.Lock, placeholder = "再输一次", password = true)
@@ -263,7 +287,7 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
                                     Text("注册成功！请到邮箱 $it 点确认链接，然后回来登录。", fontSize = 13.sp, color = Color(0xFF16A34A))
                                 }
                             }
-                            FormField(email, { email = it.trim() }, "邮箱", Icons.Rounded.Email, placeholder = "name@example.com", keyboard = KeyboardType.Email, error = "邮箱格式不对")
+                            FormField(email, { email = it.trim() }, "邮箱", Icons.Rounded.Email, placeholder = "name@example.com", keyboard = KeyboardType.Email, error = if (okMail) null else "邮箱格式不对")
                             FormField(pw1, { pw1 = it }, "密码", Icons.Rounded.Lock, placeholder = "设置密码", password = true)
                             FormField(pw2, { pw2 = it }, "确认密码", Icons.Rounded.Lock, placeholder = "再输一次", password = true)
                             PasswordRules(pw1, pw2)

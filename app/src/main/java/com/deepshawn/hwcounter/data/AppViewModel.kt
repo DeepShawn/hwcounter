@@ -3,6 +3,7 @@ package com.deepshawn.hwcounter.data
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -15,6 +16,7 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.UUID
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -28,8 +30,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val file = File(app.filesDir, "hwcounter.json")
-    /** 未登录预览时缓存的云端公开数据（与本机自己的数据分开存放，互不覆盖） */
-    private val previewFile = File(app.filesDir, "preview_cache.json")
+    private var previewJob: Job? = null
 
     /** 本机自动备份（最多 50 份），见 [LocalBackups] */
     val backups = LocalBackups(File(app.filesDir, "backups"))
@@ -60,9 +61,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var saveJob: Job? = null
 
     init {
-        if (!sync.loggedIn || sync.isMember) viewModelScope.launch { refreshPreview() }
-        // 打开 App 时：数据和上次备份不同就先备份一份
-        else viewModelScope.launch(Dispatchers.IO) { delay(800); backup(LocalBackups.Reason.LAUNCH, force = false, ignoreInterval = true) }
+        // Activity.onResume 会启动预览刷新。老师打开 App 时检查是否需要备份。
+        if (!_readOnly.value) viewModelScope.launch(Dispatchers.IO) { delay(800); backup(LocalBackups.Reason.LAUNCH, force = false, ignoreInterval = true) }
         // 定时上传草稿：每 15 秒检查一次（App 在后台但进程还在时也会执行；进程被杀则下次打开立即补传）
         viewModelScope.launch {
             delay(1500)
@@ -126,21 +126,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (due.isNotEmpty()) uploadDrafts(due, "定时上传：")
     }
 
+    private fun previewFile(): File? = previewCacheFile(file.parentFile!!, sync.accountId, sync.member?.takeIf { it.active }?.adminId)
+
+    private fun readPreview(cache: File?): AppData? =
+        cache?.let { runCatching { json.decodeFromString<AppData>(it.readText()) }.getOrNull() }
+
     private fun loadPreview(): AppData {
         val local = load()
-        val cached = runCatching { json.decodeFromString<AppData>(previewFile.readText()) }.getOrNull()
+        val cached = readPreview(previewFile())
         // 积分规则、科目、理由用老师的（缓存里有就用缓存）；主题等显示设置用本机的
         return (cached ?: AppData()).let { it.copy(settings = (if (cached != null) it.settings else local.settings).withLocalDisplay(local.settings)) }
     }
 
     private fun previewing() = !sync.loggedIn || sync.isMember
 
-    /** 拉取只读数据：未登录时是老师公开的预览；普通用户是所属老师的数据 */
-    suspend fun refreshPreview() {
-        if (!previewing()) return
-        val remote = runCatching { if (sync.isMember) sync.pullMemberData() else sync.pullPublic() }.getOrNull() ?: return
-        withContext(Dispatchers.IO) { runCatching { previewFile.writeText(json.encodeToString(remote)) } }
-        if (!previewing()) return
+    private fun showPreview(remote: AppData) {
         val cur = _data.value
         _data.value = remote.copy(
             // 计分按老师的规则算（普通用户看到的积分和老师一致）；只保留本机的显示设置
@@ -149,7 +149,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** 登录只等待身份确认；班级预览的网络请求属于 ViewModel，离开登录页后仍会完成。 */
+    private fun startPreviewRefresh(readCache: Boolean = false): Job? {
+        if (!previewing()) return null
+        previewJob?.takeIf { it.isActive }?.let { return it }
+        val account = sync.accountId
+        val member = sync.isMember
+        fun sameAccount() = previewing() && sync.accountId == account && sync.isMember == member
+        return viewModelScope.launch {
+            if (readCache) {
+                val source = previewFile()
+                val cached = withContext(Dispatchers.IO) { readPreview(source) }
+                if (!sameAccount()) return@launch
+                if (cached != null && previewFile() == source) showPreview(cached)
+            }
+            val remote = try {
+                if (member) sync.pullMemberData() else sync.pullPublic()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { return@launch }
+            if (remote == null || !sameAccount()) return@launch
+            val cache = previewFile() ?: return@launch
+            showPreview(remote)
+            withContext(Dispatchers.IO) { runCatching { cache.writeText(json.encodeToString(remote)) } }
+        }.also { previewJob = it }
+    }
+
+    suspend fun refreshPreview() { startPreviewRefresh()?.join() }
+
     private suspend fun enterEditMode() {
+        previewJob?.cancel()
         val d = withContext(Dispatchers.IO) { load() }
         undoStack.clear()
         _data.value = d
@@ -157,15 +185,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         applyAutoResets()
     }
 
-    private suspend fun enterPreviewMode() {
+    private fun enterPreviewMode() {
+        previewJob?.cancel()
         undoStack.clear()
         _readOnly.value = true
-        _data.value = withContext(Dispatchers.IO) { loadPreview() }
-        refreshPreview()
+        _data.value = AppData(settings = Settings().withLocalDisplay(_data.value.settings))
+        startPreviewRefresh(readCache = true)
     }
 
     fun onResume() {
-        if (sync.loggedIn && !sync.isMember) sync.onResume() else viewModelScope.launch { refreshPreview() }
+        if (sync.loggedIn && !sync.isMember) sync.onResume() else startPreviewRefresh()
         uploadDueDrafts()
         applyAutoResets()
     }
@@ -181,10 +210,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun persist() {
+        val snapshot = _data.value
         saveJob?.cancel()
         saveJob = viewModelScope.launch(Dispatchers.IO) {
             delay(250)
-            val text = json.encodeToString(_data.value)
+            val text = json.encodeToString(snapshot)
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(text)
             if (!tmp.renameTo(file)) {
@@ -537,6 +567,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 清空所有班级数据（保留设置） */
     fun resetAll() { safetyBackup(LocalBackups.Reason.BEFORE_RESET); update { AppData(settings = it.settings) } }
+}
+
+/** 旧版 preview_cache.json 没有记录来源，不能在切换账号时把它当作公开缓存。 */
+internal fun previewCacheFile(dir: File, userId: String?, adminId: String?): File? {
+    if (userId == null) return File(dir, "preview_public.json")
+    if (userId.isBlank() || adminId.isNullOrBlank()) return null
+    val key = UUID.nameUUIDFromBytes("$userId/$adminId".toByteArray(Charsets.UTF_8))
+    return File(dir, "preview_member_$key.json")
 }
 
 /** 老师才能改的设置：积分规则（作业、考试、结算等）、科目、常用加减分理由 */
