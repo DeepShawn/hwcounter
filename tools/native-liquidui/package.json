@@ -1,0 +1,14 @@
+{
+  "name": "hwcounter-native-liquidui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "glisse": "https://codeload.github.com/DeepShawn/LiquidUI/tar.gz/038623ead8a1c8b01b8cc4bf58f7de2c023d0b6d",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

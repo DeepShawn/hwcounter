@@ -17,17 +17,24 @@ import { StatsPage, PlagGraph } from './statspage.js';
 import { Icon as LIcon } from './icons.js';
 import { StockDetail, GroupStockDetail } from './stockpage.js';
 import { plagiarismReport } from './analytics.js';
+import { NativeMaterial, NativeAction, NativeControl, useNativeControls } from './native.js';
 
 const html = htm.bind(h);
 
 // ---------------- 本机偏好（只存这台设备） ----------------
 const PREF_KEY = 'hw.view';
 const CACHE_KEY = 'hw.preview';
+const DESIGNS = [
+  { id: 'liquid', label: 'LiquidUI', short: 'LiquidUI' },
+  { id: 'mt3', label: 'Material 3（MT3）', short: 'MT3' },
+  { id: 'native', label: '原生 LiquidUI', short: '原生 LiquidUI' },
+];
 const DEF_PREFS = { design: 'liquid', theme: 'indigo', dark: 0, animations: false, glass: true, layout: 'grid', classId: null };
 function loadPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
-    return { ...DEF_PREFS, ...saved, design: saved?.design === 'mt3' ? 'mt3' : 'liquid' };
+    const design = DESIGNS.find((item) => item.id === saved?.design)?.id || DEF_PREFS.design;
+    return { ...DEF_PREFS, ...saved, design };
   } catch {
     return { ...DEF_PREFS };
   }
@@ -98,11 +105,20 @@ function Cell({ title, sub, right, left, onClick, cls = '' }) {
   </${T}>`;
 }
 function Seg({ items, value, onChange }) {
+  const library = useNativeControls();
   const i = Math.max(0, items.findIndex((x) => x[0] === value));
+  if (library) return html`<${NativeControl} library=${library} kind="segments" hostClass="native-segments"
+    items=${items.map(([, label], index) => ({ value: String(index), label }))} value=${String(i)}
+    onValueChange=${(index) => onChange(items[Number(index)][0])} />`;
   return html`<div class="seg ts-segmented" role="tablist" style=${{ '--n': items.length, '--i': i }}><i class="seg-thumb ts-segmented-indicator"></i>
     ${items.map(([k, l]) => html`<button role="tab" aria-selected=${k === value} class=${k === value ? 'on' : ''} onClick=${() => onChange(k)}>${l}</button>`)}</div>`;
 }
-const Switch = ({ on, onChange, label }) => html`<label class="sw" aria-label=${label}><input type="checkbox" class="ts-switch" aria-label=${label} checked=${on} onChange=${(e) => onChange(e.target.checked)} /><i></i></label>`;
+function Switch({ on, onChange, label }) {
+  const library = useNativeControls();
+  if (library) return html`<${NativeControl} library=${library} kind="switch" hostClass="native-switch"
+    aria-label=${label} checked=${!!on} onCheckedChange=${onChange} />`;
+  return html`<label class="sw" aria-label=${label}><input type="checkbox" class="ts-switch" aria-label=${label} checked=${on} onChange=${(e) => onChange(e.target.checked)} /><i></i></label>`;
+}
 function Ring({ value, size = 84, stroke = 8, color = 'var(--accent)', children }) {
   const r = (size - stroke) / 2; const len = 2 * Math.PI * r; const v = Math.max(0, Math.min(1, value || 0));
   return html`<div class="ring" style=${{ width: size + 'px', height: size + 'px' }}>
@@ -627,13 +643,13 @@ function DesignPicker({ prefs, setPrefs }) {
   return html`<section class="grp design-picker" aria-label="界面风格">
     <div class="cell lbl"><div class="cell-title">界面风格</div></div>
     <div class="cell-pad design-options" role="group" aria-label="界面风格">
-      ${[['liquid', 'LiquidUI'], ['mt3', 'Material 3（MT3）']].map(([design, label]) => html`
-        <button key=${design} type="button" class="design-option" aria-pressed=${prefs.design === design}
-          onClick=${() => setPrefs({ design })}>${label}</button>`)}
+      ${DESIGNS.map(({ id, label }) => html`
+        <button key=${id} type="button" class="design-option" aria-pressed=${prefs.design === id}
+          onClick=${() => setPrefs({ design: id })}>${label}</button>`)}
     </div>
     ${liquid ? html`<${Cell} title="毛玻璃效果" sub="让导航、卡片和弹层透出背景"
       right=${html`<${Switch} label="毛玻璃效果" on=${prefs.glass} onChange=${(glass) => setPrefs({ glass })} />`} />`
-      : html`<${Cell} title="界面材质" sub="Material 3 使用分层的实色表面" />`}
+      : html`<${Cell} title="界面材质" sub=${prefs.design === 'native' ? '原生 LiquidUI 使用液态玻璃控件' : 'Material 3 使用分层的实色表面'} />`}
   </section>`;
 }
 
@@ -677,7 +693,7 @@ const GUIDE = [
   ['✅', '作业', '首页列出每次作业的交齐率，点进去可以看每位同学的情况。', ['颜色代表状态：已交、优秀、迟交、未交、请假、复审不合格', '可以按状态筛选，切换网格 / 列表'], ['#12c2a0', '#2f8fea']],
   ['🏆', '名单与积分', '名单里点同学进入档案：积分、名次、作业足迹、考试和每一笔积分流水。', ['积分页有排行榜和加减分记录', '小组里可以看组长、组员和各自积分'], ['#ffa62b', '#ff5e62']],
   ['📈', '统计', '统计页有作业、考试、小组和热力图四个栏目。', ['小组：综合分对抗排名、本期排名、组长奖惩', '热力图：每格一次作业，点格子进入'], ['#9b59b6', '#3498db']],
-  ['🎨', '个性化', '在设置中切换 LiquidUI 毛玻璃与 Material 3，还可以选择配色、深色模式和作业布局。', ['显示偏好保存在本机', '随时可以在 设置 → 新手提示 再看一遍'], ['#37474f', '#90a4ae']],
+  ['🎨', '个性化', '在设置中选择 LiquidUI 毛玻璃、Material 3 或原生 LiquidUI，也可以调整配色、深色模式和作业布局。', ['显示偏好保存在本机', '随时可以在 设置 → 新手提示 再看一遍'], ['#37474f', '#90a4ae']],
 ];
 function Guide({ onDone }) {
   const [i, setI] = useState(0);
@@ -701,16 +717,33 @@ function Guide({ onDone }) {
 
 // ---------------- 外壳 ----------------
 const TABS = [['home', '首页', I.home], ['roster', '名单', I.people], ['scores', '积分', I.trophy], ['stats', '统计', I.chart], ['settings', '设置', I.gear]];
+const NATIVE_TABS = TABS.map(([value, label, iconPath]) => ({ value, label, iconPath }));
+
+function MainNav({ tab, onChange }) {
+  const library = useNativeControls();
+  if (library) return html`<nav class="native-nav" aria-label="主导航">
+    <${NativeControl} library=${library} kind="tabs" items=${NATIVE_TABS} value=${tab} onValueChange=${onChange} aria-label="主导航" />
+  </nav>`;
+  const idx = TABS.findIndex(([k]) => k === tab);
+  return html`<nav class="tabbar lg-glass" data-variant="regular" aria-label="主导航" style=${{ '--i': idx }}><i class="tab-pill"></i>
+    ${TABS.map(([k, l, d]) => html`<button class=${tab === k ? 'on' : ''} aria-current=${tab === k ? 'page' : null} onClick=${() => onChange(k)}><${Icon} d=${d} /><span>${l}</span></button>`)}
+  </nav>`;
+}
 
 function Masthead({ prefs, setPrefs, children }) {
-  const liquid = prefs.design === 'liquid';
-  const switchLabel = liquid ? '切换到 Material 3（MT3）' : '切换到 LiquidUI';
+  const index = DESIGNS.findIndex((design) => design.id === prefs.design);
+  const current = DESIGNS[index];
+  const next = DESIGNS[(index + 1) % DESIGNS.length];
+  const switchLabel = `切换到 ${next.label}`;
+  const switchDesign = () => setPrefs({ design: next.id });
   return html`<div class="masthead"><div class="masthead-inner">
     <div class="brand"><img src="./icons/icon.svg" width="34" height="34" alt="" />作业通</div>
     ${children}
-    <button class="skin-button" aria-label=${switchLabel} title=${switchLabel} onClick=${() => setPrefs({ design: liquid ? 'mt3' : 'liquid' })}>
-      <${LIcon} name="palette" size=${17} /><span>${liquid ? 'LiquidUI' : 'MT3'}</span>
-    </button>
+    ${current.id === 'native'
+      ? html`<${NativeAction} label=${current.short} ariaLabel=${switchLabel} onClick=${switchDesign} />`
+      : html`<button class="skin-button" aria-label=${switchLabel} title=${switchLabel} onClick=${switchDesign}>
+          <${LIcon} name="palette" size=${17} /><span>${current.short}</span>
+        </button>`}
   </div></div>`;
 }
 
@@ -746,6 +779,10 @@ function WorkspaceStatus({ store, prefs, setPrefs }) {
 function App() {
   const [prefs, setPrefsState] = useState(loadPrefs);
   const setPrefs = (patch) => setPrefsState((p) => { const n = { ...p, ...patch }; try { localStorage.setItem(PREF_KEY, JSON.stringify(n)); } catch { /* 本机偏好 */ } return n; });
+  return html`<${NativeMaterial} active=${prefs.design === 'native'}><${Workspace} prefs=${prefs} setPrefs=${setPrefs} /></${NativeMaterial}>`;
+}
+
+function Workspace({ prefs, setPrefs }) {
   const store = useStore();
   const { data, status } = store; const reload = store.reload;
   const [tab, setTab] = useState('home');
@@ -760,9 +797,13 @@ function App() {
     const root = document.documentElement;
     const [accent, accent2] = PALETTES[prefs.theme] || PALETTES.indigo;
     const liquid = prefs.design === 'liquid';
+    const native = prefs.design === 'native';
     const glass = liquid && prefs.glass;
+    const nativeSheet = document.getElementById('native-liquidui-style');
+    if (nativeSheet) nativeSheet.media = native ? 'all' : 'not all';
     root.dataset.design = prefs.design;
-    root.dataset.material = glass ? 'glass' : 'solid';
+    root.dataset.palette = prefs.theme;
+    root.dataset.material = native ? 'liquid-glass' : glass ? 'glass' : 'solid';
     if (liquid) root.dataset.shape = 'round';
     else delete root.dataset.shape;
     root.classList.toggle('motion', !!prefs.animations);
@@ -813,12 +854,9 @@ function App() {
   else if (tab === 'scores') body = h(Scores, props);
   else if (tab === 'stats') body = h(Stats, { ...props, goSettings: () => { pos.current.set(key, window.scrollY); setTab('settings'); } });
   else body = h(Settings, { prefs, setPrefs, status, reload, open, showGuide: () => setGuide(true), store, data, c });
-  const idx = TABS.findIndex((t) => t[0] === tab);
   return html`<div class="app">
     <${Masthead} prefs=${prefs} setPrefs=${setPrefs}>
-    ${!top && html`<nav class="tabbar lg-glass" data-variant="regular" aria-label="主导航" style=${{ '--i': idx }}><i class="tab-pill"></i>
-      ${TABS.map(([k, l, d]) => html`<button class=${tab === k ? 'on' : ''} aria-current=${tab === k ? 'page' : null} onClick=${() => { pos.current.set(key, window.scrollY); setTab(k); }}><${Icon} d=${d} /><span>${l}</span></button>`)}
-    </nav>`}
+    ${!top && html`<${MainNav} tab=${tab} onChange=${(k) => { pos.current.set(key, window.scrollY); setTab(k); }} />`}
     </${Masthead}>
     <main key=${key} class=${top ? 'detail' : 'tabpage'}>${body}</main>
     ${guide && html`<${Guide} onDone=${doneGuide} />`}
