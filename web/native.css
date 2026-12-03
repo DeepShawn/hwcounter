@@ -175,6 +175,7 @@
   :root[data-design="native"] .lg-segmented:has(.lg-tab:nth-child(7)) { touch-action: pan-x pan-y; }
 }
 :root[data-design="native"] .row-between > .native-segments { width: min(52%, 12rem); }
+:root[data-design="native"] .row-between .lg-segmented { --segment-label-width: 3.25rem; }
 @media (max-width: 759px) {
   :root[data-design="native"] .masthead .tabbar { position: fixed; }
 }
