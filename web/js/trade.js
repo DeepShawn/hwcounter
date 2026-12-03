@@ -115,7 +115,7 @@ function ChangePassword({ onClose }) {
     setBusy(true);
     try { await api.changePassword(f.old, f.n1); setOk(true); } catch (x) { setErr(x.message || '修改失败'); } finally { setBusy(false); }
   };
-  return html`<div class="sheet-bg" onClick=${(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}><div class="sheet ed-sheet" role="dialog" aria-modal="true" aria-label="修改密码">
+  return html`<div class="sheet-bg" onClick=${(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}><div class="sheet ed-sheet lg-glass" data-variant="regular" role="dialog" aria-modal="true" aria-label="修改密码">
     <div class="sheet-h"><b>修改密码</b><button class="guide-skip" onClick=${onClose} disabled=${busy}>关闭</button></div>
     ${ok ? html`<p class="ed-text">密码已修改，下次登录请用新密码。</p><div class="sheet-btns"><button class="btn1" onClick=${onClose}>好的</button></div>`
       : html`<div class="acct ed-body">
@@ -239,7 +239,7 @@ function OrderSheet({ prices, init, cash, held, onClose, onDone }) {
       onDone(r.status === 'filled' ? `已成交，价格 ${m2(r.price)}` : r.status === 'open' ? '已挂单，到价自动成交' : `未成交：${r.reason}`);
     } catch (e) { setErr(e.message || '下单失败'); } finally { setBusy(false); }
   };
-  return html`<div class="guide" role="dialog" aria-modal="true" onClick=${(e) => e.target === e.currentTarget && onClose()}><div class="guide-card trade-sheet">
+  return html`<div class="guide" role="dialog" aria-modal="true" onClick=${(e) => e.target === e.currentTarget && onClose()}><div class="guide-card trade-sheet lg-glass" data-variant="regular">
     <div class="guide-top"><span>${sel ? `${sel.name} · ${KIND_LABEL[sel.kind] || ''}` : '选择股票'}</span><button class="guide-skip" onClick=${onClose}>关闭</button></div>
     ${!sel ? html`<div class="chips">${['C', 'A', 'GC', 'GA'].map((k) => html`<button class=${'chip' + (kind === k ? ' on' : '')} onClick=${() => setKind(k)}>${KIND_LABEL[k]}</button>`)}</div>
       <div class="trade-list">${prices.filter((p) => p.kind === kind).sort((x, y) => y.price - x.price).map((p) => html`<button class="an-row tap" key=${p.symbol} onClick=${() => { setSel(p); setLimit(px(p).toFixed(2)); }}><span class="an-grow">${p.name}</span><b class="mono">${m2(px(p))}${held[p.symbol] ? ` · 持 ${held[p.symbol]}` : ''}</b></button>`)}

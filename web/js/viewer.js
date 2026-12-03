@@ -1,4 +1,4 @@
-// 作业通 · 网页版：显示老师公开的数据，布局与手机端一致（大标题 + 卡片分组 + 悬浮底栏）。
+// 作业通 · 网页版：班级工作台与本机界面偏好。
 // 设置里是本机的个性化显示选项。
 import { h, render } from '../vendor/preact.module.js';
 import { useState, useEffect, useMemo, useRef, useLayoutEffect } from '../vendor/hooks.module.js';
@@ -23,9 +23,17 @@ const html = htm.bind(h);
 // ---------------- 本机偏好（只存这台设备） ----------------
 const PREF_KEY = 'hw.view';
 const CACHE_KEY = 'hw.preview';
-const DEF_PREFS = { theme: 'hyper', dark: 0, animations: false, glass: true, layout: 'grid', classId: null };
-const loadPrefs = () => { try { return { ...DEF_PREFS, ...JSON.parse(localStorage.getItem(PREF_KEY) || '{}') }; } catch { return { ...DEF_PREFS }; } };
+const DEF_PREFS = { design: 'liquid', theme: 'indigo', dark: 0, animations: false, glass: true, layout: 'grid', classId: null };
+function loadPrefs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+    return { ...DEF_PREFS, ...saved, design: saved?.design === 'mt3' ? 'mt3' : 'liquid' };
+  } catch {
+    return { ...DEF_PREFS };
+  }
+}
 const PALETTES = {
+  indigo: ['#475ad6', '#758cdf', '靛青蓝'],
   hyper: ['#3482ff', '#6e5bff', '澎湃蓝'], mint: ['#12c2a0', '#2f8fea', '薄荷清新'], academy: ['#3a6bff', '#6a3df0', '学院蓝'], sakura: ['#ff7ea5', '#b57bff', '樱花粉'],
   sunset: ['#ffa62b', '#ff5e62', '暖阳橙'], neon: ['#7f5cff', '#00d4ff', '赛博霓虹'], forest: ['#4c8c3f', '#1f5e54', '森林物语'],
   paper: ['#c79a63', '#8b5e34', '纸本手账'], grape: ['#9b59b6', '#3498db', '葡萄汽水'], ink: ['#37474f', '#90a4ae', '水墨极简'],
@@ -61,7 +69,7 @@ const AV = ['#5b8def', '#12b886', '#f76707', '#ae3ec9', '#e64980', '#1098ad', '#
 const avatarColor = (name) => { let x = 0; for (const ch of name) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return AV[x % AV.length]; };
 const Avatar = ({ name = '?', size = 40 }) => html`<div class="av" style=${{ width: size + 'px', height: size + 'px', background: avatarColor(name), fontSize: size * 0.36 + 'px' }}>${name.slice(name.length >= 3 ? -2 : -1)}</div>`;
 
-// ---------------- 通用组件（仿手机端 miuix） ----------------
+// ---------------- 通用组件 ----------------
 function Page({ title, large = title, onBack, actions, children }) {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -70,12 +78,11 @@ function Page({ title, large = title, onBack, actions, children }) {
     return () => window.removeEventListener('scroll', f);
   }, []);
   return html`<div class="pg">
-    <header class=${'topbar' + (scrolled ? ' on' : '')}>
-      ${onBack ? html`<button class="ib" onClick=${onBack} aria-label="返回"><${Icon} d=${I.back} /></button>` : html`<span class="ib"></span>`}
-      <div class="tb-title">${title}</div>
-      <div class="tb-act">${actions || html`<span class="ib"></span>`}</div>
+    <header class=${'topbar' + (scrolled ? ' on lg-glass' : '')} data-variant="regular">
+      ${onBack && html`<button class="ib" onClick=${onBack} aria-label="返回"><${Icon} d=${I.back} /></button>`}
+      <h1 class="lt">${scrolled ? title : large}</h1>
+      ${actions && html`<div class="tb-act">${actions}</div>`}
     </header>
-    <h1 class="lt">${large}</h1>
     ${children}
   </div>`;
 }
@@ -92,10 +99,10 @@ function Cell({ title, sub, right, left, onClick, cls = '' }) {
 }
 function Seg({ items, value, onChange }) {
   const i = Math.max(0, items.findIndex((x) => x[0] === value));
-  return html`<div class="seg" role="tablist" style=${{ '--n': items.length, '--i': i }}><i class="seg-thumb"></i>
+  return html`<div class="seg ts-segmented" role="tablist" style=${{ '--n': items.length, '--i': i }}><i class="seg-thumb ts-segmented-indicator"></i>
     ${items.map(([k, l]) => html`<button role="tab" aria-selected=${k === value} class=${k === value ? 'on' : ''} onClick=${() => onChange(k)}>${l}</button>`)}</div>`;
 }
-const Switch = ({ on, onChange, label }) => html`<label class="sw" aria-label=${label}><input type="checkbox" checked=${on} onChange=${(e) => onChange(e.target.checked)} /><i></i></label>`;
+const Switch = ({ on, onChange, label }) => html`<label class="sw" aria-label=${label}><input type="checkbox" class="ts-switch" aria-label=${label} checked=${on} onChange=${(e) => onChange(e.target.checked)} /><i></i></label>`;
 function Ring({ value, size = 84, stroke = 8, color = 'var(--accent)', children }) {
   const r = (size - stroke) / 2; const len = 2 * Math.PI * r; const v = Math.max(0, Math.min(1, value || 0));
   return html`<div class="ring" style=${{ width: size + 'px', height: size + 'px' }}>
@@ -165,48 +172,103 @@ function examStats(c, e) {
 // ---------------- 首页 ----------------
 const IconBtn = ({ d, label, onClick }) => html`<button class="ib" aria-label=${label} title=${label} onClick=${onClick}><${Icon} d=${d} size=${22} /></button>`;
 
-function Home({ c, data, prefs, setPrefs, open, ed }) {
+function HomeworkTrend({ rows }) {
+  // 横轴按作业次序排列，同一天布置的多次作业各占一个位置。
+  const recent = rows.slice(0, 8).reverse();
+  const left = 7, right = 294, top = 7, bottom = 87;
+  const points = recent.map(({ result }, i) => ({
+    x: left + (right - left) * i / (recent.length - 1),
+    y: bottom - result.rate * (bottom - top),
+  }));
+  const line = points.map(({ x, y }, i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ');
+  return html`<figure class="grp home-trend">
+    <figcaption><h2>交齐率趋势</h2><small>最近 ${recent.length} 次作业</small></figcaption>
+    <div class="home-plot" role="img" aria-label=${recent.map(({ assignment, result }) => `${assignment.title}，${pct(result.rate)}`).join('；')}>
+      <div class="home-y" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
+      <svg viewBox="0 0 301 94" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="home-trend-fill" x1="0" x2="0" y1="0" y2="1"><stop stop-color="currentColor" stop-opacity=".24"/><stop offset="100%" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+        ${[top, (top + bottom) / 2, bottom].map((y) => html`<path class="home-gridline" d=${`M${left},${y} H${right}`} />`)}
+        <path d=${`${line} V${bottom} H${left} Z`} fill="url(#home-trend-fill)" />
+        <path d=${line} fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+        ${points.map(({ x, y }) => html`<circle cx=${x} cy=${y} r="2.8" fill="currentColor" />`)}
+      </svg>
+    </div>
+    <div class="home-x"><span>${md(recent[0].assignment.createdAt)}</span><span>${md(recent[recent.length - 1].assignment.createdAt)}</span></div>
+  </figure>`;
+}
+
+function HomeMetric({ icon, label, value, color, onClick }) {
+  const Tag = onClick ? 'button' : 'div';
+  return html`<${Tag} class="tile home-metric" onClick=${onClick} style=${{ '--metric-color': color }}>
+    <span class="home-metric-label"><i><${LIcon} name=${icon} size=${17} /></i>${label}</span>
+    <b>${value}</b>
+  </${Tag}>`;
+}
+
+function Home({ c, data, setPrefs, open, ed }) {
   const [adding, setAdding] = useState(false);
-  const list = useMemo(() => [...c.assignments].sort((a, b) => b.createdAt - a.createdAt), [c]);
   const [limit, setLimit] = useState(40);
-  const latest = list[0];
-  const sm = latest && summary(c, latest);
-  const avg = list.length ? list.reduce((n, a) => n + summary(c, a).rate, 0) / list.length : null;
-  const missing = list.reduce((n, a) => n + summary(c, a).counts.MISSING, 0);
+  const rows = useMemo(() => [...c.assignments]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map((assignment) => ({ assignment, result: summary(c, assignment) })), [c]);
+  const latest = rows[0]?.assignment;
+  const counts = useMemo(() => {
+    const counts = new Map();
+    if (latest) for (const student of c.students) {
+      const key = view(latest, student.id);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    return counts;
+  }, [latest, c.students]);
+  const avg = rows.length ? rows.reduce((total, row) => total + row.result.rate, 0) / rows.length : null;
+  const missing = rows.reduce((total, row) => total + row.result.counts.MISSING, 0);
+  const exams = (c.exams || []).length;
   const classes = data.classes;
   const sel = classes.length > 1 && html`<select class="cls" value=${c.id} aria-label="切换班级" onChange=${(e) => setPrefs({ classId: e.target.value })}>${classes.map((x) => html`<option value=${x.id}>${x.name}</option>`)}</select>`;
   const actions = ed ? html`${sel}<${IconBtn} d=${I.plus} label="新建作业" onClick=${() => setAdding(true)} />` : sel;
   return html`<${Page} title=${c.name} large=${c.name} actions=${actions}>
-    <div class="meta">${c.students.length} 人 · ${c.assignments.length} 次作业 · ${(c.exams || []).length} 场考试</div>
+    <div class="meta home-meta"><${LIcon} name="users" size=${16} />${c.students.length} 名同学</div>
     ${adding && html`<${AssignDialog} subjects=${data.settings.subjects || []} onClose=${() => setAdding(false)}
       onSave=${(f) => { let id; ed.cls((x) => { const r = O.createAssignment(x, f.title, f.subject, f.createdAt); id = r.id; return r.c; }, `已新建作业「${f.title}」`); if (id) open({ view: 'assign', id }); }} />`}
-    ${ed && !list.length && html`<button class="more" onClick=${() => setAdding(true)}>新建第一次作业</button>`}
-    ${latest ? html`<section class="grp hero tap" onClick=${() => open({ view: 'assign', id: latest.id })}>
-      <${Ring} value=${sm.rate} color=${rateColor(sm.rate)}><b>${pct(sm.rate)}</b><span>交齐率</span></${Ring}>
-      <div class="hero-main">
-        <div class="hero-kicker">最近一次作业</div>
-        <div class="hero-title">${latest.title}</div>
-        <div class="cell-sub">${fmtDate(latest.createdAt)}${latest.subject ? ' · ' + latest.subject : ''}</div>
-        <div class="hero-counts">
-          ${(() => { const ks = c.students.map((x) => view(latest, x.id)); return ['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'REVIEW', 'PLAG', 'LEAVE', 'NONE'].map((k) => [k, ks.filter((x) => x === k).length]).filter(([, n]) => n).map(([k, n]) => html`<span style=${{ color: SV(k).color }}>${SV(k).label} ${n}</span>`); })()}
-        </div>
+    <div class="home-dashboard">
+      <div class=${'home-overview' + (rows.length > 1 ? ' has-trend' : '')}>
+        ${latest ? html`<button class="grp hero home-latest" onClick=${() => open({ view: 'assign', id: latest.id })}>
+          <span class="home-hero-body">
+            <span class="home-kicker"><${LIcon} name="notebook_pen" size=${18}/>最近一次作业</span>
+            <strong class="hero-title">${latest.title}</strong>
+            <span class="home-date">${fmtDate(latest.createdAt)}${latest.subject && ` · ${latest.subject}`}</span>
+            <span class="hero-counts">${['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'REVIEW', 'PLAG', 'LEAVE', 'NONE']
+              .filter((k) => counts.has(k)).map((k) => html`<span><i style=${{ background: SV(k).color }}></i>${SV(k).label} ${counts.get(k)}</span>`)}</span>
+          </span>
+          <${Ring} value=${rows[0].result.rate} size=${98} stroke=${7} color="currentColor"><b>${pct(rows[0].result.rate)}</b><span>交齐率</span></${Ring}>
+        </button>` : html`<section class="grp home-empty">
+          <div class="home-empty-icon"><${LIcon} name="book_open" size=${34} /></div>
+          <div><h2>还没有作业</h2><p>${ed ? '创建第一份作业，就可以开始登记全班的提交情况。' : '老师发布第一份作业后，可以在这里查看提交情况。'}</p>
+            ${ed && html`<button class="more" onClick=${() => setAdding(true)}>新建第一次作业</button>`}
+          </div></section>`}
+        ${rows.length > 1 && html`<${HomeworkTrend} rows=${rows} />`}
       </div>
-    </section>` : html`<${Empty} emoji="📚" text="还没有作业" />`}
-    <div class="tiles">
-      <${Tile} label="作业" value=${list.length} />
-      <${Tile} label="平均交齐率" value=${pct(avg)} color=${rateColor(avg)} />
-      <${Tile} label="未交人次" value=${missing} color=${missing ? '#e5384d' : null} />
-      <${Tile} label="考试" value=${(c.exams || []).length} onClick=${(c.exams || []).length || ed ? () => open({ view: 'exams' }) : null} />
+      <div class="tiles home-metrics">
+        <${HomeMetric} icon="book_open" label="作业总数" value=${rows.length} color="var(--accent)" />
+        <${HomeMetric} icon="circle_check" label="平均交齐率" value=${pct(avg)} color="#198365" />
+        <${HomeMetric} icon="clipboard_list" label="未交人次" value=${missing} color="#b65e30" />
+        <${HomeMetric} icon="graduation_cap" label="考试" value=${exams} color="#7860b1" onClick=${exams || ed ? () => open({ view: 'exams' }) : null} />
+      </div>
+      ${rows.length > 0 && html`<section class="grp home-records">
+        <header><h2>作业记录</h2><small>共 ${rows.length} 次</small></header>
+        ${rows.slice(0, limit).map(({ assignment: a, result: s }) => {
+          const rv = (a.reviewFailed || []).filter((id) => failedReview(a, id)).length;
+          const color = avatarColor(a.subject || a.title);
+          return html`<${Cell} key=${a.id}
+            left=${html`<span class="subj" style=${{ '--subject': color }}>${(a.subject || a.title || '作').slice(0, 1)}</span>`}
+            title=${a.title}
+            sub=${[md(a.createdAt), a.subject, s.counts.MISSING - rv && `未交 ${s.counts.MISSING - rv}`, rv && `复审不合格 ${rv}`, s.counts.NONE && `未登记 ${s.counts.NONE}`].filter(Boolean).join(' · ')}
+            right=${html`<span class="rate" aria-label=${`交齐率 ${pct(s.rate)}`}><b>${pct(s.rate)}</b><i><em style=${{ width: pct(s.rate), background: rateColor(s.rate) }}></em></i></span>`}
+            onClick=${() => open({ view: 'assign', id: a.id })} />`;
+        })}
+        ${rows.length > limit && html`<button class="more" onClick=${() => setLimit((n) => n + 40)}>显示更多（还有 ${rows.length - limit} 次）</button>`}
+      </section>`}
     </div>
-    ${list.length > 0 && html`<${Group} title="作业">
-      ${list.slice(0, limit).map((a) => { const s = summary(c, a); const rv = (a.reviewFailed || []).filter((id) => failedReview(a, id)).length; return html`<${Cell} key=${a.id}
-        left=${html`<div class="subj" style=${{ background: avatarColor(a.subject || a.title) }}>${(a.subject || a.title || '作').slice(0, 1)}</div>`}
-        title=${a.title}
-        sub=${`${md(a.createdAt)}${a.subject ? ' · ' + a.subject : ''}${s.counts.MISSING - rv ? ` · 未交 ${s.counts.MISSING - rv}` : ''}${rv ? ` · 复审不合格 ${rv}` : ''}${s.counts.NONE ? ` · 未登记 ${s.counts.NONE}` : ''}`}
-        right=${html`<div class="rate"><b style=${{ color: rateColor(s.rate) }}>${pct(s.rate)}</b><i><em style=${{ width: pct(s.rate), background: rateColor(s.rate) }}></em></i></div>`}
-        onClick=${() => open({ view: 'assign', id: a.id })} />`; })}
-    </${Group}>`}
-    ${list.length > limit && html`<button class="more" onClick=${() => setLimit((n) => n + 40)}>显示更多（还有 ${list.length - limit} 次）</button>`}
   </${Page}>`;
 }
 
@@ -560,11 +622,27 @@ function ClassesGroup({ data, cur, store, setPrefs }) {
   </${Group}>`;
 }
 
+function DesignPicker({ prefs, setPrefs }) {
+  const liquid = prefs.design === 'liquid';
+  return html`<section class="grp design-picker" aria-label="界面风格">
+    <div class="cell lbl"><div class="cell-title">界面风格</div></div>
+    <div class="cell-pad design-options" role="group" aria-label="界面风格">
+      ${[['liquid', 'LiquidUI'], ['mt3', 'Material 3（MT3）']].map(([design, label]) => html`
+        <button key=${design} type="button" class="design-option" aria-pressed=${prefs.design === design}
+          onClick=${() => setPrefs({ design })}>${label}</button>`)}
+    </div>
+    ${liquid ? html`<${Cell} title="毛玻璃效果" sub="让导航、卡片和弹层透出背景"
+      right=${html`<${Switch} label="毛玻璃效果" on=${prefs.glass} onChange=${(glass) => setPrefs({ glass })} />`} />`
+      : html`<${Cell} title="界面材质" sub="Material 3 使用分层的实色表面" />`}
+  </section>`;
+}
+
 function Settings({ prefs, setPrefs, status, reload, showGuide, open, store, data, c }) {
   const a = useAccount();
   const [hist, setHist] = useState(false);
   const ed = store?.editable;
   return html`<${Page} title="设置">
+    <${DesignPicker} prefs=${prefs} setPrefs=${setPrefs} />
     <${AccountSection} kit=${KIT} onChanged=${reload} openAccounts=${() => open({ view: 'accounts' })} />
     ${ed && html`<${CloudCard} store=${store} onHistory=${() => setHist(true)} />
       ${hist && html`<${HistorySheet} onClose=${() => setHist(false)} onRestore=${(d, x) => { store.replaceAll(d, `已恢复到 v${x.version}`); setHist(false); }} />`}
@@ -577,7 +655,6 @@ function Settings({ prefs, setPrefs, status, reload, showGuide, open, store, dat
       <div class="cell lbl"><div class="cell-main"><div class="cell-title">深色模式</div></div></div>
       <div class="cell-pad"><${Seg} items=${[[0, '跟随系统'], [1, '浅色'], [2, '深色']]} value=${prefs.dark} onChange=${(v) => setPrefs({ dark: v })} /></div>
       <${Cell} title="界面动效" sub="页面滑入、卡片浮现、选项滑块动画" right=${html`<${Switch} label="界面动效" on=${prefs.animations} onChange=${(v) => setPrefs({ animations: v })} />`} />
-      <${Cell} title="毛玻璃效果" sub="顶栏和底栏半透明模糊" right=${html`<${Switch} label="毛玻璃效果" on=${prefs.glass} onChange=${(v) => setPrefs({ glass: v })} />`} />
       <${Cell} title="美股配色" sub=${prefs.usColors !== false ? '股票模式：绿涨红跌' : '股票模式：红涨绿跌'} right=${html`<${Switch} label="美股配色" on=${prefs.usColors !== false} onChange=${(v) => setPrefs({ usColors: v })} />`} />
       <div class="cell lbl"><div class="cell-main"><div class="cell-title">作业页布局</div></div></div>
       <div class="cell-pad"><${Seg} items=${[['grid', '网格'], ['list', '列表']]} value=${prefs.layout} onChange=${(v) => setPrefs({ layout: v })} /></div>
@@ -596,18 +673,18 @@ function Settings({ prefs, setPrefs, status, reload, showGuide, open, store, dat
 // ---------------- 新手提示（只存本机，可跳过） ----------------
 const GUIDE_KEY = 'hw.onboarded';
 const GUIDE = [
-  ['📚', '欢迎使用作业通 · 网页版', '这里可以查看老师登记的作业、积分、考试和统计。', ['底栏五个页面：首页、名单、积分、统计、设置', '数据会自动刷新，也可以在 设置 → 刷新数据'], ['#3482ff', '#6e5bff']],
+  ['📚', '欢迎使用作业通 · 网页版', '这里可以查看老师登记的作业、积分、考试和统计。', ['用导航切换首页、名单、积分、统计和设置', '数据会自动刷新，也可以在 设置 → 刷新数据'], ['#3482ff', '#6e5bff']],
   ['✅', '作业', '首页列出每次作业的交齐率，点进去可以看每位同学的情况。', ['颜色代表状态：已交、优秀、迟交、未交、请假、复审不合格', '可以按状态筛选，切换网格 / 列表'], ['#12c2a0', '#2f8fea']],
   ['🏆', '名单与积分', '名单里点同学进入档案：积分、名次、作业足迹、考试和每一笔积分流水。', ['积分页有排行榜和加减分记录', '小组里可以看组长、组员和各自积分'], ['#ffa62b', '#ff5e62']],
   ['📈', '统计', '统计页有作业、考试、小组和热力图四个栏目。', ['小组：综合分对抗排名、本期排名、组长奖惩', '热力图：每格一次作业，点格子进入'], ['#9b59b6', '#3498db']],
-  ['🎨', '个性化', '设置里可以换主题配色、深色模式、界面动效、毛玻璃和作业页布局。', ['这些只保存在这台设备上', '随时可以在 设置 → 新手提示 再看一遍'], ['#37474f', '#90a4ae']],
+  ['🎨', '个性化', '在设置中切换 LiquidUI 毛玻璃与 Material 3，还可以选择配色、深色模式和作业布局。', ['显示偏好保存在本机', '随时可以在 设置 → 新手提示 再看一遍'], ['#37474f', '#90a4ae']],
 ];
 function Guide({ onDone }) {
   const [i, setI] = useState(0);
   const [emoji, title, body, tips, [c1, c2]] = GUIDE[i];
   const last = i === GUIDE.length - 1;
   return html`<div class="guide" role="dialog" aria-modal="true" aria-label="新手提示">
-    <div class="guide-card">
+    <div class="guide-card lg-glass" data-variant="regular">
       <div class="guide-top"><span>新手提示 ${i + 1}/${GUIDE.length}</span><button class="guide-skip" onClick=${onDone}>跳过</button></div>
       <div class="guide-icon" style=${{ background: `linear-gradient(135deg, ${c1}, ${c2})` }}><${LIcon} name=${emoji} size=${38} /></div>
       <h2>${title}</h2>
@@ -625,6 +702,47 @@ function Guide({ onDone }) {
 // ---------------- 外壳 ----------------
 const TABS = [['home', '首页', I.home], ['roster', '名单', I.people], ['scores', '积分', I.trophy], ['stats', '统计', I.chart], ['settings', '设置', I.gear]];
 
+function Masthead({ prefs, setPrefs, children }) {
+  const liquid = prefs.design === 'liquid';
+  const switchLabel = liquid ? '切换到 Material 3（MT3）' : '切换到 LiquidUI';
+  return html`<div class="masthead"><div class="masthead-inner">
+    <div class="brand"><img src="./icons/icon.svg" width="34" height="34" alt="" />作业通</div>
+    ${children}
+    <button class="skin-button" aria-label=${switchLabel} title=${switchLabel} onClick=${() => setPrefs({ design: liquid ? 'mt3' : 'liquid' })}>
+      <${LIcon} name="palette" size=${17} /><span>${liquid ? 'LiquidUI' : 'MT3'}</span>
+    </button>
+  </div></div>`;
+}
+
+function WorkspaceStatus({ store, prefs, setPrefs }) {
+  const { data, status, reload } = store;
+  const loading = !data && (store.mode === 'pending' || status === 'loading');
+  const state = data ? 'empty' : loading ? 'loading' : status === 'none' ? 'private' : 'error';
+  const [title, description] = {
+    empty: ['还没有班级', store.editable ? '新建班级后，就可以添加同学和登记作业。' : '班级创建后，名单和作业会显示在这里。'],
+    loading: ['正在加载…', '正在读取班级的最新记录。'],
+    private: ['老师还没有开放查看', '老师开启公开预览后，就可以在这里查看作业、积分和考试。'],
+    error: ['加载失败，请检查网络后刷新', '连接恢复后，可以重新获取班级数据。'],
+  }[state];
+  return html`<main class="workspace-status"><${Page} title="班级工作台">
+    <div class="status-layout">
+      <section class="status-panel" aria-live="polite">
+        <div class="paper-stack" aria-hidden="true"><div class="paper-back"></div><div class="paper-front">
+          <b></b><i></i><i></i><i></i><span><${Icon} d="m5 12 4 4 10-10" size=${25} /></span>
+        </div></div>
+        <div><h2>${title}</h2><p>${description}</p>
+        ${!data && !loading && html`<button class="status-reload btn1" onClick=${reload}><${Icon} d=${I.refresh} size=${17} />重新加载</button>`}
+        </div>
+      </section>
+      <${DesignPicker} prefs=${prefs} setPrefs=${setPrefs} />
+    </div>
+    ${store.editable && data && html`<${ClassesGroup} data=${data} cur=${null} store=${store} setPrefs=${setPrefs} />`}
+    ${!loading && html`<${AccountSection} kit=${KIT} onChanged=${reload} openAccounts=${() => {}} />`}
+    ${store.editable && data && html`<${CloudCard} store=${store} onHistory=${() => {}} />`}
+    ${!loading && html`<${About} />`}
+  </${Page}></main>`;
+}
+
 function App() {
   const [prefs, setPrefsState] = useState(loadPrefs);
   const setPrefs = (patch) => setPrefsState((p) => { const n = { ...p, ...patch }; try { localStorage.setItem(PREF_KEY, JSON.stringify(n)); } catch { /* 本机偏好 */ } return n; });
@@ -638,17 +756,32 @@ function App() {
   const top = stack[stack.length - 1];
   const key = top ? `${top.view}:${top.id || ''}:${stack.length}` : tab;
 
-  // 主题、深色、动效、毛玻璃
-  const [p1, p2] = PALETTES[prefs.theme] || PALETTES.hyper;
-  const sysDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-  const dark = prefs.dark === 2 || (prefs.dark === 0 && sysDark);
-  useEffect(() => {
-    const r = document.documentElement;
-    r.dataset.theme = dark ? 'dark' : 'light';
-    r.style.setProperty('--accent', p1); r.style.setProperty('--accent2', p2);
-    r.classList.toggle('motion', !!prefs.animations); r.classList.toggle('glass', !!prefs.glass);
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#000000' : '#f7f7f7');
-  }, [dark, p1, p2, prefs.animations, prefs.glass]);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const [accent, accent2] = PALETTES[prefs.theme] || PALETTES.indigo;
+    const liquid = prefs.design === 'liquid';
+    const glass = liquid && prefs.glass;
+    root.dataset.design = prefs.design;
+    root.dataset.material = glass ? 'glass' : 'solid';
+    if (liquid) root.dataset.shape = 'round';
+    else delete root.dataset.shape;
+    root.classList.toggle('motion', !!prefs.animations);
+    root.classList.toggle('glass', !!glass);
+    root.style.setProperty('--accent-seed', accent);
+    root.style.setProperty('--accent2-seed', accent2);
+
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const applyScheme = () => {
+      const dark = prefs.dark === 2 || (prefs.dark === 0 && media.matches);
+      root.dataset.theme = dark ? 'dark' : 'light';
+      document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(root).backgroundColor);
+    };
+    applyScheme();
+    if (prefs.dark === 0) {
+      media.addEventListener('change', applyScheme);
+      return () => media.removeEventListener('change', applyScheme);
+    }
+  }, [prefs.design, prefs.theme, prefs.dark, prefs.animations, prefs.glass]);
 
   // 浏览器返回键 = 返回上一页
   useEffect(() => {
@@ -665,24 +798,9 @@ function App() {
 
   const overlays = html`<${Toast} toast=${store.toast} onUndo=${store.doUndo} />
     ${store.editable && store.sync.conflict && html`<${ConflictSheet} onPick=${store.resolve} />`}`;
-  if (store.mode === 'pending' && !data) return html`<div class="app"><${Page} title="作业通"><${Empty} emoji="⏳" text="正在加载…" /></${Page}></div>`;
-  if (!data) {
-    return html`<div class="app"><${Page} title="作业通">
-      ${status === 'loading' ? html`<${Empty} emoji="⏳" text="正在加载…" />` : status === 'none' ? html`<${Empty} emoji="🔒" text="老师还没有开放查看" />` : html`<${Empty} emoji="📶" text="加载失败，请检查网络后刷新" />`}
-      ${status !== 'loading' && html`<button class="more" onClick=${reload}>重新加载</button>`}
-      <${AccountSection} kit=${KIT} onChanged=${reload} openAccounts=${() => {}} />
-      <${About} />
-    </${Page}></div>`;
-  }
-  const c = data.classes.find((x) => x.id === prefs.classId) || data.classes.find((x) => x.id === data.currentClassId) || data.classes[0];
-  if (!c) {
-    if (!store.editable) return html`<div class="app"><${Page} title="作业通"><${Empty} emoji="🏫" text="还没有班级" /></${Page}></div>`;
-    // 老师还没有班级：新建班级，或在设置里管理账号
-    return html`<div class="app"><${Page} title="作业通"><${Empty} emoji="🏫" text="还没有班级，先新建一个" />
-      <${ClassesGroup} data=${data} cur=${null} store=${store} setPrefs=${setPrefs} />
-      <${AccountSection} kit=${KIT} onChanged=${reload} openAccounts=${() => {}} />
-      <${CloudCard} store=${store} onHistory=${() => {}} /></${Page}>${overlays}</div>`;
-  }
+  const c = data && (data.classes.find((x) => x.id === prefs.classId) || data.classes.find((x) => x.id === data.currentClassId) || data.classes[0]);
+  if (!c) return html`<div class="app"><${Masthead} prefs=${prefs} setPrefs=${setPrefs} />
+    <${WorkspaceStatus} store=${store} prefs=${prefs} setPrefs=${setPrefs} />${overlays}</div>`;
   const rules = data.settings.rules;
   const ed = store.editable ? { cls: (f, msg) => store.update((d) => O.onClass(d, c.id, f), { msg }), update: store.update, say: store.say } : null;
   const props = { c, data, rules, open, back, prefs, setPrefs, ed };
@@ -697,10 +815,12 @@ function App() {
   else body = h(Settings, { prefs, setPrefs, status, reload, open, showGuide: () => setGuide(true), store, data, c });
   const idx = TABS.findIndex((t) => t[0] === tab);
   return html`<div class="app">
-    <main key=${key} class=${top ? 'detail' : 'tabpage'}>${body}</main>
-    ${!top && html`<nav class="tabbar" style=${{ '--i': idx }}><i class="tab-pill"></i>
+    <${Masthead} prefs=${prefs} setPrefs=${setPrefs}>
+    ${!top && html`<nav class="tabbar lg-glass" data-variant="regular" aria-label="主导航" style=${{ '--i': idx }}><i class="tab-pill"></i>
       ${TABS.map(([k, l, d]) => html`<button class=${tab === k ? 'on' : ''} aria-current=${tab === k ? 'page' : null} onClick=${() => { pos.current.set(key, window.scrollY); setTab(k); }}><${Icon} d=${d} /><span>${l}</span></button>`)}
     </nav>`}
+    </${Masthead}>
+    <main key=${key} class=${top ? 'detail' : 'tabpage'}>${body}</main>
     ${guide && html`<${Guide} onDone=${doneGuide} />`}
     ${overlays}
   </div>`;

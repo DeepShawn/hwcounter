@@ -291,7 +291,7 @@ function ReportSheet({ c, rules, spec, report, onClose }) {
       setMsg('已打开打印：目标选“存储为 PDF”即可保存 PDF 报告');
     } catch { save(new Blob([doc], { type: 'text/html;charset=utf-8' }), name('html')); setMsg('已下载报告网页，打开后可打印为 PDF'); }
   };
-  return html`<div class="sheet-bg" onClick=${onClose}><div class="sheet" role="dialog" aria-label="分析报告" onClick=${(e) => e.stopPropagation()}>
+  return html`<div class="sheet-bg" onClick=${onClose}><div class="sheet lg-glass" data-variant="regular" role="dialog" aria-label="分析报告" onClick=${(e) => e.stopPropagation()}>
     <div class="sheet-h"><b>一键生成分析报告</b><button class="ib" onClick=${onClose} aria-label="关闭">✕</button></div>
     <div class="muted" style=${{ fontSize: '12px', margin: '-4px 0 10px' }}>把本页全部分析（含考试、进步与退步）整理成文字、PDF 或多表 Excel。</div>
     <div class="sheet-btns"><button class="btn1" onClick=${pdf}>导出 PDF 报告</button><button class="btn1" onClick=${excel}>导出 Excel 报告</button></div>

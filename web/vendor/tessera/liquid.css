@@ -1,0 +1,127 @@
+/* LiquidUI (Glisse) from https://github.com/DeepShawn/TesseraUI
+ * Revision e938989a3c8b34344acbfa5de2eb90bca6f1c46b, MIT (LICENSE and LICENSE-Glisse).
+ * Regular glass from platforms/web/liquid/src/styles.css; native switch and
+ * segmented control from platforms/web/src/css/{00-base,95-design}.css.
+ * This subset scopes the upstream CSS to one skin and the existing Preact DOM.
+ */
+:root[data-design="liquid"] {
+  --lg-glass: rgb(255 255 255 / .6);
+  --lg-surface: rgb(250 250 252 / .86);
+  --lg-edge: rgb(0 0 0 / .08);
+  --lg-drop: rgb(0 0 0 / .06);
+  --ts-bg-elevated: #fff;
+  --ts-fill-control-off: #e5e5ea;
+  --ts-success-solid: #1a7431;
+}
+:root[data-design="liquid"][data-theme="dark"] {
+  --lg-glass: rgb(40 40 40 / .62);
+  --lg-surface: rgb(28 28 31 / .86);
+  --lg-edge: rgb(255 255 255 / .08);
+  --lg-drop: transparent;
+  --ts-bg-elevated: #2c2c2e;
+  --ts-fill-control-off: #3a3a3c;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-design="liquid"].glass .lg-glass {
+    --lg-finish: brightness(var(--lg-gain, 1)) saturate(var(--lg-saturate, 1.5));
+    background-color: var(--lg-glass);
+    background-image: var(--lg-rim, none);
+    background-size: 100% 100%;
+    -webkit-backdrop-filter: blur(var(--lg-blur, 3px)) var(--lg-finish);
+    backdrop-filter: blur(var(--lg-blur, 3px)) var(--lg-finish);
+    box-shadow: inset 0 0 0 .5px var(--lg-edge), 0 1px 3px var(--lg-drop);
+  }
+  :root[data-design="liquid"].glass .lg-glass[data-variant="regular"] {
+    --lg-blur: 16px;
+  }
+}
+
+/* Keep the native checkbox (and its label hit area) under Preact's control. */
+:root[data-design="liquid"] .sw:has(.ts-switch) {
+  width: 62px;
+  height: 28px;
+}
+:root[data-design="liquid"] .ts-switch {
+  --_pad: 2px;
+  --_thumb: 24px;
+  --_thumb-w: 38px;
+  --_stretch: 0px;
+  --_pos: 0;
+  --_travel: calc(62px - var(--_pad) * 2 - var(--_thumb-w) - var(--_stretch));
+  appearance: none;
+  -webkit-appearance: none;
+  opacity: 1;
+  position: relative;
+  display: block;
+  width: 62px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background-color: var(--ts-fill-control-off);
+  cursor: pointer;
+}
+:root[data-design="liquid"] .ts-switch + i { display: none; }
+:root[data-design="liquid"] .ts-switch:checked {
+  --_pos: 1;
+  background-color: var(--ts-success-solid);
+}
+:root[data-design="liquid"] .ts-switch::before {
+  content: "";
+  position: absolute;
+  left: var(--_pad);
+  top: var(--_pad);
+  width: calc(var(--_thumb-w) + var(--_stretch));
+  height: var(--_thumb);
+  border-radius: 999px;
+  background-color: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .12), 0 3px 8px rgb(0 0 0 / .12);
+  transform: translateX(calc(var(--_travel) * var(--_pos)));
+}
+:root[data-design="liquid"] .ts-switch:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+:root[data-design="liquid"] .ts-segmented-indicator {
+  background-color: var(--ts-bg-elevated);
+  background-image: none;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-design="liquid"].motion .ts-switch::before {
+    transition: transform .25s ease, width .25s ease, background-color .15s, box-shadow .15s;
+  }
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-design="liquid"].glass .ts-switch:active:not(:disabled)::before {
+    --_stretch: 4px;
+    background-color: rgb(255 255 255 / .16);
+    -webkit-backdrop-filter: blur(1.5px) saturate(1.8) brightness(1.08);
+    backdrop-filter: blur(1.5px) saturate(1.8) brightness(1.08);
+    box-shadow: inset 0 1px 1px rgb(255 255 255 / .9), inset 0 -1px 1px rgb(255 255 255 / .35),
+                inset 0 0 0 .5px rgb(0 0 0 / .08), 0 4px 14px rgb(0 0 0 / .16);
+    transform: translateX(calc(var(--_travel) * var(--_pos))) scale(1.4);
+  }
+  :root[data-design="liquid"].glass .ts-segmented:active .ts-segmented-indicator {
+    background-color: rgb(255 255 255 / .18);
+    -webkit-backdrop-filter: blur(2px) saturate(1.8) brightness(1.06);
+    backdrop-filter: blur(2px) saturate(1.8) brightness(1.06);
+    box-shadow: inset 0 1px 1px rgb(255 255 255 / .85), inset 0 0 0 .5px rgb(0 0 0 / .08), 0 4px 14px rgb(0 0 0 / .14);
+    scale: 1.08 1.16;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-design="liquid"].glass .lg-glass,
+  :root[data-design="liquid"].glass .ts-switch:active:not(:disabled)::before,
+  :root[data-design="liquid"].glass .ts-segmented:active .ts-segmented-indicator {
+    background-color: var(--ts-bg-elevated);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  :root[data-design="liquid"] .ts-switch { appearance: auto; -webkit-appearance: auto; }
+  :root[data-design="liquid"] .ts-switch::before { display: none; }
+}
