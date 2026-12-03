@@ -1,0 +1,210 @@
+/* The three design choices must fit both the settings page and its narrow
+   companion panel. A single column keeps the full names readable on phones. */
+:root[data-design] .design-picker { container-type: inline-size; }
+:root[data-design] .design-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (max-width: 23rem) {
+  :root[data-design] .design-options { grid-template-columns: 1fr; }
+}
+
+/* App chrome uses the native library's ink, separators and milky surfaces.
+   Buttons, tab indicators, switches and lens layers are drawn by Glisse. */
+:root[data-design="native"] {
+  --bg: #f3f3f7;
+  --card: #fff;
+  --fg: var(--lg-foreground, #19191b);
+  --sub: color-mix(in srgb, var(--fg) 69%, var(--card));
+  --chip: #e9e9ef;
+  --track: #d7d8de;
+  --line: var(--lg-separator, #dbdbe1);
+  --line2: color-mix(in srgb, var(--fg) 26%, var(--card));
+  --pane: var(--lg-surface, #fafafc);
+  --bar: var(--lg-glass, #fff);
+  --glass: var(--bar);
+  --card-shadow: 0 1px 2px var(--lg-drop), 0 5px 18px color-mix(in srgb, var(--lg-shadow) 35%, transparent);
+  --shadow: 0 8px 34px var(--lg-shadow);
+  --radius: 1.375rem;
+  --backdrop-blue: #c2d8ef;
+  --backdrop-violet: #dcdaed;
+  --backdrop-silver: #d8e4e7;
+  --scrim: rgb(23 23 30 / .38);
+}
+:root[data-design="native"][data-theme="dark"] {
+  --bg: #101013;
+  --card: #202023;
+  --chip: #2c2c30;
+  --track: #404045;
+  --backdrop-blue: #20394f;
+  --backdrop-violet: #383347;
+  --backdrop-silver: #24383d;
+  --scrim: rgb(0 0 0 / .58);
+}
+:root[data-design="native"][data-palette="indigo"] {
+  --primary: #0064be;
+  --on-selected: var(--primary);
+  --selected: #e2efff;
+}
+:root[data-design="native"][data-palette="indigo"][data-theme="dark"] {
+  --primary: #68b4ff;
+  --selected: #173858;
+}
+:root[data-design="native"][data-palette]:not([data-palette="indigo"]) .native-control {
+  --lg-fill: var(--primary);
+}
+:root[data-design="native"] #app { isolation: isolate; }
+:root[data-design="native"] .native-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: var(--bg);
+}
+:root[data-design="native"] .native-backdrop i {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+}
+:root[data-design="native"] .native-backdrop i:nth-child(1) {
+  width: 108vw;
+  height: 95vh;
+  left: 25%;
+  top: -68vh;
+  background: linear-gradient(130deg, var(--bg), var(--backdrop-blue));
+}
+:root[data-design="native"] .native-backdrop i:nth-child(2) {
+  width: 110vw;
+  height: 95vh;
+  left: -70vw;
+  bottom: -72vh;
+  background: linear-gradient(150deg, var(--backdrop-silver), var(--bg));
+}
+:root[data-design="native"] .native-backdrop i:nth-child(3) {
+  width: 110vw;
+  height: 85vh;
+  right: -68vw;
+  bottom: -64vh;
+  background: linear-gradient(55deg, var(--bg), var(--backdrop-violet));
+}
+:root[data-design="native"] .masthead {
+  /* A backdrop filter here would anchor the phone's fixed navigation to
+     the header. The real tab bar already has its own live glass layer. */
+  background-color: color-mix(in srgb, var(--bg) 68%, transparent);
+}
+:root[data-design="native"] .pg .topbar.on { position: sticky; background-color: var(--pane); }
+:root[data-design="native"] :is(.grp, .tile, .status-panel) {
+  border: 1px solid var(--lg-surface-edge);
+  background-color: var(--pane);
+  box-shadow: var(--card-shadow);
+}
+:root[data-design="native"] .home-dashboard .home-latest {
+  --hero-ink: var(--fg);
+  --track: var(--line);
+  background: linear-gradient(115deg, var(--card), var(--pane));
+  border-color: var(--lg-surface-edge);
+}
+:root[data-design="native"] .home-latest .home-kicker,
+:root[data-design="native"] .home-latest .ring-in b { color: var(--primary); }
+:root[data-design="native"] .home-latest .ring-v { stroke: var(--primary); }
+:root[data-design="native"] .design-option[aria-pressed="true"] { border-color: var(--primary); }
+:root[data-design="native"] .native-load-error {
+  padding: .65rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+  color: var(--fg);
+  font-size: .875rem;
+  text-align: center;
+}
+:root[data-design="native"] :is(.guide, .sheet-bg) { background: var(--scrim); }
+:root[data-design="native"] :is(.guide-card, .sheet) {
+  --lg-glass: var(--pane);
+  background-color: var(--pane);
+  box-shadow: var(--shadow);
+}
+:root[data-design="native"] .chip.on { background-color: var(--primary); color: var(--on-primary); }
+:root[data-design="native"] .native-switch,
+:root[data-design="native"] .native-action {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 44px;
+  min-width: 0;
+}
+:root[data-design="native"] .native-nav {
+  position: fixed;
+  z-index: 31;
+  bottom: calc(.75rem + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 2rem), 29rem);
+  container-type: inline-size;
+}
+:root[data-design="native"] .native-nav > .native-control { line-height: 0; }
+:root[data-design="native"] .native-nav .lg-tab-bar {
+  --lg-tab-width: calc((100cqi - 2 * var(--lg-tab-inset)) / var(--lg-tabs));
+  vertical-align: middle;
+  line-height: 1.2;
+}
+:root[data-design="native"] .native-nav .lg-tab-bar[data-icons] :is(.lg-tab, .lg-tab-copy) {
+  font-size: .77rem;
+}
+:root[data-design="native"] .native-segments {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  container-type: inline-size;
+  padding-block: .5rem;
+  overflow: auto hidden;
+  scrollbar-width: thin;
+}
+:root[data-design="native"] .native-segments .lg-segmented {
+  --lg-tab-width: max(var(--segment-label-width, 5.5rem), calc(100cqi / var(--lg-tabs)));
+  vertical-align: middle;
+}
+:root[data-design="native"] .native-segments .lg-tab-text {
+  max-width: calc(100% - .5rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The seven short statistics tabs fit a phone at their label width. On
+   narrower containers, a horizontal swipe can still reach the last tabs. */
+:root[data-design="native"] .native-segments .lg-segmented:has(.lg-tab:nth-child(7)) {
+  --lg-tab-width: max(2.85rem, calc(100cqi / var(--lg-tabs)));
+}
+@container (max-width: 20rem) {
+  :root[data-design="native"] .lg-segmented:has(.lg-tab:nth-child(7)) { touch-action: pan-x pan-y; }
+}
+:root[data-design="native"] .row-between > .native-segments { width: min(52%, 12rem); }
+@media (max-width: 759px) {
+  :root[data-design="native"] .masthead .tabbar { position: fixed; }
+}
+@media (min-width: 760px) {
+  :root[data-design="native"] .native-nav {
+    position: relative;
+    inset: auto;
+    transform: none;
+    width: min(32rem, 52%);
+  }
+  :root[data-design="native"] .native-nav .lg-tab-bar[data-icons] { --lg-tab-height: 40px; }
+  :root[data-design="native"] .native-nav .lg-tab-bar[data-icons] :is(.lg-tab, .lg-tab-copy) {
+    flex-direction: row;
+    gap: .4rem;
+    font-size: .875rem;
+  }
+  :root[data-design="native"] .native-nav .lg-tab-icon > svg { width: 1.2rem; height: 1.2rem; }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-design="native"] { --pane: var(--card); --glass: var(--card); --bar: var(--card); }
+  :root[data-design="native"] .native-backdrop { display: none; }
+  :root[data-design="native"] .masthead { background-color: var(--bg); }
+  :root[data-design="native"] :is(.topbar.on, .guide-card, .sheet) {
+    background: var(--card);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  :root[data-design="native"] :is(.grp, .tile, .status-panel, .guide-card, .sheet) { border: 1px solid CanvasText; }
+  :root[data-design="native"] .native-control .lg-glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  :root[data-design="native"] .native-control .lg-drawn { display: none; }
+}
