@@ -1,5 +1,18 @@
 ## 作业通 {{TAG}}
 
+### v2.30.0 安卓全应用接入原生 LiquidUI
+
+- 在「设置 → 主题与显示 → 原生 LiquidUI 样式」开启。首页、作业、名单、成绩、识别、登录和模拟炒股等页面统一使用新版导航、表单、列表和弹层。
+- 分段选项支持横向拖动，页面支持上下滚动。长列表使用轻量玻璃表面，低性能模式使用纯色表面。
+- Android 12 及以上支持背景模糊，Android 13 及以上支持玻璃折射。
+
+**下载安装**
+
+- Android 8.0 及以上的 64 位 ARM 设备可下载本页的 APK。已安装正式版的用户也可在应用内检查更新。
+- iPad 安装包见 [v2.29.0 下载页](https://github.com/DeepShawn/hwcounter/releases/tag/v2.29.0)。
+- Windows 安装包见 [v2.27.0 下载页](https://github.com/DeepShawn/hwcounter/releases/tag/v2.27.0)。
+- [打开网页版](https://deepshawn.github.io/hwcounter/)
+
 ### v2.29.0 安卓：原生 LiquidUI 样式（默认关闭）
 
 - 设置 → 外观 →「原生 LiquidUI 样式」打开后，底栏、分段选择、按钮和开关换成 LiquidUI 组件的样式与手感（和网页版的“原生 LiquidUI”设计一致）：
