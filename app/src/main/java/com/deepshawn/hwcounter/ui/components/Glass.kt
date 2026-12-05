@@ -34,6 +34,12 @@ import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.RectangleShape
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
+import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 
 /** 根布局记录下来的页面内容，悬浮的玻璃控件从这里取背景 */
 val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
@@ -56,6 +62,7 @@ fun Modifier.glass(
     refraction: Dp = 18.dp,
     elevated: Boolean = true,
 ): Modifier {
+    if (liquidOn()) return liquidSurface(shape, tint, backdrop, frost = 6.dp, depth = refraction, elevated = elevated)
     val ui = LocalUiPrefs.current
     val dark = LocalExtra.current.isDark
     if (backdrop == null || !ui.glassOn) {
@@ -86,6 +93,7 @@ fun Modifier.glass(
 /** 顶栏等矩形区域的磨砂玻璃（矩形不能折射，只模糊） */
 @Composable
 fun Modifier.frosted(backdrop: Backdrop?, tint: Color = MiuixTheme.colorScheme.surface): Modifier {
+    if (liquidOn()) return liquidSurface(RectangleShape, tint, backdrop, frost = 12.dp, depth = 0.dp)
     val ui = LocalUiPrefs.current
     if (backdrop == null || !ui.glassOn) return this.background(tint)
     val dark = LocalExtra.current.isDark
@@ -114,6 +122,15 @@ fun GlassBackground(modifier: Modifier = Modifier) {
     val extra = LocalExtra.current
     val dark = extra.isDark
     val c1 = extra.gradient.first(); val c2 = extra.gradient.last()
+    if (liquidOn()) {
+        androidx.compose.foundation.layout.Box(modifier.background(colors.surface).drawWithCache {
+            val opacity = if (dark) 0.24f else 0.16f
+            val top = Brush.radialGradient(listOf(c1.copy(alpha = opacity), Color.Transparent), Offset(size.width * 0.14f, 0f), size.width.coerceAtLeast(1f))
+            val bottom = Brush.radialGradient(listOf(c2.copy(alpha = opacity), Color.Transparent), Offset(size.width * 0.92f, size.height * 0.84f), size.width.coerceAtLeast(1f))
+            onDrawBehind { drawRect(top); drawRect(bottom) }
+        })
+        return
+    }
     val c3 = androidx.compose.ui.graphics.lerp(c1, Color(0xFFFF9F6B), 0.55f)
     // 性能模式：光斑缓慢流动（约 24 秒一圈），玻璃里的折射和色散跟着变化
     val flow = if (LocalUiPrefs.current.ultra) {
@@ -154,6 +171,7 @@ fun Modifier.glassPanel(
 ): Modifier {
     val bg = LocalGlassBg.current
     val ui = LocalUiPrefs.current
+    if (ui.native) return liquidSurface(shape, tint, inline = bg != null)
     if (bg == null || !ui.glassOn) return this.clip(shape).background(tint)
     val dark = LocalExtra.current.isDark
     val lensOn = ui.lensOn
@@ -179,6 +197,7 @@ fun Modifier.glassPanel(
 @Composable
 fun rowTint(): Color {
     val c = MiuixTheme.colorScheme.surfaceContainer
+    if (liquidOn()) return if (glassActive()) c.copy(alpha = 0.88f) else c
     return if (glassActive()) c.copy(alpha = if (LocalExtra.current.isDark) 0.46f else 0.58f) else c
 }
 
@@ -188,7 +207,7 @@ fun HCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
-    radius: Dp = 18.dp,
+    radius: Dp = if (liquidOn()) (LocalExtra.current.corner + 4).dp else 18.dp,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(radius)

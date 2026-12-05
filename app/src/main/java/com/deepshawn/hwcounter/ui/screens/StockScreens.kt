@@ -80,7 +80,7 @@ import com.deepshawn.hwcounter.ui.theme.LocalUiPrefs
 import com.deepshawn.hwcounter.ui.theme.UiPrefsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.deepshawn.hwcounter.ui.liquid.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults

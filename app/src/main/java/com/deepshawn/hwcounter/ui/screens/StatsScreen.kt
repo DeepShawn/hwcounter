@@ -88,11 +88,11 @@ import java.util.Date
 import java.util.Locale
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.deepshawn.hwcounter.ui.liquid.MiuixIconButton as IconButton
+import com.deepshawn.hwcounter.ui.liquid.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
-import top.yukonga.miuix.kmp.extra.SuperArrow
+import com.deepshawn.hwcounter.ui.liquid.SuperArrow
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private fun pct(x: Double) = "${(x * 100).toInt()}%"
@@ -293,10 +293,10 @@ private fun RangePicker(
     if (pick != 0) {
         val init = if (pick == 1) spec.from else spec.to
         val state = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = init?.let { it + java.util.TimeZone.getDefault().getOffset(it) })
-        androidx.compose.material3.DatePickerDialog(
+        com.deepshawn.hwcounter.ui.liquid.DatePickerDialog(
             onDismissRequest = { pick = 0 },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                com.deepshawn.hwcounter.ui.liquid.TextButton(onClick = {
                     state.selectedDateMillis?.let { utc ->
                         val day = com.deepshawn.hwcounter.data.startOfDay(utc - java.util.TimeZone.getDefault().getOffset(utc) + 12 * 3600_000L)
                         val from = spec.from ?: day; val to = spec.to ?: day
@@ -305,8 +305,8 @@ private fun RangePicker(
                     pick = 0
                 }) { androidx.compose.material3.Text("确定") }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { pick = 0 }) { androidx.compose.material3.Text("取消") } },
-        ) { androidx.compose.material3.DatePicker(state) }
+            dismissButton = { com.deepshawn.hwcounter.ui.liquid.TextButton(onClick = { pick = 0 }) { androidx.compose.material3.Text("取消") } },
+        ) { com.deepshawn.hwcounter.ui.liquid.DatePicker(state) }
     }
 }
 
@@ -1010,7 +1010,7 @@ private fun Heatmap(c: com.deepshawn.hwcounter.data.SchoolClass, report: Analyti
     val cell = 18.dp; val gap = 3.dp
     val density = LocalDensity.current
     Column {
-        top.yukonga.miuix.kmp.basic.SmallTitle("作业热力图（${cols.size} 次）")
+        com.deepshawn.hwcounter.ui.liquid.SmallTitle("作业热力图（${cols.size} 次）")
         com.deepshawn.hwcounter.ui.components.HCard(Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp).fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 com.deepshawn.hwcounter.ui.components.HTabs(listOf("按学号", "按缺交"), sort, { sort = it })

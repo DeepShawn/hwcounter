@@ -90,11 +90,11 @@ import java.util.Date
 import java.util.Locale
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.deepshawn.hwcounter.ui.liquid.MiuixIconButton as IconButton
+import com.deepshawn.hwcounter.ui.liquid.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.deepshawn.hwcounter.ui.liquid.TextField
 import com.deepshawn.hwcounter.ui.liquid.SuperSwitch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -301,16 +301,16 @@ fun ExamInfoDialog(initial: Exam?, subjects: List<String>, onDismiss: () -> Unit
     }
     if (pickDay) {
         val state = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = day + java.util.TimeZone.getDefault().getOffset(day))
-        androidx.compose.material3.DatePickerDialog(
+        com.deepshawn.hwcounter.ui.liquid.DatePickerDialog(
             onDismissRequest = { pickDay = false },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                com.deepshawn.hwcounter.ui.liquid.TextButton(onClick = {
                     state.selectedDateMillis?.let { utc -> day = startOfDay(utc - java.util.TimeZone.getDefault().getOffset(utc) + 12 * 3600_000L) }
                     pickDay = false
                 }) { androidx.compose.material3.Text("确定") }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { pickDay = false }) { androidx.compose.material3.Text("取消") } },
-        ) { androidx.compose.material3.DatePicker(state) }
+            dismissButton = { com.deepshawn.hwcounter.ui.liquid.TextButton(onClick = { pickDay = false }) { androidx.compose.material3.Text("取消") } },
+        ) { com.deepshawn.hwcounter.ui.liquid.DatePicker(state) }
     }
 }
 

@@ -31,22 +31,22 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Remove
 import com.deepshawn.hwcounter.ui.liquid.Button
-import androidx.compose.material3.DropdownMenu
+import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
+import com.deepshawn.hwcounter.ui.liquid.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
+import com.deepshawn.hwcounter.ui.liquid.IconButton
+import com.deepshawn.hwcounter.ui.liquid.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.deepshawn.hwcounter.ui.liquid.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
+import com.deepshawn.hwcounter.ui.liquid.Slider
 import com.deepshawn.hwcounter.ui.liquid.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import com.deepshawn.hwcounter.ui.liquid.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,11 +94,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.hypot
+import com.deepshawn.hwcounter.ui.liquid.LgSegmentedControl
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
 
 /** 作业本 / 试卷 两种计数页的切换条 */
 @Composable
 fun CountModeSwitch(paper: Boolean, assignmentId: String?) {
     val kit = LocalKit.current
+    if (liquidOn()) {
+        LgSegmentedControl(
+            listOf("数作业本", "数试卷"), if (paper) 1 else 0,
+            { kit.nav.replace(if (it == 0) Route.Stack(assignmentId) else Route.Paper(assignmentId)) },
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), height = 40.dp,
+        )
+        return
+    }
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         SegmentedButton(selected = !paper, onClick = { if (paper) kit.nav.replace(Route.Stack(assignmentId)) }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("数作业本") }
         SegmentedButton(selected = paper, onClick = { if (!paper) kit.nav.replace(Route.Paper(assignmentId)) }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("数试卷") }

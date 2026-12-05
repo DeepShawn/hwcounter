@@ -1,6 +1,5 @@
 package com.deepshawn.hwcounter.ui.liquid
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,10 +8,12 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -21,10 +22,7 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.TextButtonColors
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/*
- * 同名同参数的替身：页面里 import 这里的 TextButton / Button / Switch / SuperSwitch，
- * 关着“原生 LiquidUI 样式”时原样调用 miuix / Material 的组件，打开后换成 LiquidUI 的复刻。
- */
+/** 作业通按钮与开关的交互入口。 */
 
 // ---------- miuix 的 TextButton(text, onClick, ...) ----------
 
@@ -51,17 +49,16 @@ fun TextButton(
     val primary = colors == MiuixButtonDefaults.textButtonColorsPrimary()
     val danger = colors.color == MiuixTheme.colorScheme.error
     // miuix 的按钮大多 38–44 高；LiquidUI 只有 28 / 32 / 40 三档
-    val size = when { minHeight <= 30.dp -> 28.dp; minHeight <= 36.dp -> 32.dp; else -> 40.dp }
+    val size = when { minHeight <= 30.dp -> 28.dp; minHeight <= 36.dp -> 32.dp; else -> maxOf(minHeight, 40.dp) }
     LgButton(
-        text = text, onClick = onClick, modifier = modifier.defaultMinWidth(minWidth), enabled = enabled,
+        text = text, onClick = onClick, modifier = modifier.widthIn(min = minWidth), enabled = enabled,
         variant = if (plain || danger) LgVariant.Glass else LgVariant.Filled,
         destructive = danger,
         tint = if (plain || primary || danger) null else colors.color,
         size = size,
+        contentPadding = insideMargin.takeUnless { it == MiuixButtonDefaults.InsideMargin },
     )
 }
-
-private fun Modifier.defaultMinWidth(w: Dp) = this.widthIn(min = w)
 
 // ---------- Material 的按钮 ----------
 
@@ -152,7 +149,7 @@ fun SuperSwitch(
     Row(
         modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled && onCheckedChange != null) { onCheckedChange?.invoke(!checked) }
+            .then(if (onCheckedChange != null) Modifier.toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange) else Modifier)
             .alpha(if (enabled) 1f else 0.5f)
             .padding(insideMargin),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -165,6 +162,6 @@ fun SuperSwitch(
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
-        LgSwitch(checked, onCheckedChange, enabled = enabled)
+        LgSwitch(checked, onCheckedChange, enabled = enabled, embedded = true)
     }
 }

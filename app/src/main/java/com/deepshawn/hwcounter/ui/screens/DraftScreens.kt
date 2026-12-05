@@ -27,20 +27,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
+import com.deepshawn.hwcounter.ui.liquid.AlertDialog
+import com.deepshawn.hwcounter.ui.liquid.AssistChip
 import com.deepshawn.hwcounter.ui.liquid.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import com.deepshawn.hwcounter.ui.liquid.Checkbox
+import com.deepshawn.hwcounter.ui.liquid.CircularProgressIndicator
+import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.deepshawn.hwcounter.ui.liquid.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import com.deepshawn.hwcounter.ui.liquid.OutlinedTextField
+import com.deepshawn.hwcounter.ui.liquid.Surface
 import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import androidx.compose.runtime.Composable
@@ -91,6 +91,16 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import com.deepshawn.hwcounter.ui.liquid.DatePicker
+import com.deepshawn.hwcounter.ui.liquid.DatePickerDialog as LiquidDatePickerDialog
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 
 private val timeFmt = SimpleDateFormat("M月d日 HH:mm", Locale.CHINA)
 fun fmtTime(t: Long): String = timeFmt.format(Date(t))
@@ -105,11 +115,14 @@ fun shareStatList(ctx: android.content.Context, c: SchoolClass, title: String, s
     Exporter.shareFile(ctx, f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "分享统计名单")
 }
 
-/** 选择定时上传的时间：快捷选项 + 系统日期/时间选择器 */
+/** 选择定时上传的日期和时间。 */
 @Composable
 fun ScheduleDialog(initial: Long?, onDismiss: () -> Unit, onSave: (Long?) -> Unit) {
     val ctx = LocalContext.current
     var at by remember { mutableStateOf(initial ?: (System.currentTimeMillis() + 3_600_000)) }
+    var pickDate by remember { mutableStateOf(false) }
+    var pickTime by remember { mutableStateOf<LocalDate?>(null) }
+    val liquid = liquidOn()
     fun today(h: Int, m: Int, addDay: Boolean) = Calendar.getInstance().apply { if (addDay) add(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m); set(Calendar.SECOND, 0) }.timeInMillis
     val now = System.currentTimeMillis()
     val quick = listOf(
@@ -128,12 +141,15 @@ fun ScheduleDialog(initial: Long?, onDismiss: () -> Unit, onSave: (Long?) -> Uni
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(fmtTime(at), fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
-                        val cal = Calendar.getInstance().apply { timeInMillis = at }
-                        DatePickerDialog(ctx, { _, y, mo, d ->
-                            TimePickerDialog(ctx, { _, h, mi ->
-                                at = Calendar.getInstance().apply { set(y, mo, d, h, mi, 0) }.timeInMillis
-                            }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true).show()
-                        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                        if (liquid) pickDate = true
+                        else {
+                            val cal = Calendar.getInstance().apply { timeInMillis = at }
+                            DatePickerDialog(ctx, { _, y, mo, d ->
+                                TimePickerDialog(ctx, { _, h, mi ->
+                                    at = Calendar.getInstance().apply { set(y, mo, d, h, mi, 0) }.timeInMillis
+                                }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true).show()
+                            }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
+                        }
                     }) { Text("选时间") }
                 }
                 Text("到时间自动写进作业并上传到云端。App 需在后台运行；如果被系统关掉，下次打开时立即上传。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -147,6 +163,40 @@ fun ScheduleDialog(initial: Long?, onDismiss: () -> Unit, onSave: (Long?) -> Uni
             }
         },
     )
+
+    if (pickDate || pickTime != null) {
+        val zone = ZoneId.systemDefault()
+        val local = Instant.ofEpochMilli(at).atZone(zone)
+        if (pickDate) {
+            val start = local.toLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+            val date = rememberDatePickerState(initialSelectedDateMillis = start)
+            LiquidDatePickerDialog(
+                onDismissRequest = { pickDate = false },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pickTime = date.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
+                        pickDate = false
+                    }, enabled = date.selectedDateMillis != null) { Text("下一步") }
+                },
+                dismissButton = { TextButton(onClick = { pickDate = false }) { Text("取消") } },
+            ) { DatePicker(date) }
+        }
+        pickTime?.let { date ->
+            val time = rememberTimePickerState(local.hour, local.minute, is24Hour = true)
+            AlertDialog(
+                onDismissRequest = { pickTime = null },
+                title = { Text("选择时间") },
+                text = { TimeInput(time) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        at = date.atTime(time.hour, time.minute).atZone(zone).toInstant().toEpochMilli()
+                        pickTime = null
+                    }) { Text("确定") }
+                },
+                dismissButton = { TextButton(onClick = { pickTime = null }) { Text("取消") } },
+            )
+        }
+    }
 }
 
 // ---------------- 草稿页 ----------------

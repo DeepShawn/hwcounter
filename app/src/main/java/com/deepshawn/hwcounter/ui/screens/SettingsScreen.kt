@@ -33,28 +33,28 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.deepshawn.hwcounter.ui.liquid.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.deepshawn.hwcounter.ui.components.MiuixPage
 import com.deepshawn.hwcounter.update.UpdateSettings
 import com.deepshawn.hwcounter.ui.components.group
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.extra.SuperArrow
-import top.yukonga.miuix.kmp.extra.SuperDropdown
+import com.deepshawn.hwcounter.ui.liquid.SmallTitle
+import com.deepshawn.hwcounter.ui.liquid.SuperArrow
+import com.deepshawn.hwcounter.ui.liquid.SuperDropdown
 import com.deepshawn.hwcounter.ui.liquid.SuperSwitch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.roundToInt
 import com.deepshawn.hwcounter.ui.liquid.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import com.deepshawn.hwcounter.ui.liquid.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Slider
+import com.deepshawn.hwcounter.ui.liquid.Slider
 import com.deepshawn.hwcounter.ui.liquid.Switch
 import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
-import androidx.compose.material3.DropdownMenu
+import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -96,6 +96,8 @@ import com.deepshawn.hwcounter.ui.theme.Palettes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.deepshawn.hwcounter.ui.liquid.LgSegmentedControl
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
 
 private data class AiPreset(val name: String, val provider: String, val url: String, val model: String, val vision: Boolean = true)
 
@@ -436,7 +438,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                 }
                 group("计分规则通知", key = "notice") {
                     val ctx2 = androidx.compose.ui.platform.LocalContext.current
-                    top.yukonga.miuix.kmp.extra.SuperArrow(title = "导出计分规则通知 PDF", summary = "按当前全部计分规则生成一份通知，可发给学生和家长", onClick = {
+                    com.deepshawn.hwcounter.ui.liquid.SuperArrow(title = "导出计分规则通知 PDF", summary = "按当前全部计分规则生成一份通知，可发给学生和家长", onClick = {
                         vm.currentClass(data)?.let { c -> runCatching { com.deepshawn.hwcounter.ui.screens.shareRulesNotice(ctx2, c, s.rules) } }
                     })
                 }
@@ -452,8 +454,8 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                         }
                         RuleRow("缺考", er.absent) { v -> exam { it.copy(absent = v) } }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                            top.yukonga.miuix.kmp.basic.TextButton("编辑分数档", onClick = { editBands = true }, modifier = Modifier.weight(1f))
-                            top.yukonga.miuix.kmp.basic.TextButton("恢复默认", onClick = { exam { com.deepshawn.hwcounter.data.ExamRules() } }, modifier = Modifier.weight(1f))
+                            com.deepshawn.hwcounter.ui.liquid.TextButton("编辑分数档", onClick = { editBands = true }, modifier = Modifier.weight(1f))
+                            com.deepshawn.hwcounter.ui.liquid.TextButton("恢复默认", onClick = { exam { com.deepshawn.hwcounter.data.ExamRules() } }, modifier = Modifier.weight(1f))
                         }
                         Text("得分率落在区间内（含下限，不含上限；最高档含满分）加减对应分数。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(bottom = 8.dp))
                     }
@@ -550,7 +552,9 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text("学号最少位数：${s.minIdLength}", fontSize = 15.sp)
                         Spacer(Modifier.height(8.dp))
-                        top.yukonga.miuix.kmp.basic.Slider(value = s.minIdLength.toFloat(), onValueChange = { v -> vm.updateSettings { it.copy(minIdLength = v.roundToInt()) } }, valueRange = 2f..10f, steps = 7)
+                        val change: (Float) -> Unit = { v -> vm.updateSettings { it.copy(minIdLength = v.roundToInt()) } }
+                        if (liquidOn()) Slider(s.minIdLength.toFloat(), change, valueRange = 2f..10f, steps = 7)
+                        else top.yukonga.miuix.kmp.basic.Slider(s.minIdLength.toFloat(), change, valueRange = 2f..10f, steps = 7)
                     }
                     SuperSwitch(checked = s.fuzzy, onCheckedChange = { v -> vm.updateSettings { it.copy(fuzzy = v) } }, title = "模糊匹配", summary = "允许 1 位误识（唯一匹配时才采纳）")
                     SuperSwitch(checked = s.matchNames, onCheckedChange = { v -> vm.updateSettings { it.copy(matchNames = v) } }, title = "姓名匹配", summary = "封面上写了姓名也能识别")
@@ -666,15 +670,18 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                     SuperSwitch(
                         checked = ui.native, onCheckedChange = { v -> prefs { it.copy(native = v) } },
                         title = "原生 LiquidUI 样式",
-                        summary = if (ui.native) "已开启：底栏、分段选择、按钮和开关换成 LiquidUI 组件（按住可拖动的玻璃透镜、弹簧回弹）" else "默认关闭。开启后底栏、分段选择、按钮和开关使用 LiquidUI 组件的样式与手感（仅本机）",
+                        summary = "为 Android 全部页面应用 LiquidUI 样式（仅本机）",
                     )
                 }
                 group("流畅度与动效（仅本机）", key = "perf") {
                     SuperSwitch(
                         checked = ui.perf, onCheckedChange = { v -> prefs { it.copy(perf = v, lowPerf = if (v) false else it.lowPerf) }; kit.toast(if (v) "已开启性能模式" else "已关闭性能模式") },
                         title = "性能模式",
-                        summary = if (ui.perf) "已开启：弹簧翻页带纵深、卡片缩放浮现、选项滑块拉伸回弹、玻璃更强的模糊与折射（纵深 + 色散）、流动的柔光背景、屏幕最高刷新率。更耗电"
-                        else "默认关闭。开启后动效和液态玻璃都开到最好（需要较新的手机，更耗电）",
+                        summary = when {
+                            ui.native -> "启用界面动效和液态玻璃，并使用屏幕支持的最高刷新率"
+                            ui.perf -> "已开启：弹簧翻页带纵深、卡片缩放浮现、选项滑块拉伸回弹、玻璃更强的模糊与折射（纵深 + 色散）、流动的柔光背景、屏幕最高刷新率。更耗电"
+                            else -> "默认关闭。开启后动效和液态玻璃都开到最好（需要较新的手机，更耗电）"
+                        },
                     )
                     SuperSwitch(
                         checked = ui.animations, onCheckedChange = { v -> prefs { it.copy(animations = v) } },
@@ -744,7 +751,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
             confirmText = "保存", confirmEnabled = parsed.isNotEmpty() && parsed.all { it != null },
             onConfirm = { rules { it.copy(exam = it.exam.copy(bands = parsed.filterNotNull())) }; editBands = false },
         ) {
-            top.yukonga.miuix.kmp.basic.TextField(text, { text = it }, minLines = 4, maxLines = 8, modifier = Modifier.fillMaxWidth())
+            com.deepshawn.hwcounter.ui.liquid.TextField(text, { text = it }, minLines = 4, maxLines = 8, modifier = Modifier.fillMaxWidth())
         }
     }
     restoreLocal?.let { e ->
@@ -829,6 +836,10 @@ private fun looksVision(model: String): Boolean {
 
 @Composable
 private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    if (liquidOn()) {
+        LgSegmentedControl(options, selected, onSelect, Modifier.fillMaxWidth(), height = 40.dp)
+        return
+    }
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed { i, t ->
             SegmentedButton(selected = i == selected, onClick = { onSelect(i) }, shape = SegmentedButtonDefaults.itemShape(i, options.size)) {

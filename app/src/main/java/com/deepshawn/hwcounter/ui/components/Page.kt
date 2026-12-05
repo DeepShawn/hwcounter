@@ -30,19 +30,28 @@ import com.deepshawn.hwcounter.ui.theme.LocalUiPrefs
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import com.deepshawn.hwcounter.ui.liquid.MiuixIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.deepshawn.hwcounter.ui.liquid.SmallTitle
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
+import com.deepshawn.hwcounter.ui.liquid.lg
+import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 
 /**
- * HyperOS 风格页面：大标题随滚动收起为小标题，顶栏为磨砂玻璃（内容从下面滑过），
+ * 带滚动标题和浮动操作的列表页面，
  * 列表自动留出状态栏、顶栏和底部悬浮栏的空间。
  *
  * @param floating 页面上的悬浮控件（如多选操作栏），可用传入的 Backdrop 做液态玻璃
@@ -69,7 +78,7 @@ fun MiuixPage(
     val combined = if (glassBg != null) com.kyant.backdrop.backdrops.rememberCombinedBackdrop(glassBg, backdrop) else backdrop
     val glass = if (ui.glassOn) backdrop else null
     val barBackdrop = if (ui.glassOn) combined else null
-    val behavior = MiuixScrollBehavior()
+    val behavior = if (ui.native) null else MiuixScrollBehavior()
     val bottom = LocalBottomInset.current + extraBottom
     // 页面打开（或切换选项卡）时的入场动画起点
     val entrance = androidx.compose.runtime.remember(swipe?.second) { PageEntrance(System.currentTimeMillis()) }
@@ -88,7 +97,9 @@ fun MiuixPage(
                         else (listState.firstVisibleItemScrollOffset / with(density) { 48.dp.toPx() }).coerceIn(0f, 1f)
                     }
                 }
-                Box {
+                if (ui.native) {
+                    LiquidPageBar(if (fade.value >= 1f) title else largeTitle, barBackdrop, onBack, actions)
+                } else Box {
                     Box(
                         Modifier.matchParentSize()
                             .graphicsLayer { alpha = fade.value }
@@ -114,14 +125,35 @@ fun MiuixPage(
                 modifier = Modifier.fillMaxSize()
                     .then(if (glass != null) Modifier.layerBackdrop(glass) else Modifier)
                     .background(surface)
-                    .then(if (ui.lowPerf) Modifier else Modifier.overScrollVertical().scrollEndHaptic())
-                    .nestedScroll(behavior.nestedScrollConnection),
+                    .then(if (ui.lowPerf || ui.native) Modifier else Modifier.overScrollVertical().scrollEndHaptic())
+                    .then(if (behavior != null) Modifier.nestedScroll(behavior.nestedScrollConnection) else Modifier),
                 contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = bottom + 12.dp),
                 content = content,
             )
         }
         CompositionLocalProvider(LocalBackdrop provides glass) { floating(glass) }
     }
+    }
+}
+
+@Composable
+private fun LiquidPageBar(title: String, backdrop: Backdrop?, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit) {
+    val c = lg()
+    Row(
+        Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()
+            .liquidSurface(androidx.compose.foundation.shape.RoundedCornerShape(22.dp), c.panel, backdrop, frost = 6.dp)
+            .heightIn(min = 52.dp).padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = c.foreground)
+        }
+        Text(
+            title, Modifier.weight(1f).padding(start = if (onBack == null) 10.dp else 2.dp),
+            style = MaterialTheme.typography.titleLarge, color = c.foreground, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        actions()
     }
 }
 

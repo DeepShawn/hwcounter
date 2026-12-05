@@ -24,8 +24,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
+import com.deepshawn.hwcounter.ui.liquid.AlertDialog
+import com.deepshawn.hwcounter.ui.liquid.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -72,7 +72,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.deepshawn.hwcounter.ui.liquid.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -801,7 +801,7 @@ fun AccountsScreen(vm: AppViewModel, data: AppData) {
                 }
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                com.deepshawn.hwcounter.ui.liquid.TextButton(onClick = {
                     val n = (count.toIntOrNull() ?: 1).coerceIn(1, 50); val m = cash.toDoubleOrNull() ?: 0.0
                     scope.launch {
                         runCatching { Trade.createInvites(vm.sync.client, note, m, n) }
@@ -810,7 +810,7 @@ fun AccountsScreen(vm: AppViewModel, data: AppData) {
                     }
                 }) { Text("生成") }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { creating = false }) { Text("取消") } },
+            dismissButton = { com.deepshawn.hwcounter.ui.liquid.TextButton(onClick = { creating = false }) { Text("取消") } },
         )
     }
     granting?.let { m ->
@@ -828,7 +828,7 @@ fun AccountsScreen(vm: AppViewModel, data: AppData) {
                 }
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                com.deepshawn.hwcounter.ui.liquid.TextButton(onClick = {
                     val a = amount.toDoubleOrNull() ?: 0.0
                     if (a == 0.0) return@TextButton
                     val targets = if (m.userId == "*") members.filter { it.status == "active" } else listOf(m)
@@ -836,7 +836,7 @@ fun AccountsScreen(vm: AppViewModel, data: AppData) {
                     granting = null
                 }) { Text("确定") }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { granting = null }) { Text("取消") } },
+            dismissButton = { com.deepshawn.hwcounter.ui.liquid.TextButton(onClick = { granting = null }) { Text("取消") } },
         )
     }
     renaming?.let { m ->
@@ -845,8 +845,8 @@ fun AccountsScreen(vm: AppViewModel, data: AppData) {
             onDismissRequest = { renaming = null },
             title = { Text("改显示名", fontWeight = FontWeight.Bold) },
             text = { OutlinedTextField(name, { name = it.take(40) }, label = { Text("显示名") }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
-            confirmButton = { androidx.compose.material3.TextButton(onClick = { act("已改名") { Trade.rename(vm.sync.client, m.userId, name) }; renaming = null }) { Text("确定") } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { renaming = null }) { Text("取消") } },
+            confirmButton = { com.deepshawn.hwcounter.ui.liquid.TextButton(onClick = { act("已改名") { Trade.rename(vm.sync.client, m.userId, name) }; renaming = null }) { Text("确定") } },
+            dismissButton = { com.deepshawn.hwcounter.ui.liquid.TextButton(onClick = { renaming = null }) { Text("取消") } },
         )
     }
     removing?.let { m ->
