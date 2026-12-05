@@ -53,16 +53,16 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.deepshawn.hwcounter.ui.liquid.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.deepshawn.hwcounter.ui.liquid.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.deepshawn.hwcounter.ui.liquid.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -231,7 +231,7 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
         if (c.students.isEmpty()) {
             item {
                 EmptyState("👥", "名单还是空的", "导入 JSON（支持多种格式，自动识别字段）、粘贴 Excel 两列，或手动添加") {
-                    top.yukonga.miuix.kmp.basic.TextButton("查看 JSON 模板", onClick = { showTemplate = true })
+                    com.deepshawn.hwcounter.ui.liquid.TextButton("查看 JSON 模板", onClick = { showTemplate = true })
                 }
             }
         } else if (list.isEmpty()) {

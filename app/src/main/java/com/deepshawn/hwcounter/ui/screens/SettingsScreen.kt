@@ -31,7 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,19 +41,19 @@ import com.deepshawn.hwcounter.ui.components.group
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.extra.SuperArrow
 import top.yukonga.miuix.kmp.extra.SuperDropdown
-import top.yukonga.miuix.kmp.extra.SuperSwitch
+import com.deepshawn.hwcounter.ui.liquid.SuperSwitch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.roundToInt
-import androidx.compose.material3.OutlinedButton
+import com.deepshawn.hwcounter.ui.liquid.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
+import com.deepshawn.hwcounter.ui.liquid.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.deepshawn.hwcounter.ui.liquid.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
@@ -663,6 +663,11 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                     SuperDropdown(items = listOf("方正", "圆润", "超圆"), selectedIndex = s.shape, title = "圆角风格", onSelectedIndexChange = { i -> vm.updateSettings { it.copy(shape = i) } })
                     SuperDropdown(items = listOf("卡片", "列表", "座位", "分组"), selectedIndex = layouts.indexOf(s.layout).coerceAtLeast(0), title = "学生排版", onSelectedIndexChange = { i -> vm.updateSettings { it.copy(layout = layouts[i]) } })
                     SuperSwitch(checked = s.compact, onCheckedChange = { v -> vm.updateSettings { it.copy(compact = v) } }, title = "紧凑模式", summary = "卡片更小，一屏显示更多学生")
+                    SuperSwitch(
+                        checked = ui.native, onCheckedChange = { v -> prefs { it.copy(native = v) } },
+                        title = "原生 LiquidUI 样式",
+                        summary = if (ui.native) "已开启：底栏、分段选择、按钮和开关换成 LiquidUI 组件（按住可拖动的玻璃透镜、弹簧回弹）" else "默认关闭。开启后底栏、分段选择、按钮和开关使用 LiquidUI 组件的样式与手感（仅本机）",
+                    )
                 }
                 group("流畅度与动效（仅本机）", key = "perf") {
                     SuperSwitch(

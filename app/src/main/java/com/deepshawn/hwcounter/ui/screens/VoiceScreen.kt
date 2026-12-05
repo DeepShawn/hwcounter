@@ -44,7 +44,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.deepshawn.hwcounter.ui.liquid.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -211,7 +211,7 @@ fun VoiceScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                     Text("拼音首字母匹配", style = MaterialTheme.typography.labelLarge)
                     Text("首字母一致即登记，如 张锦宇 = ZJY：可以直接念字母“Z J Y”，连着念几个人也行（“ZJY LZH”），说“这几样”也算；撞首字母时按读音挑最像的或让你点选", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                androidx.compose.material3.Switch(useInitials, { v -> vm.updateSettings { it.copy(voiceInitials = v) } })
+                com.deepshawn.hwcounter.ui.liquid.Switch(useInitials, { v -> vm.updateSettings { it.copy(voiceInitials = v) } })
             }
             Spacer(Modifier.height(8.dp))
             Text("念到的同学登记为：", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp))

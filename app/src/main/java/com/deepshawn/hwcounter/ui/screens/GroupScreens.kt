@@ -69,7 +69,7 @@ import com.deepshawn.hwcounter.ui.components.pctText
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.deepshawn.hwcounter.ui.liquid.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 一个小组的汇总 */

@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.deepshawn.hwcounter.ui.liquid.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 新手引导的一页 */
