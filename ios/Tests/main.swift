@@ -1,5 +1,5 @@
 // iPad 版语音解析测试（与网页版 tools/web-tests/voice.test.mjs 同样的用例）
-// 在 macOS 上运行：swiftc -o /tmp/vt HwCounter/Model/Models.swift HwCounter/Recog/Text.swift HwCounter/Recog/VoiceParser.swift HwCounter/Recog/Matcher.swift HwCounter/Recog/Roster.swift HwCounter/Recog/SeatingLogic.swift HwCounter/Recog/StatTable.swift HwCounter/Recog/Xlsx.swift Tests/main.swift && /tmp/vt
+// 在 macOS 上运行：swiftc -o /tmp/vt HwCounter/Model/Models.swift HwCounter/Recog/Text.swift HwCounter/Recog/VoiceParser.swift HwCounter/Recog/Matcher.swift HwCounter/Recog/Roster.swift HwCounter/Recog/SeatingLogic.swift HwCounter/Recog/StatTable.swift HwCounter/Recog/StatPhoto.swift HwCounter/Recog/Xlsx.swift Tests/StatPhotoTests.swift Tests/main.swift && /tmp/vt
 import Foundation
 
 var pass = 0, total = 0
@@ -245,7 +245,7 @@ do {
     let st = names.enumerated().map { Student(id: "s\($0.offset + 1)", no: String(format: "%02d", $0.offset + 1), name: $0.element) }
     let nm = Dictionary(uniqueKeysWithValues: st.map { ($0.id, $0.name) })
     func show(_ r: StatTable.Result, _ col: Int = 0) -> String { r.rows.map { "\(nm[$0.studentId]!):\($0.cells[col].rawValue)" }.joined(separator: " ") }
-    let marks: [String: HwStatus] = ["✓": .SUBMITTED, "√": .SUBMITTED, "×": .MISSING, "X": .MISSING, "优": .EXCELLENT, "A": .EXCELLENT, "迟交": .LATE, "补": .LATE, "请假": .LEAVE, "病假": .LEAVE, "": .NONE, "-": .NONE, "已交": .SUBMITTED, "未交": .MISSING, "1": .SUBMITTED, "0": .MISSING, "MISSING": .MISSING, "交(优)": .EXCELLENT, "ｘ": .MISSING]
+    let marks: [String: HwStatus] = ["✓": .SUBMITTED, "√": .SUBMITTED, "×": .MISSING, "X": .MISSING, "优": .EXCELLENT, "A": .EXCELLENT, "迟交": .LATE, "补": .LATE, "请假": .LEAVE, "病假": .LEAVE, "": .NONE, "-": .NONE, "已交": .SUBMITTED, "未交": .MISSING, "1": .SUBMITTED, "0": .MISSING, "MISSING": .MISSING, "交(优)": .EXCELLENT, "ｘ": .MISSING, "○": .LEAVE, "〇": .LEAVE]
     let bad = marks.filter { StatTable.parseStatus($0.key) != $0.value }.map(\.key)
     check(bad.isEmpty, "标记识别 \(marks.count) 种 \(bad)")
     check(StatTable.parseStatus("85") == nil && StatTable.parseStatus("张三") == nil, "分数、姓名不当成标记")
@@ -606,5 +606,6 @@ do {
     var data = AppData(); var rr = data.rules; rr.escalation.gapBalance = false; rr.escalation.gapWindow = 5; rr.escalation.gapMax = 2; data.rules = rr
     check(data.rules.escalation == rr.escalation, "开关和窗口可存取（与安卓、网页字段一致）")
 }
+statPhotoTests { ok, msg in total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
 print("\n通过 \(pass)/\(total)")
 exit(pass == total ? 0 : 1)

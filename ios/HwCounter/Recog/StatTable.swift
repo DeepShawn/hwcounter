@@ -32,9 +32,9 @@ enum StatTable {
     private static let tokens: [(HwStatus, [String])] = [
         (.EXCELLENT, ["优秀", "优", "a+", "a", "★", "☆", "⭐", "🌟", "好", "棒", "优+", "优-", "a-"]),
         (.LATE, ["迟交", "迟", "补交", "补", "晚交", "晚", "迟到", "后交"]),
-        (.LEAVE, ["请假", "病假", "事假", "假", "病", "免交", "免", "公假"]),
+        (.LEAVE, ["请假", "病假", "事假", "假", "病", "免交", "免", "公假", "○", "〇", "◯", "⭕", "圈", "o"]),
         (.MISSING, ["未交", "没交", "缺交", "不交", "欠交", "未", "缺", "欠", "无", "没", "×", "✗", "✘", "✕", "╳", "x", "n", "no", "否", "0", "f", "false"]),
-        (.SUBMITTED, ["已交", "交了", "已完成", "完成", "交", "有", "是", "对", "✓", "✔", "√", "☑", "✅", "v", "y", "yes", "ok", "1", "true", "○", "〇", "o", "良", "良好", "中", "合格", "及格", "b", "b+", "b-", "c", "c+", "c-", "d"]),
+        (.SUBMITTED, ["已交", "交了", "已完成", "完成", "交", "有", "是", "对", "✓", "✔", "√", "☑", "✅", "v", "y", "yes", "ok", "1", "true", "良", "良好", "中", "合格", "及格", "b", "b+", "b-", "c", "c+", "c-", "d"]),
         (.NONE, ["", "-", "—", "–", "－", "/", "／", "\\", "空", "?", "？"]),
     ]
     private static let tokenMap: [String: HwStatus] = {
@@ -206,26 +206,31 @@ enum StatTable {
     }
 
     /// 从一段文字里依次找出状态标记
-    static func scanStatuses(_ text: String) -> [HwStatus] {
+    static func scanStatuses(_ text: String) -> [HwStatus] { scanMarks(text, keepNone: true).marks.map { $0.st } }
+
+    /// 同 scanStatuses，另外给出每个标记在原文里的位置 [a, b)（按字计），以及认不出的字数。
+    /// keepNone：保留 “/ - —” 这类“空”标记（多列表格里占位）
+    static func scanMarks(_ text: String, keepNone: Bool = false) -> (marks: [(a: Int, b: Int, st: HwStatus)], unknown: Int) {
         let t = Array(half(text).lowercased())
-        var out: [HwStatus] = [], i = 0
+        var out: [(a: Int, b: Int, st: HwStatus)] = [], i = 0, unknown = 0
         let skip: Set<Character> = [",", "，", ";", "；", ":", "：", "|", "(", ")", "（", "）", "[", "]", "【", "】", ".", "。", "、"]
         func isW(_ c: Character) -> Bool { (c.isASCII && (c.isLetter || c.isNumber)) || c == "+" || c == "-" }
         while i < t.count {
             if t[i].isWhitespace || skip.contains(t[i]) { i += 1; continue }
             if let tok = scan.first(where: { i + $0.count <= t.count && Array(t[i..<(i + $0.count)]) == $0 }) {
                 let s = String(tok)
-                if let k = tokenMap[s], k != .NONE || s == "/" || s == "-" || s == "—" { out.append(k) }
+                if let k = tokenMap[s], k != .NONE || (keepNone && (s == "/" || s == "-" || s == "—")) { out.append((i, i + tok.count, k)) }
                 i += tok.count; continue
             }
             if isW(t[i]) {
                 var j = i; while j < t.count && isW(t[j]) { j += 1 }
-                if let k = tokenMap[String(t[i..<j])], k != .NONE { out.append(k) }
+                if let k = tokenMap[String(t[i..<j])] { if k != .NONE { out.append((i, j, k)) } } else { unknown += 1 }
                 i = j; continue
             }
+            unknown += 1
             i += 1
         }
-        return out
+        return (out, unknown)
     }
 
     static func columnStatuses(_ r: Result, _ col: Int) -> [String: String] {

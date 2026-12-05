@@ -18,7 +18,7 @@ fun main() {
     val nm = st.associate { it.id to it.name }
     fun show(r: StatTable.Result, col: Int = 0) = r.rows.joinToString(" ") { "${nm[it.studentId]}:${it.cells[col]}" }
 
-    val marks = mapOf("✓" to SUBMITTED, "√" to SUBMITTED, "×" to MISSING, "X" to MISSING, "优" to EXCELLENT, "A" to EXCELLENT, "迟交" to LATE, "补" to LATE, "请假" to LEAVE, "病假" to LEAVE, "" to NONE, "-" to NONE, "已交" to SUBMITTED, "未交" to MISSING, "1" to SUBMITTED, "0" to MISSING, "MISSING" to MISSING, "交(优)" to EXCELLENT, "ｘ" to MISSING)
+    val marks = mapOf("✓" to SUBMITTED, "√" to SUBMITTED, "×" to MISSING, "X" to MISSING, "优" to EXCELLENT, "A" to EXCELLENT, "迟交" to LATE, "补" to LATE, "请假" to LEAVE, "病假" to LEAVE, "" to NONE, "-" to NONE, "已交" to SUBMITTED, "未交" to MISSING, "1" to SUBMITTED, "0" to MISSING, "MISSING" to MISSING, "交(优)" to EXCELLENT, "ｘ" to MISSING, "○" to LEAVE, "〇" to LEAVE)
     val bad = marks.filter { (k, v) -> StatTable.parseStatus(k) != v }
     check(bad.isEmpty(), "标记识别 ${marks.size} 种 ${bad.keys}")
     check(StatTable.parseStatus("85") == null && StatTable.parseStatus("张三") == null, "分数、姓名不当成标记")
