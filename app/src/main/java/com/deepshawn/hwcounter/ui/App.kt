@@ -352,6 +352,16 @@ fun App(vm: AppViewModel, data: AppData) {
 /** 液态玻璃底部导航：悬浮胶囊，选中项的淡色胶囊会滑动；按住底栏左右拖动即可切换页面 */
 @Composable
 private fun GlassTabBar(tabs: List<Tab>, current: Route, onSelect: (Tab) -> Unit) {
+    if (com.deepshawn.hwcounter.ui.liquid.liquidOn()) {
+        // 原生 LiquidUI 样式：标签栏
+        val sel = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0)
+        val items = androidx.compose.runtime.remember(tabs) { tabs.map { com.deepshawn.hwcounter.ui.liquid.LgTab(it.label, it.iconSel) } }
+        com.deepshawn.hwcounter.ui.liquid.LgTabBar(
+            items, sel, { i -> tabs.getOrNull(i)?.let(onSelect) },
+            Modifier.padding(horizontal = 18.dp).widthIn(max = 520.dp).fillMaxWidth(),
+        )
+        return
+    }
     val colors = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
     val selected = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0)

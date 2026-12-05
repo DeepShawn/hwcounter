@@ -215,6 +215,12 @@ private fun Modifier.combinedClickableCompat(onClick: () -> Unit, onLongClick: (
  */
 @Composable
 fun HTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, height: Dp = 40.dp) {
+    if (com.deepshawn.hwcounter.ui.liquid.liquidOn()) {
+        // 原生 LiquidUI 样式：分段选择（高度只有 28 / 32 / 40 三档）
+        val h = when { height >= 36.dp -> 40.dp; height >= 30.dp -> 32.dp; else -> 28.dp }
+        com.deepshawn.hwcounter.ui.liquid.LgSegmentedControl(tabs, selected, onSelect, modifier.fillMaxWidth(), h)
+        return
+    }
     val colors = MiuixTheme.colorScheme
     val glass = glassActive()
     val dark = LocalExtra.current.isDark
