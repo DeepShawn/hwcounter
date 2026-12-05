@@ -56,4 +56,17 @@ object ImageUtils {
         b.compress(Bitmap.CompressFormat.JPEG, quality, out)
         return out.toByteArray()
     }
+
+    /** 拍照统计表用的黑白笔迹图（最长边 maxSide）；返回笔迹图和相对原图的缩放比例 */
+    fun inkOf(bmp: Bitmap, maxSide: Int = 1600): Pair<StatPhoto.Ink, Float> {
+        val longest = max(bmp.width, bmp.height)
+        val s = if (longest > maxSide) maxSide.toFloat() / longest else 1f
+        val w = max(1, (bmp.width * s).toInt()); val h = max(1, (bmp.height * s).toInt())
+        val b = if (w != bmp.width || h != bmp.height) Bitmap.createScaledBitmap(bmp, w, h, true) else bmp
+        val px = IntArray(w * h)
+        b.getPixels(px, 0, w, 0, 0, w, h)
+        if (b !== bmp) b.recycle()
+        val gray = IntArray(px.size) { val c = px[it]; (((c shr 16) and 255) * 299 + ((c shr 8) and 255) * 587 + (c and 255) * 114) / 1000 }
+        return StatPhoto.Ink.fromGray(gray, w, h) to w.toFloat() / bmp.width
+    }
 }

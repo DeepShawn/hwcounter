@@ -21,9 +21,9 @@ object StatTable {
     private val TOKENS: List<Pair<HwStatus, List<String>>> = listOf(
         HwStatus.EXCELLENT to listOf("优秀", "优", "a+", "a", "★", "☆", "⭐", "🌟", "好", "棒", "优+", "优-", "a-"),
         HwStatus.LATE to listOf("迟交", "迟", "补交", "补", "晚交", "晚", "迟到", "后交"),
-        HwStatus.LEAVE to listOf("请假", "病假", "事假", "假", "病", "免交", "免", "公假"),
+        HwStatus.LEAVE to listOf("请假", "病假", "事假", "假", "病", "免交", "免", "公假", "○", "〇", "◯", "⭕", "圈", "o"),
         HwStatus.MISSING to listOf("未交", "没交", "缺交", "不交", "欠交", "未", "缺", "欠", "无", "没", "×", "✗", "✘", "✕", "╳", "x", "n", "no", "否", "0", "f", "false"),
-        HwStatus.SUBMITTED to listOf("已交", "交了", "已完成", "完成", "交", "有", "是", "对", "✓", "✔", "√", "☑", "✅", "v", "y", "yes", "ok", "1", "true", "○", "〇", "o", "良", "良好", "中", "合格", "及格", "b", "b+", "b-", "c", "c+", "c-", "d"),
+        HwStatus.SUBMITTED to listOf("已交", "交了", "已完成", "完成", "交", "有", "是", "对", "✓", "✔", "√", "☑", "✅", "v", "y", "yes", "ok", "1", "true", "良", "良好", "中", "合格", "及格", "b", "b+", "b-", "c", "c+", "c-", "d"),
         HwStatus.NONE to listOf("", "-", "—", "–", "－", "/", "／", "\\", "空", "?", "？"),
     )
     private val TOKEN_MAP = LinkedHashMap<String, HwStatus>().apply { for ((k, l) in TOKENS) for (t in l) if (t !in this) put(t, k) }
@@ -163,9 +163,16 @@ object StatTable {
     }
 
     /** 从一段文字里依次找出状态标记 */
-    fun scanStatuses(text: String): List<HwStatus> {
+    fun scanStatuses(text: String): List<HwStatus> = scanMarks(text, keepNone = true).first.map { it.third }
+
+    /**
+     * 同 scanStatuses，另外给出每个标记在原文里的位置 [start, end)，以及认不出的字数。
+     * keepNone：保留 “/ - —” 这类“空”标记（多列表格里占位）
+     */
+    fun scanMarks(text: String, keepNone: Boolean = false): Pair<List<Triple<Int, Int, HwStatus>>, Int> {
         val t = half(text).lowercase()
-        val out = ArrayList<HwStatus>()
+        val out = ArrayList<Triple<Int, Int, HwStatus>>()
+        var unknown = 0
         var i = 0
         val skip = " \t,，;；:：|()（）[]【】.。、"
         while (i < t.length) {
@@ -173,14 +180,19 @@ object StatTable {
             val tok = SCAN.firstOrNull { t.startsWith(it, i) }
             if (tok != null) {
                 val k = TOKEN_MAP.getValue(tok)
-                if (k != HwStatus.NONE || tok == "/" || tok == "-" || tok == "—") out += k
+                if (k != HwStatus.NONE || (keepNone && (tok == "/" || tok == "-" || tok == "—"))) out += Triple(i, i + tok.length, k)
                 i += tok.length; continue
             }
             val w = Regex("^[a-z0-9+\\-]+").find(t.substring(i))?.value
-            if (w != null) { TOKEN_MAP[w]?.takeIf { it != HwStatus.NONE }?.let { out += it }; i += w.length; continue }
+            if (w != null) {
+                val k = TOKEN_MAP[w]
+                if (k != null && k != HwStatus.NONE) out += Triple(i, i + w.length, k) else if (k == null) unknown++
+                i += w.length; continue
+            }
+            unknown++
             i++
         }
-        return out
+        return out to unknown
     }
 
     fun columnStatuses(r: Result, col: Int): Map<String, HwStatus> =

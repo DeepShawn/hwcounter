@@ -69,6 +69,7 @@ import com.deepshawn.hwcounter.data.Student
 import com.deepshawn.hwcounter.export.Exporter
 import com.deepshawn.hwcounter.recog.ImageUtils
 import com.deepshawn.hwcounter.recog.LocalRecognizer
+import com.deepshawn.hwcounter.recog.StatPhoto
 import com.deepshawn.hwcounter.recog.StatTable
 import com.deepshawn.hwcounter.ui.LocalKit
 import com.deepshawn.hwcounter.ui.Route
@@ -410,6 +411,17 @@ fun DraftListScreen(vm: AppViewModel, data: AppData) {
 }
 
 // ---------------- 统计表识别 ----------------
+/** ML Kit 的一个词 → StatPhoto.Part（四个角：左上、右上、右下、左下） */
+private fun photoPart(text: String, pts: Array<android.graphics.Point>?, box: android.graphics.Rect?): StatPhoto.Part? {
+    if (pts != null && pts.size == 4) {
+        val (tl, tr, br, bl) = pts
+        val h = (kotlin.math.hypot((bl.x - tl.x).toDouble(), (bl.y - tl.y).toDouble()) + kotlin.math.hypot((br.x - tr.x).toDouble(), (br.y - tr.y).toDouble())).toFloat() / 2
+        return StatPhoto.Part(text, (tl.x + bl.x) / 2f, (tl.y + bl.y) / 2f, (tr.x + br.x) / 2f, (tr.y + br.y) / 2f, h)
+    }
+    return box?.let { StatPhoto.Part.box(text, it.left.toFloat(), it.top.toFloat(), it.width().toFloat(), it.height().toFloat()) }
+}
+
+
 @Composable
 fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
     val kit = LocalKit.current
@@ -457,8 +469,12 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
             runCatching {
                 val bmp = withContext(Dispatchers.IO) { ImageUtils.load(ctx, uri, 2400) } ?: error("图片无法打开")
                 val text = LocalRecognizer.textRecognizer.process(InputImage.fromBitmap(bmp, 0)).await()
-                val lines = text.textBlocks.flatMap { b -> b.lines }.mapNotNull { l -> l.boundingBox?.let { bx -> StatTable.Line(l.text, bx.left.toFloat(), bx.top.toFloat(), bx.height().toFloat()) } }
-                withContext(Dispatchers.Default) { StatTable.recognizeLines(StatTable.mergeRows(lines), c.students) }
+                withContext(Dispatchers.Default) {
+                    // 每个词按它自己的四个角定位（照片歪了也准），再看每个格子里的笔迹：勾 / 叉 / 圈
+                    val pieces = text.textBlocks.flatMap { b -> b.lines }.mapNotNull { l -> StatPhoto.join(l.elements.mapNotNull { e -> photoPart(e.text, e.cornerPoints, e.boundingBox) }) }
+                    val (ink, k) = ImageUtils.inkOf(bmp)
+                    StatPhoto.recognize(pieces, c.students, ink, k)
+                }
             }.onSuccess { use(it, "照片") }.onFailure { kit.toast("识别失败：${it.message}") }
             busy = false
         }
@@ -484,7 +500,7 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
         item {
             AppCard(Modifier.fillMaxWidth().padding(16.dp)) {
                 Text("拍照（登记表、点名册）、Excel（.xlsx）、CSV，或直接粘贴表格。每行一个同学（姓名或学号），后面是标记：", fontSize = 13.sp)
-                Text("✓ √ 交 1 → 已交 · 优 A ★ → 优秀 · 迟 补 → 迟交 · × X 未交 缺 0 → 未交 · 假 病 → 请假 · 空白 → 未登记。多列（多次作业）可以选用哪一列。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("✓ √ 交 1 → 已交 · 优 A ★ → 优秀 · 迟 补 → 迟交 · × X 未交 缺 0 → 未交 · ○ 假 病 → 请假 · 空白 → 未登记。拍照时手写的勾、叉、圈按格子里的笔迹认。多列（多次作业）可以选用哪一列。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { photoSheet = true }, Modifier.weight(1f)) { Text("照片") }
