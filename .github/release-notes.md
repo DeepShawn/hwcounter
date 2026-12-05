@@ -1,5 +1,14 @@
 ## 作业通 {{TAG}}
 
+### v2.32.0 Android 惩戒强度条与积分重置
+
+- 「设置 → 作业计分」及作业详情的「更多」新增惩戒强度条。可拖动或点选 Low、Medium、High、Extra high、Max、Ultra 六档，保存、命名和排列本机规则预设。
+- 选档时可预览已保存的规则，点「应用规则」会按新规则重算作业积分。
+- 积分重置页加入同款刻度条，可选择从今天、指定作业或日期、每月定期重置，并查看本轮进度和下次重置时间。
+- 修复 LiquidUI 作业详情菜单透出底下的文字和控件。刻度条跟随当前原有外观或 LiquidUI。
+- Android 8.0 及以上的 64 位 ARM 设备可下载本页的 APK，已安装正式版也可在应用内检查更新。
+- [iPad 安装包](https://github.com/DeepShawn/hwcounter/releases/tag/v2.29.0) · [Windows 安装包](https://github.com/DeepShawn/hwcounter/releases/tag/v2.27.0) · [打开网页版](https://deepshawn.github.io/hwcounter/)
+
 ### v2.31.1 Android 恢复外观切换并完善 LiquidUI 深层页面
 
 - 在「设置 → 主题与显示 → 原生 LiquidUI 样式」切换原有 HyperOS 界面与 LiquidUI。默认使用原有界面，升级会沿用设备上已保存的选择。
