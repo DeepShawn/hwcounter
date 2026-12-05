@@ -39,6 +39,8 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
+import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 
 /** 新手引导的一页 */
 data class GuideStep(val emoji: String, val title: String, val body: String, val tips: List<String> = emptyList(), val colors: List<Color>)
@@ -81,6 +83,8 @@ fun Onboarding(onDone: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     val pager = rememberPagerState { GuideSteps.size }
     val scope = rememberCoroutineScope()
+    val shape = RoundedCornerShape(28.dp)
+    val panel = if (liquidOn()) Modifier.liquidSurface(shape, elevated = true) else Modifier.clip(shape).background(colors.surface)
     BackHandler { onDone() }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))
@@ -89,7 +93,7 @@ fun Onboarding(onDone: () -> Unit) {
     ) {
         Column(
             Modifier.statusBarsPadding().navigationBarsPadding().padding(20.dp).widthIn(max = 460.dp).fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp)).background(colors.surface),
+                .then(panel),
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("新手引导 ${pager.currentPage + 1}/${GuideSteps.size}", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.weight(1f))

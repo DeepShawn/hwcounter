@@ -41,7 +41,7 @@ import com.deepshawn.hwcounter.ui.components.EmptyState
 import com.deepshawn.hwcounter.ui.components.HCard
 import com.deepshawn.hwcounter.ui.components.group
 import com.deepshawn.hwcounter.ui.components.listCell
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.deepshawn.hwcounter.ui.liquid.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.roundToInt

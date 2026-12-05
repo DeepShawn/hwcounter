@@ -30,7 +30,7 @@ data class UiPrefs(
     val usColors: Boolean = true,
     /** 新手引导已看过（或跳过）；只存本机 */
     val onboarded: Boolean = false,
-    /** 原生 LiquidUI 样式：标签栏、分段选择、开关、按钮用 LiquidUI 组件的复刻（默认关闭） */
+    /** 全局原生 LiquidUI 样式（默认关闭） */
     val native: Boolean = false,
 ) {
     /** 实际是否播放动画 */

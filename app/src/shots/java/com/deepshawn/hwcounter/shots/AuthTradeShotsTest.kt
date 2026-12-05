@@ -75,6 +75,14 @@ class AuthTradeShotsTest {
     }
     @Test fun authLight() = auth("light", 1)
     @Test fun authDark() = auth("dark", 2)
+    @Test fun nativeAuthDark() {
+        start(2, listOf(Route.Settings, Route.Auth(0)), UiPrefs(onboarded = true, native = true))
+        save("native_auth_dark")
+        click("去注册")
+        click("老师")
+        rule.onNode(hasContentDescription("邮箱") and hasSetTextAction()).performTextReplacement("teacher@example.org")
+        rule.onNode(hasContentDescription("邮箱") and hasSetTextAction()).assertExists()
+    }
 
     private fun trade(prefix: String, dark: Int) {
         val prices = listOf("生物组" to 24.09, "化学组" to 18.6, "语文组" to 16.44).map { (g, v) -> Trade.Price("GA:c1/$g", g, "GA", v) } +
@@ -88,13 +96,17 @@ class AuthTradeShotsTest {
     }
     @Test fun tradeLight() = trade("light", 1)
 
-    @Test fun orderFormValidatesMarketAndLimitOrders() {
+    @Test fun orderFormValidatesMarketAndLimitOrders() = checkOrderForm(UiPrefs(onboarded = true))
+
+    @Test fun nativeOrderFormValidatesMarketAndLimitOrders() = checkOrderForm(UiPrefs(onboarded = true, native = true))
+
+    private fun checkOrderForm(ui: UiPrefs) {
         tradeFake = TradeData(
             me = Trade.Me(role = "member", userId = "u1", cash = 100.0),
             prices = listOf(Trade.Price("C:s0", "张锦宇", "C", price = 5.0)),
             positions = listOf(Trade.Position("C:s0", qty = 20, avgPrice = 5.0)),
         )
-        start(1, listOf(Route.Stats, Route.TradeOrder(null, "buy")))
+        start(1, listOf(Route.Stats, Route.TradeOrder(null, "buy")), ui)
         click("张锦宇")
 
         val list = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
@@ -124,6 +136,7 @@ class AuthTradeShotsTest {
         rule.onNode(hasText("1000001") and hasSetTextAction()).performTextReplacement("1")
         checkButton("卖出 1 股", true)
         quantityError.assertDoesNotExist()
+        if (ui.native) save("native_trade_order_light")
     }
 
     @Test fun validTeacherEmailClearsErrorAndEnablesRegistration() {

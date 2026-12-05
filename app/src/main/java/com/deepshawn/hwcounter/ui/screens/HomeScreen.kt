@@ -47,13 +47,13 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.ViewWeek
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material3.DropdownMenu
+import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.deepshawn.hwcounter.ui.liquid.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -171,7 +171,7 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
     com.deepshawn.hwcounter.ui.components.MiuixPage(
         title = c.name,
         actions = {
-            top.yukonga.miuix.kmp.basic.IconButton(onClick = { classSheet = true }, modifier = Modifier.padding(end = 16.dp)) {
+            com.deepshawn.hwcounter.ui.liquid.MiuixIconButton(onClick = { classSheet = true }, modifier = Modifier.padding(end = 16.dp)) {
                 top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.SwapHoriz, "切换班级", tint = colors.onSurface)
             }
         },
@@ -213,7 +213,7 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
             }
         }
         item(key = "actions") {
-            top.yukonga.miuix.kmp.basic.SmallTitle("快捷登记")
+            com.deepshawn.hwcounter.ui.liquid.SmallTitle("快捷登记")
             com.deepshawn.hwcounter.ui.components.HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                 val actions: List<Triple<String, ImageVector, Pair<Color, () -> Unit>>> = listOf(
                     Triple("新建作业", Icons.Filled.Add, Color(0xFF3482FF) to { showNew = true }),
@@ -252,7 +252,7 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
             val avg = if (recent.isEmpty()) 0f else recent.map { c.summary(it).rate }.average().toFloat()
             val perfect = stats.count { it.missing == 0 && it.late == 0 && c.assignments.isNotEmpty() }
             val missTotal = stats.sumOf { it.missing }
-            top.yukonga.miuix.kmp.basic.SmallTitle("概览")
+            com.deepshawn.hwcounter.ui.liquid.SmallTitle("概览")
             com.deepshawn.hwcounter.ui.components.HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                 Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Overview("近 7 次交齐率", "${(avg * 100).toInt()}%", Modifier.weight(1f)) { kit.nav.tab(Route.Stats) }
@@ -264,14 +264,14 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
             }
         }
         item(key = "tools") {
-            top.yukonga.miuix.kmp.basic.SmallTitle("工具")
+            com.deepshawn.hwcounter.ui.liquid.SmallTitle("工具")
             com.deepshawn.hwcounter.ui.components.HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
-                top.yukonga.miuix.kmp.extra.SuperArrow(title = "草稿箱", summary = if (drafts.isEmpty()) "只保存在本机的登记草稿" else "${drafts.size} 份草稿待上传", onClick = { kit.nav.push(Route.Drafts) })
-                top.yukonga.miuix.kmp.extra.SuperArrow(title = "随机点名", summary = "老虎机抽一位同学，可直接加分", onClick = { random = true })
-                top.yukonga.miuix.kmp.extra.SuperArrow(title = "学号二维码贴纸", summary = "在名单页生成 A4 贴纸，识别率接近 100%", onClick = { kit.nav.tab(Route.Students) })
+                com.deepshawn.hwcounter.ui.liquid.SuperArrow(title = "草稿箱", summary = if (drafts.isEmpty()) "只保存在本机的登记草稿" else "${drafts.size} 份草稿待上传", onClick = { kit.nav.push(Route.Drafts) })
+                com.deepshawn.hwcounter.ui.liquid.SuperArrow(title = "随机点名", summary = "老虎机抽一位同学，可直接加分", onClick = { random = true })
+                com.deepshawn.hwcounter.ui.liquid.SuperArrow(title = "学号二维码贴纸", summary = "在名单页生成 A4 贴纸，识别率接近 100%", onClick = { kit.nav.tab(Route.Students) })
             }
         }
-        item(key = "allTitle") { top.yukonga.miuix.kmp.basic.SmallTitle("全部作业 · ${c.assignments.size}") }
+        item(key = "allTitle") { com.deepshawn.hwcounter.ui.liquid.SmallTitle("全部作业 · ${c.assignments.size}") }
         if (sorted.isEmpty()) {
             item { EmptyState("📭", "还没有作业", "点击“新建作业”开始；用拍照、语音等快捷登记时也会先让你确认新建") }
         }

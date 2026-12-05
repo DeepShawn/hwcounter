@@ -60,10 +60,10 @@ import com.deepshawn.hwcounter.ui.components.glass
 import com.deepshawn.hwcounter.ui.components.listCell
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import com.deepshawn.hwcounter.ui.liquid.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.deepshawn.hwcounter.ui.liquid.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 快速选择的一组人 */

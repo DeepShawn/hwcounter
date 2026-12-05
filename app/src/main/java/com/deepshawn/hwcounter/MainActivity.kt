@@ -6,10 +6,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deepshawn.hwcounter.data.AppViewModel
 import com.deepshawn.hwcounter.ui.App
 import com.deepshawn.hwcounter.ui.theme.HwTheme
+import com.deepshawn.hwcounter.ui.theme.LocalExtra
 import com.deepshawn.hwcounter.ui.theme.AppMotionScale
 import com.deepshawn.hwcounter.ui.theme.UiPrefsStore
 import androidx.compose.runtime.Recomposer
@@ -47,6 +50,13 @@ class MainActivity : ComponentActivity() {
             val data by vm.data.collectAsStateWithLifecycle()
             val s = data.settings
             HwTheme(paletteKey = s.theme, darkMode = s.dark, shapeStyle = s.shape, compact = s.compact, ui = UiPrefsStore.prefs) {
+                val dark = LocalExtra.current.isDark
+                LaunchedEffect(dark) {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !dark
+                        isAppearanceLightNavigationBars = !dark
+                    }
+                }
                 App(vm, data)
             }
         }

@@ -90,6 +90,7 @@ import com.deepshawn.hwcounter.data.AppData
 import com.deepshawn.hwcounter.data.AppViewModel
 import com.deepshawn.hwcounter.data.Settings
 import com.deepshawn.hwcounter.ui.components.Confetti
+import com.deepshawn.hwcounter.ui.liquid.TextButton
 import com.deepshawn.hwcounter.ui.screens.AssignmentScreen
 import com.deepshawn.hwcounter.ui.screens.HomeScreen
 import com.deepshawn.hwcounter.ui.screens.LiveScanScreen
@@ -262,9 +263,11 @@ fun App(vm: AppViewModel, data: AppData) {
     val ui = com.deepshawn.hwcounter.ui.theme.LocalUiPrefs.current
     val backdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
     val glassBg = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
+    val capturePage = ui.glassOn && (topLevel || !ui.native)
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // 底栏页面：内容从玻璃底栏下穿过，需要留出底栏高度；二级页面：整体避开系统导航条
-    val bottomInset = if (topLevel) 92.dp + navBottom + (if (readOnly) 44.dp else 0.dp) else 16.dp + (if (readOnly) 44.dp else 0.dp)
+    val navSpace = if (ui.native) 72.dp else 92.dp
+    val bottomInset = (if (topLevel) navSpace + navBottom else 16.dp) + (if (readOnly) 44.dp else 0.dp)
     val surface = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surface
 
     CompositionLocalProvider(LocalKit provides kit) {
@@ -273,7 +276,7 @@ fun App(vm: AppViewModel, data: AppData) {
                 // 页面内容：记录成玻璃的背景层（玻璃关闭时不记录，省一次绘制）
                 Box(
                     Modifier.fillMaxSize()
-                        .then(if (ui.glassOn) Modifier.layerBackdrop(backdrop) else Modifier)
+                        .then(if (capturePage) Modifier.layerBackdrop(backdrop) else Modifier)
                         .background(surface),
                 ) {
                     // 液态玻璃：页面背后铺柔光背景，卡片 / 选项卡从这一层取样做毛玻璃
@@ -326,7 +329,7 @@ fun App(vm: AppViewModel, data: AppData) {
                     }
                 }
                 // 悬浮层：提示、预览横幅、液态玻璃底栏（不在背景层内，避免自我采样）
-                CompositionLocalProvider(com.deepshawn.hwcounter.ui.components.LocalBackdrop provides (if (ui.glassOn) backdrop else null)) {
+                CompositionLocalProvider(com.deepshawn.hwcounter.ui.components.LocalBackdrop provides (if (capturePage) backdrop else null)) {
                     Column(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -408,7 +411,7 @@ private fun GlassSnackbar(data: androidx.compose.material3.SnackbarData) {
     ) {
         Text(data.visuals.message, Modifier.weight(1f, fill = false).padding(vertical = 8.dp), fontSize = 14.sp, color = colors.onSurface, maxLines = 3)
         data.visuals.actionLabel?.let { label ->
-            androidx.compose.material3.TextButton(onClick = { data.performAction() }) { Text(label, color = colors.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
+            TextButton(onClick = { data.performAction() }) { Text(label, color = colors.primary, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold) }
         } ?: Spacer(Modifier.width(12.dp))
     }
 }

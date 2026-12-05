@@ -34,7 +34,7 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.CircularProgressIndicator
+import com.deepshawn.hwcounter.ui.liquid.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,6 +77,10 @@ import com.deepshawn.hwcounter.ui.components.pressScale
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.deepshawn.hwcounter.ui.liquid.LgButton
+import com.deepshawn.hwcounter.ui.liquid.LgVariant
+import com.deepshawn.hwcounter.ui.liquid.lg
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
 
 // ---------------- 通用表单部件（登录、注册、下单共用） ----------------
 
@@ -92,10 +96,16 @@ fun FormField(
     inputDescription: String = label.ifEmpty { placeholder },
 ) {
     val colors = MiuixTheme.colorScheme
+    val liquid = liquidOn()
     var focused by remember { mutableStateOf(false) }
     var show by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
-    val stroke = when { error != null && value.isNotEmpty() -> colors.error; focused -> colors.primary; else -> Color.Transparent }
+    val shape = if (liquid) CircleShape else RoundedCornerShape(14.dp)
+    val stroke = when {
+        error != null && value.isNotEmpty() -> colors.error
+        focused -> colors.primary
+        liquid -> lg().edge
+        else -> Color.Transparent
+    }
     Column(modifier) {
         if (label.isNotEmpty()) Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         val style = TextStyle(
@@ -111,8 +121,9 @@ fun FormField(
                 .semantics { if (inputDescription.isNotEmpty()) contentDescription = inputDescription },
             decorationBox = { innerTextField ->
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = height).clip(shape).background(colors.secondaryContainer)
-                        .border(1.5.dp, stroke, shape).padding(horizontal = 14.dp),
+                    Modifier.fillMaxWidth().heightIn(min = height).clip(shape)
+                        .background(if (liquid) lg().panel else colors.secondaryContainer)
+                        .border(if (liquid && !focused && error == null) 0.6.dp else 1.5.dp, stroke, shape).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (icon != null) {
@@ -140,14 +151,19 @@ fun FormField(
 @Composable
 fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, color: Color = MiuixTheme.colorScheme.primary) {
     val on = enabled && !busy
+    val content: @Composable () -> Unit = {
+        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp)
+        else Text(text, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+    if (liquidOn()) {
+        LgButton(onClick, modifier.fillMaxWidth(), enabled = on, variant = LgVariant.Filled, tint = color, size = 52.dp) { content() }
+        return
+    }
     Box(
         modifier.fillMaxWidth().height(52.dp).then(if (on) Modifier.pressScale() else Modifier).clip(RoundedCornerShape(16.dp))
             .background(if (enabled) color else color.copy(alpha = 0.35f)).clickable(enabled = on, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) {
-        if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp)
-        else Text(text, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-    }
+    ) { content() }
 }
 
 /** 密码要求（与 Supabase 的强密码策略一致） */

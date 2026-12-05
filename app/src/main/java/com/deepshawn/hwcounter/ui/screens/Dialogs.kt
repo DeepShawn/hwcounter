@@ -22,11 +22,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AlertDialog
+import com.deepshawn.hwcounter.ui.liquid.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import com.deepshawn.hwcounter.ui.liquid.OutlinedTextField
 import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import androidx.compose.runtime.Composable

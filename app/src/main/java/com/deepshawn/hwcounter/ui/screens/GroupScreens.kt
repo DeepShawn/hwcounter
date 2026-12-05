@@ -220,7 +220,7 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
                 }
             }
         }
-        item(key = "mtitle") { top.yukonga.miuix.kmp.basic.SmallTitle(if (selecting) "点成员选择或取消" else "成员 · 点成员加减分，长按设组长") }
+        item(key = "mtitle") { com.deepshawn.hwcounter.ui.liquid.SmallTitle(if (selecting) "点成员选择或取消" else "成员 · 点成员加减分，长按设组长") }
         itemsIndexed(members, key = { _, s -> s.id }) { i, s ->
             val sel = s.id in selected
             val st = scores[s.id]
@@ -279,7 +279,7 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
             val gp = rep.progress.firstOrNull { it.group == name }
             Column {
                 if (t != null) {
-                    top.yukonga.miuix.kmp.basic.SmallTitle("组内分析")
+                    com.deepshawn.hwcounter.ui.liquid.SmallTitle("组内分析")
                     HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row { Mini("交齐率", pctText(t.rate.toFloat()), Modifier.weight(1f)); Mini("按时率", pctText(t.onTimeRate.toFloat()), Modifier.weight(1f)); Mini("优秀率", pctText(t.excellentRate.toFloat()), Modifier.weight(1f)) }
@@ -294,7 +294,7 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
                 if (rules.groupRank.enabled && mine.isNotEmpty()) {
                     val memberReset = remember(c) { info.members.firstOrNull()?.let { c.latestRecharges()[it.id] } }
                     val total = mine.filter { (p, _) -> memberReset?.counts(p.time) ?: true }.sumOf { it.second.points }
-                    top.yukonga.miuix.kmp.basic.SmallTitle("小组排名 · ${rules.groupRank.periodLabel} · 每人计入 ${total.signed()}")
+                    com.deepshawn.hwcounter.ui.liquid.SmallTitle("小组排名 · ${rules.groupRank.periodLabel} · 每人计入 ${total.signed()}")
                     HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                         Column(Modifier.padding(vertical = 6.dp)) {
                             mine.asReversed().take(12).forEach { (p, st) ->
@@ -310,7 +310,7 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
                     }
                 }
                 if (up.isNotEmpty() || down.isNotEmpty()) {
-                    top.yukonga.miuix.kmp.basic.SmallTitle("组内进步与退步")
+                    com.deepshawn.hwcounter.ui.liquid.SmallTitle("组内进步与退步")
                     HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                         Column(Modifier.padding(vertical = 6.dp)) {
                             (up.map { it to true } + down.map { it to false }).forEach { (p, good) ->
@@ -329,7 +329,7 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
                 if (info.leader != null && rules.leader.enabled) {
                     val lastR = remember(c) { c.latestRecharges()[info.leader.id] }
                     fun counted(t: Long) = lastR?.counts(t) ?: true
-                    top.yukonga.miuix.kmp.basic.SmallTitle("组长奖惩 · ${rules.leader.periodLabel} · 计入当前积分 ${lps.filter { counted(it.time) }.sumOf { it.points }.signed()}")
+                    com.deepshawn.hwcounter.ui.liquid.SmallTitle("组长奖惩 · ${rules.leader.periodLabel} · 计入当前积分 ${lps.filter { counted(it.time) }.sumOf { it.points }.signed()}")
                     HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                         Column(Modifier.padding(vertical = 6.dp)) {
                             if (lps.isEmpty()) Text("还没有可计算的记录", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(16.dp))

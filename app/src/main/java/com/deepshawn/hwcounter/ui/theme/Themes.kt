@@ -1,6 +1,7 @@
 package com.deepshawn.hwcounter.ui.theme
 
 import android.os.Build
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -20,6 +21,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deepshawn.hwcounter.data.HwStatus
+import com.deepshawn.hwcounter.ui.liquid.LocalLiquidColors
+import com.deepshawn.hwcounter.ui.liquid.lgColors
+import com.deepshawn.hwcounter.ui.liquid.withLiquid
 
 @Immutable
 data class AppPalette(
@@ -114,6 +118,7 @@ fun HwTheme(
     content: @Composable () -> Unit,
 ) {
     val p = paletteOf(paletteKey)
+    val systemOverscroll = LocalOverscrollFactory.current
     val dark = p.forceDark || when (darkMode) {
         1 -> false
         2 -> true
@@ -152,18 +157,32 @@ fun HwTheme(
         labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp),
     )
     top.yukonga.miuix.kmp.theme.MiuixTheme(controller = controller, smoothRounding = !ui.lowPerf) {
-        val m = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+        val baseColors = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+        val accent = if (p.key == "hyper") null else baseColors.primary
+        val liquid = remember(dark, accent) { lgColors(dark, accent) }
+        val m = if (ui.native) baseColors.withLiquid(liquid) else baseColors
+        val overscroll = when {
+            ui.lowPerf -> null
+            ui.native -> systemOverscroll
+            else -> LocalOverscrollFactory.current
+        }
         val scheme = bridge(m, dark)
         val gradient = if (p.key == "dynamic" || p.key == "hyper") listOf(m.primary, m.primary.mix(Color(0xFF7A5CFF), 0.45f)) else p.gradient
         CompositionLocalProvider(
             LocalExtra provides Extra(p, gradient, dark, compact, corner),
             LocalUiPrefs provides ui,
-            // 低性能模式：关闭越界回弹（拉伸/弹簧）以减少绘制
-            androidx.compose.foundation.LocalOverscrollFactory provides if (ui.lowPerf) null else androidx.compose.foundation.LocalOverscrollFactory.current,
+            LocalLiquidColors provides liquid,
         ) {
             MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography) {
-                // 根布局不再是 Material Scaffold，需要自己给 Material 文字/图标默认颜色，否则深色模式下是黑字
-                CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides scheme.onSurface, content = content)
+                val styledContent: @Composable () -> Unit = {
+                    CompositionLocalProvider(
+                        androidx.compose.material3.LocalContentColor provides scheme.onSurface,
+                        LocalOverscrollFactory provides overscroll,
+                        content = content,
+                    )
+                }
+                if (ui.native) top.yukonga.miuix.kmp.theme.MiuixTheme(colors = m, smoothRounding = false, content = styledContent)
+                else styledContent()
             }
         }
     }

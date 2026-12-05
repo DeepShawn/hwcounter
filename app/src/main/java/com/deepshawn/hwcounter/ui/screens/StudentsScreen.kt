@@ -48,24 +48,24 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.DropdownMenu
+import com.deepshawn.hwcounter.ui.liquid.AlertDialog
+import com.deepshawn.hwcounter.ui.liquid.AssistChip
+import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.deepshawn.hwcounter.ui.liquid.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.deepshawn.hwcounter.ui.liquid.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
+import com.deepshawn.hwcounter.ui.liquid.OutlinedTextField
+import com.deepshawn.hwcounter.ui.liquid.Surface
 import com.deepshawn.hwcounter.ui.liquid.Switch
 import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
-import androidx.compose.material3.TextField
+import com.deepshawn.hwcounter.ui.liquid.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
+import com.deepshawn.hwcounter.ui.liquid.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -175,10 +175,10 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
         title = "名单",
         swipe = Triple(2, rosterTab) { rosterTab = it },
         actions = {
-            top.yukonga.miuix.kmp.basic.IconButton(onClick = { adding = true }) {
+            com.deepshawn.hwcounter.ui.liquid.MiuixIconButton(onClick = { adding = true }) {
                 top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.PersonAdd, "添加学生", tint = colors.onSurface)
             }
-            top.yukonga.miuix.kmp.basic.IconButton(onClick = { more = true }, modifier = Modifier.padding(start = 4.dp, end = 16.dp)) {
+            com.deepshawn.hwcounter.ui.liquid.MiuixIconButton(onClick = { more = true }, modifier = Modifier.padding(start = 4.dp, end = 16.dp)) {
                 top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.MoreVert, "更多", tint = colors.onSurface)
             }
         },
@@ -197,10 +197,10 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
             return@MiuixPage
         }
         item(key = "search") {
-            top.yukonga.miuix.kmp.basic.TextField(
+            com.deepshawn.hwcounter.ui.liquid.TextField(
                 query, { query = it }, label = "搜索姓名 / 学号 / 小组", useLabelAsPlaceholder = true, singleLine = true,
                 leadingIcon = { top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.Search, null, Modifier.padding(start = 12.dp, end = 4.dp), tint = colors.onSurfaceVariantSummary) },
-                trailingIcon = { if (query.isNotEmpty()) top.yukonga.miuix.kmp.basic.IconButton(onClick = { query = "" }) { top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.Close, "清除", tint = colors.onSurfaceVariantSummary) } },
+                trailingIcon = { if (query.isNotEmpty()) com.deepshawn.hwcounter.ui.liquid.MiuixIconButton(onClick = { query = "" }) { top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.Close, "清除", tint = colors.onSurfaceVariantSummary) } },
                 cornerRadius = 20.dp,
                 modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth(),
             )
@@ -434,7 +434,7 @@ fun StudentDetailScreen(vm: AppViewModel, data: AppData, studentId: String) {
         title = s.name,
         onBack = { kit.nav.pop() },
         actions = {
-            if (!readOnlyState) top.yukonga.miuix.kmp.basic.IconButton(onClick = { edit = true }, modifier = Modifier.padding(end = 16.dp)) {
+            if (!readOnlyState) com.deepshawn.hwcounter.ui.liquid.MiuixIconButton(onClick = { edit = true }, modifier = Modifier.padding(end = 16.dp)) {
                 top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.Edit, "编辑", tint = mcolors.onSurface)
             }
         },

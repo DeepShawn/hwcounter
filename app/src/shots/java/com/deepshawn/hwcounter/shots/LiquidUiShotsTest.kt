@@ -1,0 +1,168 @@
+package com.deepshawn.hwcounter.shots
+
+import android.app.Application
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import com.deepshawn.hwcounter.data.AppData
+import com.deepshawn.hwcounter.data.AppViewModel
+import com.deepshawn.hwcounter.data.Assignment
+import com.deepshawn.hwcounter.data.SchoolClass
+import com.deepshawn.hwcounter.data.Settings
+import com.deepshawn.hwcounter.data.Student
+import com.deepshawn.hwcounter.ui.App
+import com.deepshawn.hwcounter.ui.Route
+import com.deepshawn.hwcounter.ui.ShotHooks
+import com.deepshawn.hwcounter.ui.liquid.LgSegmentedControl
+import com.deepshawn.hwcounter.ui.theme.HwTheme
+import com.deepshawn.hwcounter.ui.theme.UiPrefs
+import com.deepshawn.hwcounter.ui.theme.UiPrefsStore
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi")
+class LiquidUiShotsTest {
+    @get:Rule val rule = createComposeRule()
+
+    @After fun reset() { ShotHooks.start = null }
+
+    @Test fun segmentedControlPassesVerticalSwipeToPage() {
+        var selected by mutableIntStateOf(0)
+        lateinit var scroll: ScrollState
+        rule.setContent {
+            HwTheme("hyper", 1, 1, false, UiPrefs(native = true, lowPerf = true)) {
+                scroll = rememberScrollState()
+                Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                    Spacer(Modifier.height(240.dp))
+                    LgSegmentedControl(
+                        listOf("第一项", "第二项", "第三项"), selected, { selected = it },
+                        Modifier.fillMaxWidth().testTag("segments"),
+                    )
+                    Spacer(Modifier.height(1000.dp))
+                }
+            }
+        }
+        val segments = rule.onNodeWithTag("segments")
+        segments.performTouchInput {
+            swipe(Offset(width * 0.14f, centerY), Offset(width * 0.85f, centerY), durationMillis = 320)
+        }
+        rule.onNodeWithText("第三项").assertIsSelected()
+        segments.performTouchInput { swipeUp(startY = centerY, endY = centerY - 155.dp.toPx(), durationMillis = 420) }
+        rule.runOnIdle {
+            assertEquals(2, selected)
+            assertTrue(scroll.value > 0)
+        }
+    }
+
+    @Test fun appearanceAppliesAcrossAssignmentRosterAndScores() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = AppViewModel(app)
+        val c = SchoolClass(
+            id = "c1", name = "期末测试班",
+            students = List(24) { Student(id = "s$it", name = "同学 $it", no = "$it") },
+            assignments = List(24) { Assignment(id = "a$it", title = "课堂练习 $it", subject = "数学", createdAt = 1_765_000_000_000L + it * 86_400_000L) },
+        )
+        seed(vm, AppData(classes = listOf(c), currentClassId = c.id, settings = Settings(dark = 1, layout = "list")))
+        UiPrefsStore.update(app) { UiPrefs(onboarded = true) }
+        ShotHooks.start = listOf(Route.Home, Route.SettingsPage("look"))
+        rule.setContent {
+            val model by vm.data.collectAsState()
+            HwTheme(model.settings.theme, model.settings.dark, model.settings.shape, model.settings.compact, UiPrefsStore.prefs) {
+                App(vm, model)
+            }
+        }
+        val list = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)
+        val style = "原生 LiquidUI 样式"
+        rule.onNode(list).performScrollToKey("appearance")
+        click(style)
+        rule.runOnIdle { assertTrue(UiPrefsStore.prefs.native) }
+        click("深色模式")
+        click("深色")
+        rule.runOnIdle { assertEquals(2, vm.data.value.settings.dark) }
+        save("native_settings_dark")
+
+        rule.onAllNodes(hasContentDescription("返回") and hasClickAction()).onFirst().performClick()
+        rule.onNode(list).performScrollToKey("a18")
+        click("课堂练习 18")
+        rule.onAllNodes(hasContentDescription("更多") and hasClickAction()).onFirst().performClick()
+        rule.onNodeWithText("编辑作业信息").assertIsDisplayed()
+        click("编辑作业信息")
+        val editor = rule.onNodeWithText("编辑作业")
+        editor.assertIsDisplayed()
+        save("native_assignment_dark")
+        click("取消")
+        editor.assertDoesNotExist()
+        rule.onAllNodes(hasContentDescription("返回") and hasClickAction()).onFirst().performClick()
+
+        val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+        rule.onNode(hasText("名单") and tab).performClick()
+        rule.onNode(list).performScrollToKey("search")
+        save("native_roster_dark")
+        rule.onNode(hasText("积分") and tab).performClick()
+        rule.onNode(list).performScrollToKey("tabs")
+        rule.onNode(hasText("个人榜") and tab).assertIsSelected()
+        save("native_scores_dark")
+    }
+
+    private fun seed(vm: AppViewModel, data: AppData) {
+        @Suppress("UNCHECKED_CAST")
+        fun <T> set(name: String, value: T) {
+            val field = AppViewModel::class.java.getDeclaredField(name).apply { isAccessible = true }
+            (field.get(vm) as MutableStateFlow<T>).value = value
+        }
+        set("_readOnly", false)
+        set("_data", data)
+    }
+
+    private fun click(label: String) = rule.onAllNodes(hasText(label) and hasClickAction()).onFirst().performClick()
+
+    private fun save(name: String) {
+        val folder = File(System.getProperty("shots.dir") ?: "build/shots").apply { mkdirs() }
+        rule.onRoot().captureRoboImage(File(folder, "$name.png").absolutePath)
+    }
+}

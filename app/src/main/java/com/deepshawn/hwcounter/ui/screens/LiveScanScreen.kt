@@ -58,7 +58,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import com.deepshawn.hwcounter.ui.liquid.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.deepshawn.hwcounter.ui.liquid.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -99,6 +99,11 @@ import com.deepshawn.hwcounter.ui.components.EmptyState
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
+import com.deepshawn.hwcounter.ui.liquid.LiquidChromeOnDark
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
+import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 
 private data class Frame(val boxes: List<Pair<Rect, Int>>, val w: Int, val h: Int)
 
@@ -149,11 +154,17 @@ fun LiveScanScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
     }
     val onFrameState by rememberUpdatedState(::onFrame)
 
+    val liquid = liquidOn()
+    val panelShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    val panel = if (liquid) Modifier.liquidSurface(panelShape, inline = true)
+        else Modifier.clip(panelShape).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (!granted) {
             Column(Modifier.align(Alignment.Center)) {
-                EmptyState("📷", "需要相机权限", "实时扫描需要使用相机来识别作业本封面") {
-                    Button(onClick = { perm.launch(Manifest.permission.CAMERA) }) { Text("授权相机") }
+                CompositionLocalProvider(LocalContentColor provides Color.White) {
+                    EmptyState("📷", "需要相机权限", "实时扫描需要使用相机来识别作业本封面") {
+                        Button(onClick = { perm.launch(Manifest.permission.CAMERA) }) { Text("授权相机") }
+                    }
                 }
             }
         } else {
@@ -176,27 +187,29 @@ fun LiveScanScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
         }
 
         // 顶部栏
-        Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { kit.nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = Color.White) }
-            Column(Modifier.weight(1f)) {
-                Text("实时扫描", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text("逐本翻开对准封面，识别到会“嘀”一声", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+        LiquidChromeOnDark {
+            Row(
+                Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp)
+                    .then(if (liquid) Modifier.liquidSurface(RoundedCornerShape(22.dp)) else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { kit.nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = Color.White) }
+                Column(Modifier.weight(1f)) {
+                    Text("实时扫描", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("逐本翻开对准封面，识别到会“嘀”一声", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+                }
+                IconButton(onClick = { paused = !paused }) { Icon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, "暂停", tint = Color.White) }
+                IconButton(onClick = {
+                    torch = !torch
+                    camera?.cameraControl?.enableTorch(torch)
+                }) { Icon(if (torch) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff, "手电", tint = Color.White) }
             }
-            IconButton(onClick = { paused = !paused }) { Icon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, "暂停", tint = Color.White) }
-            IconButton(onClick = {
-                torch = !torch
-                camera?.cameraControl?.enableTorch(torch)
-            }) { Icon(if (torch) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff, "手电", tint = Color.White) }
         }
 
         // 底部面板
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+                .then(panel)
                 .navigationBarsPadding()
                 .padding(16.dp),
         ) {
