@@ -24,7 +24,7 @@ import com.deepshawn.hwcounter.data.AppData
 import com.deepshawn.hwcounter.data.AppViewModel
 import com.deepshawn.hwcounter.data.Assignment
 import com.deepshawn.hwcounter.data.HomeworkIntensity
-import com.deepshawn.hwcounter.data.HomeworkPresetStore
+import com.deepshawn.hwcounter.prefs.HomeworkPresetStore
 import com.deepshawn.hwcounter.data.MissingEscalation
 import com.deepshawn.hwcounter.data.SchoolClass
 import com.deepshawn.hwcounter.data.ScoreRules
