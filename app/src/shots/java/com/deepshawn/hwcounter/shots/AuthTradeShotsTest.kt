@@ -76,7 +76,7 @@ class AuthTradeShotsTest {
     @Test fun authLight() = auth("light", 1)
     @Test fun authDark() = auth("dark", 2)
     @Test fun nativeAuthDark() {
-        start(2, listOf(Route.Settings, Route.Auth(0)), UiPrefs(onboarded = true, native = true))
+        start(2, listOf(Route.Settings, Route.Auth(0)), UiPrefs(onboarded = true))
         save("native_auth_dark")
         click("去注册")
         click("老师")
@@ -98,7 +98,8 @@ class AuthTradeShotsTest {
 
     @Test fun orderFormValidatesMarketAndLimitOrders() = checkOrderForm(UiPrefs(onboarded = true))
 
-    @Test fun nativeOrderFormValidatesMarketAndLimitOrders() = checkOrderForm(UiPrefs(onboarded = true, native = true))
+    @Test fun lowPerformanceOrderFormValidatesMarketAndLimitOrders() =
+        checkOrderForm(UiPrefs(onboarded = true, lowPerf = true))
 
     private fun checkOrderForm(ui: UiPrefs) {
         tradeFake = TradeData(
@@ -136,7 +137,7 @@ class AuthTradeShotsTest {
         rule.onNode(hasText("1000001") and hasSetTextAction()).performTextReplacement("1")
         checkButton("卖出 1 股", true)
         quantityError.assertDoesNotExist()
-        if (ui.native) save("native_trade_order_light")
+        if (ui.lowPerf) save("native_trade_order_light")
     }
 
     @Test fun validTeacherEmailClearsErrorAndEnablesRegistration() {

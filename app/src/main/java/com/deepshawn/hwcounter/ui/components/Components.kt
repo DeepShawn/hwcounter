@@ -67,7 +67,6 @@ import kotlin.random.Random
 import androidx.compose.foundation.selection.selectable
 import com.deepshawn.hwcounter.ui.liquid.LiquidChromeOnDark
 import com.deepshawn.hwcounter.ui.liquid.lg
-import com.deepshawn.hwcounter.ui.liquid.liquidOn
 import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 
 @Composable
@@ -90,20 +89,14 @@ fun GradientHeader(
     bottomRadius: Dp = 32.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val liquid = liquidOn()
     Box(
         modifier
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(start = 12.dp, end = 12.dp, top = 6.dp)
-            .clip(RoundedCornerShape(if (liquid) bottomRadius else 26.dp))
+            .clip(RoundedCornerShape(bottomRadius))
             .background(gradientBrush()),
     ) {
-        // 装饰气泡
-        if (!liquid) Canvas(Modifier.matchParentSize()) {
-            drawCircle(Color.White.copy(alpha = 0.10f), radius = size.minDimension * 0.55f, center = Offset(size.width * 0.92f, size.height * 0.1f))
-            drawCircle(Color.White.copy(alpha = 0.07f), radius = size.minDimension * 0.35f, center = Offset(size.width * 0.05f, size.height * 0.95f))
-        }
         Column(
             Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 18.dp),
         ) { LiquidChromeOnDark { content() } }
@@ -371,25 +364,13 @@ fun Confetti(trigger: Int, modifier: Modifier = Modifier) {
 
 @Composable
 fun Chip2(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
-    if (liquidOn()) {
-        val c = lg()
-        val bg = if (selected) androidx.compose.ui.graphics.lerp(c.panel, color, if (c.dark) 0.28f else 0.15f) else c.panel
-        Box(
-            modifier.liquidSurface(CircleShape, tint = bg)
-                .selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 7.dp),
-        ) {
-            Text(text, color = if (selected) c.foreground else c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        }
-        return
-    }
+    val c = lg()
+    val bg = if (selected) androidx.compose.ui.graphics.lerp(c.panel, color, if (c.dark) 0.28f else 0.15f) else c.panel
     Box(
-        modifier
-            .clip(CircleShape)
-            .background(if (selected) color else MaterialTheme.colorScheme.surfaceVariant)
-            .clickable { onClick() }
+        modifier.liquidSurface(CircleShape, tint = bg)
+            .selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 7.dp),
     ) {
-        Text(text, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = if (selected) c.foreground else c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }

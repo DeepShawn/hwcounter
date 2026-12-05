@@ -102,7 +102,6 @@ import java.util.concurrent.Executors
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import com.deepshawn.hwcounter.ui.liquid.LiquidChromeOnDark
-import com.deepshawn.hwcounter.ui.liquid.liquidOn
 import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 
 private data class Frame(val boxes: List<Pair<Rect, Int>>, val w: Int, val h: Int)
@@ -154,10 +153,8 @@ fun LiveScanScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
     }
     val onFrameState by rememberUpdatedState(::onFrame)
 
-    val liquid = liquidOn()
     val panelShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    val panel = if (liquid) Modifier.liquidSurface(panelShape, inline = true)
-        else Modifier.clip(panelShape).background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+    val panel = Modifier.liquidSurface(panelShape, inline = true)
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (!granted) {
             Column(Modifier.align(Alignment.Center)) {
@@ -190,7 +187,7 @@ fun LiveScanScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
         LiquidChromeOnDark {
             Row(
                 Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp)
-                    .then(if (liquid) Modifier.liquidSurface(RoundedCornerShape(22.dp)) else Modifier),
+                    .liquidSurface(RoundedCornerShape(22.dp)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = { kit.nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = Color.White) }

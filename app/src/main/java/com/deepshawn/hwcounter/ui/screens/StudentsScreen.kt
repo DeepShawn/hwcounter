@@ -51,7 +51,7 @@ import androidx.compose.material.icons.filled.Search
 import com.deepshawn.hwcounter.ui.liquid.AlertDialog
 import com.deepshawn.hwcounter.ui.liquid.AssistChip
 import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.deepshawn.hwcounter.ui.liquid.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -64,7 +64,6 @@ import com.deepshawn.hwcounter.ui.liquid.Switch
 import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import com.deepshawn.hwcounter.ui.liquid.TextField
-import androidx.compose.material3.TextFieldDefaults
 import com.deepshawn.hwcounter.ui.liquid.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -162,7 +161,7 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
     var rosterTab by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(0) }
     var groupScore by remember { mutableStateOf<Pair<List<String>, String>?>(null) }
     val readOnlyRoster by vm.readOnly.collectAsState()
-    val colors = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val qrPdf = {
         if (c.students.isEmpty()) kit.toast("名单为空") else scope.launch {
             val f = withContext(Dispatchers.Default) {
@@ -171,22 +170,22 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
             Exporter.shareFile(ctx, f, "application/pdf", "打印二维码贴纸")
         }
     }
-    com.deepshawn.hwcounter.ui.components.MiuixPage(
+    com.deepshawn.hwcounter.ui.components.LiquidPage(
         title = "名单",
         swipe = Triple(2, rosterTab) { rosterTab = it },
         actions = {
-            com.deepshawn.hwcounter.ui.liquid.MiuixIconButton(onClick = { adding = true }) {
-                top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.PersonAdd, "添加学生", tint = colors.onSurface)
+            com.deepshawn.hwcounter.ui.liquid.IconButton(onClick = { adding = true }) {
+                androidx.compose.material3.Icon(Icons.Filled.PersonAdd, "添加学生", tint = colors.onSurface)
             }
-            com.deepshawn.hwcounter.ui.liquid.MiuixIconButton(onClick = { more = true }, modifier = Modifier.padding(start = 4.dp, end = 16.dp)) {
-                top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.MoreVert, "更多", tint = colors.onSurface)
+            com.deepshawn.hwcounter.ui.liquid.IconButton(onClick = { more = true }, modifier = Modifier.padding(start = 4.dp, end = 16.dp)) {
+                androidx.compose.material3.Icon(Icons.Filled.MoreVert, "更多", tint = colors.onSurface)
             }
         },
     ) {
         item(key = "sub") {
-            top.yukonga.miuix.kmp.basic.Text(
+            androidx.compose.material3.Text(
                 "${c.name} · ${c.students.size} 人 · ${c.students.map { it.group }.filter { it.isNotBlank() }.distinct().size} 个小组",
-                fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 28.dp, end = 28.dp, bottom = 10.dp),
+                fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 28.dp, end = 28.dp, bottom = 10.dp),
             )
         }
         item(key = "rtabs") {
@@ -194,14 +193,13 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
         }
         if (rosterTab == 1) {
             groupCards(vm, data, c, readOnlyRoster) { ids, g -> groupScore = ids to g }
-            return@MiuixPage
+            return@LiquidPage
         }
         item(key = "search") {
             com.deepshawn.hwcounter.ui.liquid.TextField(
                 query, { query = it }, label = "搜索姓名 / 学号 / 小组", useLabelAsPlaceholder = true, singleLine = true,
-                leadingIcon = { top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.Search, null, Modifier.padding(start = 12.dp, end = 4.dp), tint = colors.onSurfaceVariantSummary) },
-                trailingIcon = { if (query.isNotEmpty()) com.deepshawn.hwcounter.ui.liquid.MiuixIconButton(onClick = { query = "" }) { top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.Close, "清除", tint = colors.onSurfaceVariantSummary) } },
-                cornerRadius = 20.dp,
+                leadingIcon = { androidx.compose.material3.Icon(Icons.Filled.Search, null, Modifier.padding(start = 12.dp, end = 4.dp), tint = colors.onSurfaceVariant) },
+                trailingIcon = { if (query.isNotEmpty()) com.deepshawn.hwcounter.ui.liquid.IconButton(onClick = { query = "" }) { androidx.compose.material3.Icon(Icons.Filled.Close, "清除", tint = colors.onSurfaceVariant) } },
                 modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth(),
             )
         }
@@ -219,10 +217,10 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(colors.primary.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
-                                top.yukonga.miuix.kmp.basic.Icon(icon, null, Modifier.size(22.dp), tint = colors.primary)
+                                androidx.compose.material3.Icon(icon, null, Modifier.size(22.dp), tint = colors.primary)
                             }
                             Spacer(Modifier.height(6.dp))
-                            top.yukonga.miuix.kmp.basic.Text(label, fontSize = 12.sp, maxLines = 1)
+                            androidx.compose.material3.Text(label, fontSize = 12.sp, maxLines = 1)
                         }
                     }
                 }
@@ -235,7 +233,7 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
                 }
             }
         } else if (list.isEmpty()) {
-            item { top.yukonga.miuix.kmp.basic.Text("没有找到“$query”", Modifier.padding(28.dp), color = colors.onSurfaceVariantSummary) }
+            item { androidx.compose.material3.Text("没有找到“$query”", Modifier.padding(28.dp), color = colors.onSurfaceVariant) }
         }
         itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
             Row(
@@ -248,16 +246,16 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        top.yukonga.miuix.kmp.basic.Text(s.name, fontWeight = FontWeight.Medium, fontSize = 16.sp)
-                        if (s.gender.isNotBlank()) top.yukonga.miuix.kmp.basic.Text(if (s.gender.startsWith("女")) " ♀" else " ♂", color = if (s.gender.startsWith("女")) Color(0xFFE64980) else Color(0xFF4C6EF5))
+                        androidx.compose.material3.Text(s.name, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                        if (s.gender.isNotBlank()) androidx.compose.material3.Text(if (s.gender.startsWith("女")) " ♀" else " ♂", color = if (s.gender.startsWith("女")) Color(0xFFE64980) else Color(0xFF4C6EF5))
                         if (s.longLeave) {
                             Spacer(Modifier.width(6.dp))
-                            top.yukonga.miuix.kmp.basic.Text("长期请假", fontSize = 10.sp, color = statusColor(HwStatus.LEAVE), modifier = Modifier.clip(CircleShape).background(statusColor(HwStatus.LEAVE).copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp))
+                            androidx.compose.material3.Text("长期请假", fontSize = 10.sp, color = statusColor(HwStatus.LEAVE), modifier = Modifier.clip(CircleShape).background(statusColor(HwStatus.LEAVE).copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp))
                         }
                     }
-                    top.yukonga.miuix.kmp.basic.Text(listOf(s.no, s.group, s.note).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    androidx.compose.material3.Text(listOf(s.no, s.group, s.note).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                top.yukonga.miuix.kmp.basic.Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.onSurfaceVariantActions)
+                androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.tertiary)
             }
         }
     }
@@ -429,13 +427,13 @@ fun StudentDetailScreen(vm: AppViewModel, data: AppData, studentId: String) {
     val assigns = c.assignments.sortedByDescending { it.createdAt }
     val readOnlyState by vm.readOnly.collectAsState()
 
-    val mcolors = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-    com.deepshawn.hwcounter.ui.components.MiuixPage(
+    val mcolors = MaterialTheme.colorScheme
+    com.deepshawn.hwcounter.ui.components.LiquidPage(
         title = s.name,
         onBack = { kit.nav.pop() },
         actions = {
-            if (!readOnlyState) com.deepshawn.hwcounter.ui.liquid.MiuixIconButton(onClick = { edit = true }, modifier = Modifier.padding(end = 16.dp)) {
-                top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.Edit, "编辑", tint = mcolors.onSurface)
+            if (!readOnlyState) com.deepshawn.hwcounter.ui.liquid.IconButton(onClick = { edit = true }, modifier = Modifier.padding(end = 16.dp)) {
+                androidx.compose.material3.Icon(Icons.Filled.Edit, "编辑", tint = mcolors.onSurface)
             }
         },
     ) {
@@ -445,15 +443,15 @@ fun StudentDetailScreen(vm: AppViewModel, data: AppData, studentId: String) {
                     Avatar(s.name, size = 56.dp)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        top.yukonga.miuix.kmp.basic.Text(listOf(s.no, s.group, s.gender).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 14.sp, color = mcolors.onSurfaceSecondary)
-                        if (s.longLeave) top.yukonga.miuix.kmp.basic.Text("长期请假中", fontSize = 12.sp, color = statusColor(HwStatus.LEAVE))
+                        androidx.compose.material3.Text(listOf(s.no, s.group, s.gender).filter { it.isNotBlank() }.joinToString(" · "), fontSize = 14.sp, color = mcolors.onSurface)
+                        if (s.longLeave) androidx.compose.material3.Text("长期请假中", fontSize = 12.sp, color = statusColor(HwStatus.LEAVE))
                         val roles = listOfNotNull(if (s.id in c.reps) "课代表" else null, if (s.group.isNotBlank() && c.leaderOf(s.group)?.id == s.id) "${s.group}组长" else null)
-                        if (roles.isNotEmpty()) top.yukonga.miuix.kmp.basic.Text(roles.joinToString(" · "), fontSize = 12.sp, color = mcolors.primary, fontWeight = FontWeight.SemiBold)
-                        top.yukonga.miuix.kmp.basic.Text("班级第 $rank 名 · 共 ${stats.size} 人", fontSize = 12.sp, color = mcolors.onSurfaceVariantSummary)
+                        if (roles.isNotEmpty()) androidx.compose.material3.Text(roles.joinToString(" · "), fontSize = 12.sp, color = mcolors.primary, fontWeight = FontWeight.SemiBold)
+                        androidx.compose.material3.Text("班级第 $rank 名 · 共 ${stats.size} 人", fontSize = 12.sp, color = mcolors.onSurfaceVariant)
                         val att = androidx.compose.runtime.remember(c, rules) { com.deepshawn.hwcounter.data.Attention.all(c, rules).firstOrNull { it.student.id == s.id } }
                         att?.let { at ->
                             val col = com.deepshawn.hwcounter.ui.screens.levelColor(at.level)
-                            top.yukonga.miuix.kmp.basic.Text(
+                            androidx.compose.material3.Text(
                                 "关注度 ${at.index.toInt()} · ${at.level.label} · 个人分析 ›", fontSize = 12.sp, color = col,
                                 modifier = Modifier.padding(top = 4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(col.copy(alpha = 0.12f))
                                     .clickable { kit.nav.push(com.deepshawn.hwcounter.ui.Route.Personal(s.id)) }.padding(horizontal = 8.dp, vertical = 2.dp),
@@ -461,8 +459,8 @@ fun StudentDetailScreen(vm: AppViewModel, data: AppData, studentId: String) {
                         }
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        top.yukonga.miuix.kmp.basic.Text(com.deepshawn.hwcounter.ui.components.animatedText(me.score.fmt()), fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = mcolors.primary)
-                        top.yukonga.miuix.kmp.basic.Text("当前积分", fontSize = 12.sp, color = mcolors.onSurfaceVariantSummary)
+                        androidx.compose.material3.Text(com.deepshawn.hwcounter.ui.components.animatedText(me.score.fmt()), fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = mcolors.primary)
+                        androidx.compose.material3.Text("当前积分", fontSize = 12.sp, color = mcolors.onSurfaceVariant)
                     }
                 }
             }

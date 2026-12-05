@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -56,7 +57,7 @@ import com.deepshawn.hwcounter.ui.theme.LocalUiPrefs
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal data class LgTab(val label: String, val icon: ImageVector? = null)
+internal data class LgTab(val label: String, val icon: ImageVector? = null, val accent: Color? = null)
 
 @Composable
 internal fun LgTabBar(items: List<LgTab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
@@ -64,9 +65,17 @@ internal fun LgTabBar(items: List<LgTab>, selected: Int, onSelect: (Int) -> Unit
 }
 
 @Composable
-internal fun LgSegmentedControl(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier, height: Dp = 32.dp) {
-    LgSegments(remember(labels) { labels.map { LgTab(it) } }, selected, onSelect, modifier, height)
-}
+internal fun LgSegmentedControl(
+    labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
+    height: Dp = 32.dp, accents: List<Color> = emptyList(),
+) = LgSegments(
+    remember(labels, accents) { labels.mapIndexed { index, label -> LgTab(label, accent = accents.getOrNull(index)) } },
+    selected, onSelect, modifier, height,
+)
+
+@Composable
+internal fun LgIconSegments(items: List<LgTab>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) =
+    LgSegments(items, selected, onSelect, modifier, 38.dp, showLabels = false)
 
 /** 滑块、透镜和标签颜色跟随上游原生分段控件，手势只在横向拖动后接管。 */
 @Composable
@@ -77,6 +86,7 @@ private fun LgSegments(
     modifier: Modifier,
     height: Dp,
     tabBar: Boolean = false,
+    showLabels: Boolean = true,
 ) {
     if (items.isEmpty()) return
     val c = lg()
@@ -139,7 +149,8 @@ private fun LgSegments(
             val gap = if (tabBar) 0f else 2.dp.toPx()
             val thumb = Size((slot - 2 * gap).coerceAtLeast(0f), (size.height - 2 * (left + gap)).coerceAtLeast(0f))
             val origin = Offset(left + slot * displayed + gap, left + gap)
-            val rest = if (tabBar) c.tabThumb else c.restingThumb
+            val rest = if (tabBar) c.tabThumb else items[current].accent?.copy(alpha = 0.25f)
+                ?.compositeOver(c.restingThumb) ?: c.restingThumb
             drawRoundRect(rest.copy(alpha = rest.alpha * (1f - lighten)), origin, thumb, CornerRadius(thumb.height / 2))
             if (lighten > 0f) {
                 val expandX = 12.dp.toPx() * amount
@@ -182,8 +193,8 @@ private fun LgSegments(
                     verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    item.icon?.let { Icon(it, contentDescription = null, modifier = Modifier.size(22.dp), tint = foreground) }
-                    Text(
+                    item.icon?.let { Icon(it, contentDescription = item.label.takeUnless { showLabels }, modifier = Modifier.size(20.dp), tint = foreground) }
+                    if (showLabels) Text(
                         item.label,
                         color = foreground,
                         fontSize = if (tabBar) 11.sp else 13.sp,

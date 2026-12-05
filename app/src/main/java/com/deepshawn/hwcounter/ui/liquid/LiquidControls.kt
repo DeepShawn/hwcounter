@@ -10,8 +10,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ChipColors
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
@@ -26,6 +24,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.unit.dp
 import com.deepshawn.hwcounter.ui.theme.LocalUiPrefs
 import com.deepshawn.hwcounter.ui.components.HCard
@@ -33,40 +32,31 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-internal fun IconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    if (liquidOn()) LgIconButton(onClick, modifier, content = content)
-    else androidx.compose.material3.IconButton(onClick, modifier, content = content)
-}
-
-@Composable
-internal fun MiuixIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    if (liquidOn()) LgIconButton(onClick, modifier, content = content)
-    else top.yukonga.miuix.kmp.basic.IconButton(onClick = onClick, modifier = modifier) { content() }
-}
+internal fun IconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) = LgButton(onClick, modifier, enabled, contentPadding = PaddingValues(0.dp)) { content() }
 
 @Composable
 internal fun FilledIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    if (liquidOn()) LgIconButton(onClick, modifier, filled = true, content = content)
-    else androidx.compose.material3.FilledIconButton(onClick, modifier, content = content)
-}
-
-@Composable
-private fun LgIconButton(onClick: () -> Unit, modifier: Modifier, filled: Boolean = false, content: @Composable () -> Unit) {
-    LgButton(
-        onClick, modifier, variant = if (filled) LgVariant.Filled else LgVariant.Glass,
-        size = 40.dp, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-    ) { content() }
+    LgButton(onClick, modifier, variant = LgVariant.Filled, contentPadding = PaddingValues(0.dp)) { content() }
 }
 
 @Composable
 internal fun LiquidChromeOnDark(content: @Composable () -> Unit) {
-    if (liquidOn()) {
-        val c = lg().copy(
-            foreground = Color.White, panel = Color.Black.copy(alpha = 0.38f), glass = Color.Black.copy(alpha = 0.32f),
-            edge = Color.White.copy(alpha = 0.25f), dark = true,
-        )
-        CompositionLocalProvider(LocalLiquidColors provides c, content = content)
-    } else content()
+    val c = lg().copy(
+        foreground = Color.White, panel = Color.Black.copy(alpha = 0.38f), glass = Color.Black.copy(alpha = 0.32f),
+        edge = Color.White.copy(alpha = 0.25f), dark = true,
+    )
+    val motion = LocalUiPrefs.current.motion
+    val indication = androidx.compose.runtime.remember(motion) {
+        LiquidIndication(Color.White.copy(alpha = 0.13f), Color.White, motion)
+    }
+    CompositionLocalProvider(
+        LocalLiquidColors provides c, androidx.compose.foundation.LocalIndication provides indication, content = content,
+    )
 }
 
 @Composable
@@ -74,21 +64,15 @@ internal fun AssistChip(
     onClick: () -> Unit,
     label: @Composable () -> Unit,
     leadingIcon: (@Composable () -> Unit)? = null,
-    shape: Shape = AssistChipDefaults.shape,
-    colors: ChipColors = AssistChipDefaults.assistChipColors(),
 ) {
-    if (liquidOn()) {
-        LgButton(onClick, size = 32.dp) {
-            leadingIcon?.invoke()
-            label()
-        }
-    } else androidx.compose.material3.AssistChip(onClick, label, leadingIcon = leadingIcon, shape = shape, colors = colors)
+    LgButton(onClick, size = 32.dp) {
+        leadingIcon?.invoke()
+        label()
+    }
 }
 
 @Composable
-internal fun Card(content: @Composable () -> Unit) {
-    if (liquidOn()) HCard { content() } else top.yukonga.miuix.kmp.basic.Card { content() }
-}
+internal fun Card(content: @Composable () -> Unit) = HCard { content() }
 
 @Composable
 internal fun Surface(
@@ -100,7 +84,7 @@ internal fun Surface(
     border: BorderStroke? = null,
     content: @Composable () -> Unit,
 ) {
-    val active = liquidOn() && color != Color.Transparent
+    val active = color != Color.Transparent
     val outline = if (active && shape == RectangleShape) MaterialTheme.shapes.large else shape
     val surface = if (active) modifier.liquidSurface(outline, tint = color, elevated = shadowElevation >= 4.dp, inline = shadowElevation < 4.dp) else modifier
     androidx.compose.material3.Surface(
@@ -115,12 +99,8 @@ internal fun Surface(
 internal fun CircularProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
-    strokeWidth: Dp = 4.dp,
+    strokeWidth: Dp = 2.dp,
 ) {
-    if (!liquidOn()) {
-        androidx.compose.material3.CircularProgressIndicator(modifier, color, strokeWidth)
-        return
-    }
     val phase = if (LocalUiPrefs.current.motion) {
         rememberInfiniteTransition(label = "LiquidUI spinner").animateFloat(
             0f, 12f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "LiquidUI spinner phase",
@@ -133,7 +113,7 @@ internal fun CircularProgressIndicator(
             val angle = i * (Math.PI / 6)
             val axis = Offset(sin(angle).toFloat(), -cos(angle).toFloat()) * diameter
             val opacity = 1f - 0.78f * ((spoke + 12 - i) % 12) / 11
-            drawLine(color.copy(alpha = color.alpha * opacity), center + axis * 0.23f, center + axis * 0.45f, diameter / 12, StrokeCap.Round)
+            drawLine(color.copy(alpha = color.alpha * opacity), center + axis * 0.23f, center + axis * 0.45f, minOf(strokeWidth.toPx(), diameter / 8), StrokeCap.Round)
         }
     }
 }
@@ -144,10 +124,6 @@ internal fun LinearProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
 ) {
-    if (!liquidOn()) {
-        androidx.compose.material3.LinearProgressIndicator(progress, modifier, color)
-        return
-    }
     val c = lg()
     val fraction = progress().coerceIn(0f, 1f)
     Canvas(modifier.size(240.dp, 6.dp).progressSemantics(fraction)) {

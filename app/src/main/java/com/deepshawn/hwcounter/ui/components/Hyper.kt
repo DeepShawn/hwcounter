@@ -32,15 +32,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deepshawn.hwcounter.data.fmt
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.deepshawn.hwcounter.ui.liquid.Card
-import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import com.deepshawn.hwcounter.ui.liquid.TextField
 import com.deepshawn.hwcounter.ui.liquid.SuperArrow
 import com.deepshawn.hwcounter.ui.liquid.SuperBottomSheet
 import com.deepshawn.hwcounter.ui.liquid.SuperDialog
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.MaterialTheme
 
 /**
  * 懒加载列表里模拟 HyperOS 分组卡片：同组第一行上圆角、最后一行下圆角，中间直角，
@@ -76,7 +75,7 @@ fun HyperDialog(
                 TextButton("取消", onClick = onDismiss, modifier = Modifier.weight(1f))
                 TextButton(
                     confirmText, onClick = onConfirm, enabled = confirmEnabled, modifier = Modifier.weight(1f),
-                    colors = if (danger) ButtonDefaults.textButtonColors(color = MiuixTheme.colorScheme.error, textColor = Color.White) else ButtonDefaults.textButtonColorsPrimary(),
+                    primary = true, destructive = danger,
                 )
             }
         }
@@ -89,7 +88,7 @@ fun NumberDialog(show: Boolean, title: String, summary: String, initial: Double,
     var text by remember(show, initial) { mutableStateOf(initial.fmt()) }
     val value = text.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
     HyperDialog(show, title, onDismiss, confirmText = "确定", confirmEnabled = value != null, onConfirm = { value?.let(onConfirm) }) {
-        Text(summary, fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()))
+        Text(summary, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()))
         Spacer(Modifier.height(12.dp))
         TextField(text, { text = it }, label = label, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
     }
@@ -106,12 +105,12 @@ data class SheetAction(
 /** 底部操作面板（代替下拉菜单，手指更好够到）：分组卡片 + 彩色图标 + 标题说明 */
 @Composable
 fun ActionSheet(show: Boolean, title: String, actions: List<SheetAction>, onDismiss: () -> Unit) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     SuperBottomSheet(show = show, title = title, onDismissRequest = onDismiss) {
         Column(Modifier.heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             val groups = actions.groupBy { it.section }
             groups.entries.forEachIndexed { gi, (section, items) ->
-                if (section != null) Text(section, Modifier.padding(start = 12.dp, top = if (gi == 0) 0.dp else 12.dp, bottom = 6.dp), fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = colors.onSurfaceVariantSummary)
+                if (section != null) Text(section, Modifier.padding(start = 12.dp, top = if (gi == 0) 0.dp else 12.dp, bottom = 6.dp), fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, color = colors.onSurfaceVariant)
                 else if (gi > 0) Spacer(Modifier.height(12.dp))
                 Card {
                     items.forEachIndexed { i, a ->
@@ -127,11 +126,11 @@ fun ActionSheet(show: Boolean, title: String, actions: List<SheetAction>, onDism
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(a.title, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = if (a.danger) colors.error else colors.onSurface)
-                                if (!a.summary.isNullOrBlank()) Text(a.summary, fontSize = 12.5.sp, lineHeight = 17.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 2.dp))
+                                if (!a.summary.isNullOrBlank()) Text(a.summary, fontSize = 12.5.sp, lineHeight = 17.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                             }
-                            Text("›", Modifier.padding(start = 10.dp), fontSize = 22.sp, color = colors.onSurfaceVariantSummary)
+                            Text("›", Modifier.padding(start = 10.dp), fontSize = 22.sp, color = colors.onSurfaceVariant)
                         }
-                        if (i < items.lastIndex) Box(Modifier.padding(start = if (a.icon != null) 70.dp else 16.dp).fillMaxWidth().height(0.6.dp).background(colors.dividerLine))
+                        if (i < items.lastIndex) Box(Modifier.padding(start = if (a.icon != null) 70.dp else 16.dp).fillMaxWidth().height(0.6.dp).background(colors.outlineVariant))
                     }
                 }
             }

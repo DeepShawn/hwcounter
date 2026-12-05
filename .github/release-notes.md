@@ -1,5 +1,18 @@
 ## 作业通 {{TAG}}
 
+### v2.31.0 Android 全部交互统一使用 LiquidUI
+
+- 升级后自动启用 LiquidUI，覆盖导航、按钮、菜单、表单、开关、列表操作和日期时间选择。
+- 登录与注册、模拟炒股的买卖方向和快捷数量、作业登记和名单布局切换统一使用 LiquidUI 控件。
+- 「设置 → 主题与显示」可调节配色、液态玻璃和动画。低性能模式使用轻量的纯色表面。
+
+**下载安装**
+
+- Android 8.0 及以上的 64 位 ARM 设备可下载本页的 APK。已安装正式版的用户也可在应用内检查更新。
+- iPad 安装包见 [v2.29.0 下载页](https://github.com/DeepShawn/hwcounter/releases/tag/v2.29.0)。
+- Windows 安装包见 [v2.27.0 下载页](https://github.com/DeepShawn/hwcounter/releases/tag/v2.27.0)。
+- [打开网页版](https://deepshawn.github.io/hwcounter/)
+
 ### v2.30.0 安卓全应用接入原生 LiquidUI
 
 - 在「设置 → 主题与显示 → 原生 LiquidUI 样式」开启。首页、作业、名单、成绩、识别、登录和模拟炒股等页面统一使用新版导航、表单、列表和弹层。

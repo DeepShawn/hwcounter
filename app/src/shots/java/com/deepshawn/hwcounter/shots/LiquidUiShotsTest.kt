@@ -1,6 +1,7 @@
 package com.deepshawn.hwcounter.shots
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +10,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -21,6 +26,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -46,6 +52,7 @@ import com.deepshawn.hwcounter.data.Student
 import com.deepshawn.hwcounter.ui.App
 import com.deepshawn.hwcounter.ui.Route
 import com.deepshawn.hwcounter.ui.ShotHooks
+import com.deepshawn.hwcounter.ui.liquid.DatePicker
 import com.deepshawn.hwcounter.ui.liquid.LgSegmentedControl
 import com.deepshawn.hwcounter.ui.theme.HwTheme
 import com.deepshawn.hwcounter.ui.theme.UiPrefs
@@ -62,6 +69,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -75,7 +83,7 @@ class LiquidUiShotsTest {
         var selected by mutableIntStateOf(0)
         lateinit var scroll: ScrollState
         rule.setContent {
-            HwTheme("hyper", 1, 1, false, UiPrefs(native = true, lowPerf = true)) {
+            HwTheme("hyper", 1, 1, false, UiPrefs(lowPerf = true)) {
                 scroll = rememberScrollState()
                 Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                     Spacer(Modifier.height(240.dp))
@@ -99,7 +107,31 @@ class LiquidUiShotsTest {
         }
     }
 
-    @Test fun appearanceAppliesAcrossAssignmentRosterAndScores() {
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun calendarPreservesUtcDatesAndUnavailableDays() {
+        val december = Instant.parse("2026-12-01T00:00:00Z").toEpochMilli()
+        val unavailable = Instant.parse("2027-01-14T00:00:00Z").toEpochMilli()
+        val january = Instant.parse("2027-01-15T00:00:00Z").toEpochMilli()
+        lateinit var state: DatePickerState
+        rule.setContent {
+            HwTheme("hyper", 1, 1, false, UiPrefs()) {
+                state = rememberDatePickerState(
+                    initialDisplayedMonthMillis = december,
+                    selectableDates = object : SelectableDates {
+                        override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis != unavailable
+                    },
+                )
+                DatePicker(state)
+            }
+        }
+        rule.onNode(hasContentDescription("下个月") and hasClickAction()).performClick()
+        rule.onNode(hasContentDescription("2027年1月14日")).assertIsNotEnabled()
+        val day = rule.onNode(hasContentDescription("2027年1月15日") and hasClickAction())
+        day.performClick().assertIsSelected()
+        rule.runOnIdle { assertEquals(january, state.selectedDateMillis) }
+    }
+
+    @Test fun liquidUiAppliesAcrossAssignmentRosterAndScoresAfterUpgrade() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = AppViewModel(app)
         val c = SchoolClass(
@@ -109,6 +141,7 @@ class LiquidUiShotsTest {
         )
         seed(vm, AppData(classes = listOf(c), currentClassId = c.id, settings = Settings(dark = 1, layout = "list")))
         UiPrefsStore.update(app) { UiPrefs(onboarded = true) }
+        app.getSharedPreferences("display", Context.MODE_PRIVATE).edit().putBoolean("native", false).apply()
         ShotHooks.start = listOf(Route.Home, Route.SettingsPage("look"))
         rule.setContent {
             val model by vm.data.collectAsState()
@@ -117,10 +150,8 @@ class LiquidUiShotsTest {
             }
         }
         val list = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)
-        val style = "原生 LiquidUI 样式"
         rule.onNode(list).performScrollToKey("appearance")
-        click(style)
-        rule.runOnIdle { assertTrue(UiPrefsStore.prefs.native) }
+        rule.onNodeWithText("原生 LiquidUI 样式").assertDoesNotExist()
         click("深色模式")
         click("深色")
         rule.runOnIdle { assertEquals(2, vm.data.value.settings.dark) }

@@ -8,12 +8,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
-import com.deepshawn.hwcounter.ui.theme.LocalUiPrefs
-import top.yukonga.miuix.kmp.theme.Colors
 import kotlin.math.sqrt
 
 /**
- * Android port of DeepShawn/LiquidUI at f18c3b0e608cc7ee9bec9b799362526c298e8a56.
+ * Android port of DeepShawn/LiquidUI at native-v0.1.0-preview.1 (71513754baba234478ea73aa4714d3e454204997).
  * Palette and control dimensions come from native/core/controls.cpp. Spring
  * parameters come from native/core/showcase.cpp and native/core/spring.hpp.
  */
@@ -35,7 +33,6 @@ internal data class LgColors(
 ) {
     val selection: Color get() = fill.copy(alpha = if (dark) 0.22f else 0.12f).compositeOver(panel)
     val ink: Color get() = if (dark) lerp(fill, Color.White, 0.18f) else lerp(fill, Color.Black, 0.18f)
-    val disabled: Color get() = muted.copy(alpha = 0.48f)
     val restingThumb: Color get() = if (dark) track else Color.White
     val tabThumb: Color get() = Color.Black.copy(alpha = if (dark) 0.25f else 0.10f)
 }
@@ -76,47 +73,6 @@ internal val LocalLiquidColors = staticCompositionLocalOf { lgColors(false) }
 
 @Composable
 internal fun lg(): LgColors = LocalLiquidColors.current
-
-@Composable
-fun liquidOn(): Boolean = LocalUiPrefs.current.native
-
-/** 给仍用系统文本、图表和颜色槽位的控件提供同一套配色。 */
-internal fun Colors.withLiquid(c: LgColors): Colors = copy(
-    primary = c.fill,
-    onPrimary = Color.White,
-    primaryVariant = c.ink,
-    disabledPrimary = c.disabled,
-    disabledOnPrimary = c.muted,
-    disabledPrimaryButton = c.line,
-    disabledOnPrimaryButton = c.muted,
-    error = c.destructive,
-    onError = Color.White,
-    errorContainer = c.destructive.copy(alpha = 0.14f).compositeOver(c.panel),
-    onErrorContainer = c.foreground,
-    secondaryContainer = c.line,
-    onSecondaryContainer = c.foreground,
-    onSecondaryVariant = c.muted,
-    tertiaryContainer = c.selection,
-    tertiaryContainerVariant = c.selection,
-    onTertiaryContainer = c.ink,
-    background = c.page,
-    onBackground = c.foreground,
-    surface = c.page,
-    onSurface = c.foreground,
-    onSurfaceSecondary = c.foreground,
-    onSurfaceVariantSummary = c.muted,
-    onSurfaceVariantActions = c.ink,
-    disabledOnSurface = c.disabled,
-    surfaceContainer = c.panel,
-    surfaceContainerHigh = lerp(c.panel, c.line, 0.4f),
-    surfaceContainerHighest = c.line,
-    onSurfaceContainer = c.foreground,
-    onSurfaceContainerHigh = c.foreground,
-    outline = c.edge,
-    dividerLine = c.line,
-    windowDimming = Color.Black.copy(alpha = if (c.dark) 0.56f else 0.32f),
-    sliderBackground = c.track,
-)
 
 internal fun lgSpring(stiffness: Float, damping: Float): SpringSpec<Float> =
     spring(dampingRatio = damping / (2f * sqrt(stiffness)), stiffness = stiffness, visibilityThreshold = 0.001f)

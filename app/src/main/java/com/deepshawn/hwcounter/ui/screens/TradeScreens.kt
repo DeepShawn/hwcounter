@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -65,17 +68,18 @@ import com.deepshawn.hwcounter.ui.components.Avatar
 import com.deepshawn.hwcounter.ui.components.listCell
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Search
-import com.deepshawn.hwcounter.ui.components.MiuixPage
+import com.deepshawn.hwcounter.ui.components.LiquidPage
 import com.deepshawn.hwcounter.ui.components.group
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.deepshawn.hwcounter.ui.liquid.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
+import com.deepshawn.hwcounter.ui.liquid.LgButton
+import com.deepshawn.hwcounter.ui.liquid.LgSegmentedControl
+import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.MaterialTheme
 import kotlin.math.abs
 
 private fun m2(x: Double) = "%,.2f".format(x)
@@ -114,7 +118,7 @@ fun LazyListScope.tradeSections(vm: AppViewModel, data: AppData, c: SchoolClass?
 private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass?) {
     val kit = LocalKit.current
     val scope = rememberCoroutineScope()
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val st by vm.sync.state.collectAsState()
     val accountId = st.accountId
     var td by remember(accountId) { mutableStateOf(TradeCache.forAccount(accountId)) }
@@ -169,9 +173,9 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass?) {
             HCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("模拟炒股", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("用老师发放的模拟币（与真实货币无关）买卖信誉分、关注度“股票”：个人和小组都有，股价随班级数据变化。", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
-                    Text("· 老师：登录后在 设置 → 用户与邀请码 生成邀请码、发放模拟币\n· 学生 / 家长：点下面的按钮 → 注册 → 学生 / 家长，填写邀请码", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
-                    TextButton("去登录 / 注册", onClick = { kit.nav.push(Route.Auth()) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
+                    Text("用老师发放的模拟币（与真实货币无关）买卖信誉分、关注度“股票”：个人和小组都有，股价随班级数据变化。", fontSize = 13.sp, color = colors.onSurfaceVariant)
+                    Text("· 老师：登录后在 设置 → 用户与邀请码 生成邀请码、发放模拟币\n· 学生 / 家长：点下面的按钮 → 注册 → 学生 / 家长，填写邀请码", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    TextButton("去登录 / 注册", onClick = { kit.nav.push(Route.Auth()) }, modifier = Modifier.fillMaxWidth(), primary = true)
                 }
             }
             return@Column
@@ -190,11 +194,11 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass?) {
             HCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("你是管理员", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("股价 = 各同学 / 小组的信誉分、关注度（成交价最低 1）。你的数据每次同步后自动发布最新股价，到价的限价单自动成交。" + (updated?.let { "\n最近发布：$it（共 ${d.prices.count { it.active }} 只）" } ?: "\n还没有发布过股价"), fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                    Text("股价 = 各同学 / 小组的信誉分、关注度（成交价最低 1）。你的数据每次同步后自动发布最新股价，到价的限价单自动成交。" + (updated?.let { "\n最近发布：$it（共 ${d.prices.count { it.active }} 只）" } ?: "\n还没有发布过股价"), fontSize = 12.sp, color = colors.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton("立即发布股价", onClick = {
                             scope.launch { runCatching { vm.sync.publishNow(data) }.onSuccess { kit.toast("已发布，撮合成交 $it 笔挂单"); tick++ }.onFailure { kit.toast(it.message ?: "发布失败") } }
-                        }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                        }, modifier = Modifier.weight(1f), primary = true)
                         TextButton("用户与邀请码", onClick = { kit.nav.push(Route.Accounts) }, modifier = Modifier.weight(1f))
                     }
                 }
@@ -218,33 +222,33 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass?) {
         HCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${me.name} 的账户", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.weight(1f))
-                    Text("刷新", fontSize = 13.sp, color = colors.primary, modifier = Modifier.clickable { tick++ }.padding(4.dp))
+                    Text("${me.name} 的账户", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+                    TextButton("刷新", { tick++ }, minHeight = 32.dp)
                 }
                 Text("总资产 ${m2(equity)}", fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 if (profit != null) Text("累计盈亏 ${sgn(profit)}" + (if (invested > 0) "（${sgn(profit / invested * 100)}%）" else ""), fontSize = 14.sp, color = if (profit >= 0) Color(0xFF16A34A) else Color(0xFFDC2626), fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 Row {
-                    Column(Modifier.weight(1f)) { Text("现金", fontSize = 11.sp, color = colors.onSurfaceVariantSummary); Text(m2(me.cash), fontWeight = FontWeight.Medium) }
-                    Column(Modifier.weight(1f)) { Text("持仓市值", fontSize = 11.sp, color = colors.onSurfaceVariantSummary); Text(m2(stockValue), fontWeight = FontWeight.Medium) }
-                    Column(Modifier.weight(1f)) { Text("老师发放", fontSize = 11.sp, color = colors.onSurfaceVariantSummary); Text(invested?.let(::m2) ?: "—", fontWeight = FontWeight.Medium) }
+                    Column(Modifier.weight(1f)) { Text("现金", fontSize = 11.sp, color = colors.onSurfaceVariant); Text(m2(me.cash), fontWeight = FontWeight.Medium) }
+                    Column(Modifier.weight(1f)) { Text("持仓市值", fontSize = 11.sp, color = colors.onSurfaceVariant); Text(m2(stockValue), fontWeight = FontWeight.Medium) }
+                    Column(Modifier.weight(1f)) { Text("老师发放", fontSize = 11.sp, color = colors.onSurfaceVariant); Text(invested?.let(::m2) ?: "—", fontWeight = FontWeight.Medium) }
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton("买入", onClick = { order(null, "buy") }, enabled = me.status == "active", modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                    TextButton("买入", onClick = { order(null, "buy") }, enabled = me.status == "active", modifier = Modifier.weight(1f), primary = true)
                     TextButton("卖出 / 做空", onClick = { order(null, "sell") }, enabled = me.status == "active", modifier = Modifier.weight(1f))
                 }
-                Text("股价最近更新：${updated ?: "老师还没有发布"}。做空需保留 2 倍空头市值的现金。", fontSize = 11.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp))
+                Text("股价最近更新：${updated ?: "老师还没有发布"}。做空需保留 2 倍空头市值的现金。", fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
             }
         }
         HTabs(listOf("持仓 ${pos.size}", "委托", "成交", "行情", "排行"), tab, { tab = it }, height = 36.dp)
         if (!d.detailsLoaded && (tab == 2 || tab == 4)) {
-            if (err.isBlank()) Text("正在读取交易记录…", modifier = Modifier.padding(12.dp), color = colors.onSurfaceVariantSummary)
+            if (err.isBlank()) Text("正在读取交易记录…", modifier = Modifier.padding(12.dp), color = colors.onSurfaceVariant)
             return@Column
         }
         when (tab) {
             0 -> Section("持仓") {
-                if (pos.isEmpty()) Text("还没有持仓。点“买入”开始。", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                if (pos.isEmpty()) Text("还没有持仓。点“买入”开始。", fontSize = 13.sp, color = colors.onSurfaceVariant)
                 pos.forEach { p ->
                     val px = priceOf[p.symbol]
                     val cur = px?.px ?: p.avgPrice
@@ -252,11 +256,11 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass?) {
                     Row(Modifier.fillMaxWidth().clickable { order(px, if (p.qty > 0) "sell" else "buy") }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text((px?.name ?: p.symbol) + if (p.qty < 0) "（空）" else "", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${px?.kindLabel ?: ""} · ${abs(p.qty)} 股 · 成本 ${m2(p.avgPrice)} · 现价 ${m2(cur)}", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                            Text("${px?.kindLabel ?: ""} · ${abs(p.qty)} 股 · 成本 ${m2(p.avgPrice)} · 现价 ${m2(cur)}", fontSize = 11.sp, color = colors.onSurfaceVariant)
                         }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(sgn(pl), fontWeight = FontWeight.Bold, color = if (pl >= 0) Color(0xFF16A34A) else Color(0xFFDC2626))
-                            if (p.realized != 0.0) Text("已实现 ${sgn(p.realized)}", fontSize = 10.sp, color = colors.onSurfaceVariantSummary)
+                            if (p.realized != 0.0) Text("已实现 ${sgn(p.realized)}", fontSize = 10.sp, color = colors.onSurfaceVariant)
                         }
                     }
                 }
@@ -264,19 +268,19 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass?) {
             1 -> Section("委托") {
                 if (orderError.isNotBlank()) TradeReadError(orderError) { tick++ }
                 if (orders == null && orderError.isBlank()) Text("正在读取委托…", fontSize = 13.sp)
-                if (orders?.isEmpty() == true) Text("还没有委托", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                if (orders?.isEmpty() == true) Text("还没有委托", fontSize = 13.sp, color = colors.onSurfaceVariant)
                 orders.orEmpty().forEach { o ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${if (o.side == "buy") "买入" else "卖出"} ${priceOf[o.symbol]?.name ?: o.symbol} × ${o.qty}", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text((o.limitPrice?.let { "限价 ${m2(it)}" } ?: "市价") + " · ${day(o.createdAt)}" + (if (o.reason.isNotBlank()) " · ${o.reason}" else ""), fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                            Text((o.limitPrice?.let { "限价 ${m2(it)}" } ?: "市价") + " · ${day(o.createdAt)}" + (if (o.reason.isNotBlank()) " · ${o.reason}" else ""), fontSize = 11.sp, color = colors.onSurfaceVariant)
                         }
                         when (o.status) {
-                            "open" -> Text("撤单", color = colors.primary, fontWeight = FontWeight.Bold, modifier = Modifier.clickable {
+                            "open" -> TextButton("撤单", onClick = {
                                 scope.launch { runCatching { Trade.cancel(vm.sync.client, o.id) }.onSuccess { kit.toast("已撤单"); tick++ }.onFailure { kit.toast(it.message ?: "撤单失败") } }
-                            }.padding(6.dp))
+                            }, minHeight = 32.dp)
                             "filled" -> Text("已成交 ${o.fillPrice?.let { m2(it) } ?: ""}", fontSize = 12.sp, color = Color(0xFF16A34A))
-                            else -> Text("已撤销", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                            else -> Text("已撤销", fontSize = 12.sp, color = colors.onSurfaceVariant)
                         }
                     }
                 }
@@ -293,7 +297,7 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass?) {
                 }
             }
             3 -> Section("可交易的股票（${prices.size}）") {
-                if (prices.isEmpty()) Text("老师还没有发布这个班的股价", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                if (prices.isEmpty()) Text("老师还没有发布这个班的股价", fontSize = 13.sp, color = colors.onSurfaceVariant)
                 val byKind = remember(prices) { prices.groupBy { it.kind } }
                 stockKinds.forEach { k ->
                     val l = byKind[k].orEmpty()
@@ -327,14 +331,14 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 
 @Composable
 private fun FillList(title: String, fills: List<Trade.Fill>, priceOf: Map<String, Trade.Price>, who: (String) -> String?) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     Section(title) {
-        if (fills.isEmpty()) Text("还没有成交", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+        if (fills.isEmpty()) Text("还没有成交", fontSize = 13.sp, color = colors.onSurfaceVariant)
         fills.forEach { f ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text((who(f.userId)?.let { "$it · " } ?: "") + "${if (f.side == "buy") "买入" else "卖出"} ${priceOf[f.symbol]?.name ?: f.symbol} × ${f.qty}", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${day(f.createdAt)} · 价格 ${m2(f.price)} · 金额 ${m2(f.amount)}", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                    Text("${day(f.createdAt)} · 价格 ${m2(f.price)} · 金额 ${m2(f.amount)}", fontSize = 11.sp, color = colors.onSurfaceVariant)
                 }
                 if (f.realized != 0.0) Text(sgn(f.realized), fontWeight = FontWeight.Bold, color = if (f.realized >= 0) Color(0xFF16A34A) else Color(0xFFDC2626))
             }
@@ -344,22 +348,22 @@ private fun FillList(title: String, fills: List<Trade.Fill>, priceOf: Map<String
 
 @Composable
 private fun Leaderboard(ranks: List<Trade.Rank>, me: String?) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     Section("收益排行（${ranks.size} 人）") {
-        if (ranks.isEmpty()) Text("还没有用户。老师在 设置 → 用户与邀请码 生成邀请码。", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+        if (ranks.isEmpty()) Text("还没有用户。老师在 设置 → 用户与邀请码 生成邀请码。", fontSize = 13.sp, color = colors.onSurfaceVariant)
         ranks.forEachIndexed { i, r ->
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (r.userId == me) colors.primary.copy(alpha = 0.08f) else Color.Transparent).padding(vertical = 6.dp, horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("${i + 1}", Modifier.width(28.dp), fontWeight = FontWeight.Bold, color = if (i < 3) Color(0xFFE8A400) else colors.onSurfaceVariantSummary)
+                Text("${i + 1}", Modifier.width(28.dp), fontWeight = FontWeight.Bold, color = if (i < 3) Color(0xFFE8A400) else colors.onSurfaceVariant)
                 Column(Modifier.weight(1f)) {
                     Text(r.name + if (r.status != "active") "（已停用）" else "", fontWeight = FontWeight.Medium, maxLines = 1)
-                    Text("总资产 ${m2(r.equity)} · 现金 ${m2(r.cash)}", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                    Text("总资产 ${m2(r.equity)} · 现金 ${m2(r.cash)}", fontSize = 11.sp, color = colors.onSurfaceVariant)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(sgn(r.profit), fontWeight = FontWeight.Bold, color = if (r.profit >= 0) Color(0xFF16A34A) else Color(0xFFDC2626))
-                    r.pct?.let { Text(sgn(it * 100) + "%", fontSize = 11.sp, color = colors.onSurfaceVariantSummary) }
+                    r.pct?.let { Text(sgn(it * 100) + "%", fontSize = 11.sp, color = colors.onSurfaceVariant) }
                 }
             }
         }
@@ -403,7 +407,7 @@ internal object TradeCache {
 @Composable
 private fun TradeReadError(message: String, retry: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        Text(message, color = MiuixTheme.colorScheme.error, fontSize = 13.sp)
+        Text(message, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
         TextButton("重新读取", onClick = retry)
     }
 }
@@ -417,7 +421,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
     val focus = LocalFocusManager.current
     val kit = LocalKit.current
     val scope = rememberCoroutineScope()
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val us = com.deepshawn.hwcounter.ui.theme.LocalUiPrefs.current.usColors
     val buyColor = if (us) Color(0xFF16A34A) else Color(0xFFE5384D)
     val sellColor = if (us) Color(0xFFE5384D) else Color(0xFF16A34A)
@@ -461,7 +465,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
     val pickerScroll = rememberLazyListState()
     val orderScroll = if (p != null) rememberLazyListState() else null
 
-    MiuixPage(
+    LiquidPage(
         modifier = Modifier.imePadding(), listState = orderScroll ?: pickerScroll,
         title = p?.name ?: "选择股票", largeTitle = p?.name ?: "选择股票",
         onBack = { if (p != null && symbol == null) { sel = null; limitText = "" } else kit.nav.pop() },
@@ -471,11 +475,11 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
             if (err.isBlank()) item(key = "loading") {
                 Text(if (accountId == null) "请先登录后交易" else "正在读取行情…", Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center)
             }
-            return@MiuixPage
+            return@LiquidPage
         }
         if (!d.me.isMember) {
             item(key = "member-only") { Text("买卖股票需要学生或家长账号", Modifier.padding(16.dp)) }
-            return@MiuixPage
+            return@LiquidPage
         }
         val cash = d.me.cash
         if (p == null) {
@@ -490,10 +494,10 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
             item(key = "count") {
                 Text(
                     if (prices.isEmpty()) "老师还没有发布这个班的股价" else "${Trade.kindLabel(kind)} · ${l.size} 只 · 现金 ${m2(cash)}",
-                    fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
+                    fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 22.dp, vertical = 4.dp),
                 )
             }
-            if (l.isEmpty() && prices.isNotEmpty()) item(key = "none") { Text("没有找到", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = colors.onSurfaceVariantSummary) }
+            if (l.isEmpty() && prices.isNotEmpty()) item(key = "none") { Text("没有找到", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = colors.onSurfaceVariant) }
             l.forEachIndexed { i, x ->
                 item(key = "s-${x.symbol}") {
                     val h = positions[x.symbol]?.qty ?: 0L
@@ -501,20 +505,20 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                         Modifier.listCell(i, l.size).clickable { focus.clearFocus(); sel = x.symbol; limitText = formatOrderLimit(x.px) }.padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("${i + 1}", Modifier.width(26.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (i < 3) colors.primary else colors.onSurfaceVariantSummary)
+                        Text("${i + 1}", Modifier.width(26.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (i < 3) colors.primary else colors.onSurfaceVariant)
                         Avatar(if (x.kind.startsWith("G")) x.name.take(1) else x.name, size = 38.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(x.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(x.kindLabel + if (h != 0L) " · ${if (h > 0) "持有" else "做空"} ${abs(h)} 股" else "", fontSize = 12.sp, color = if (h != 0L) colors.primary else colors.onSurfaceVariantSummary, maxLines = 1)
+                            Text(x.kindLabel + if (h != 0L) " · ${if (h > 0) "持有" else "做空"} ${abs(h)} 股" else "", fontSize = 12.sp, color = if (h != 0L) colors.primary else colors.onSurfaceVariant, maxLines = 1)
                         }
                         Text(m2(x.px), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace)
-                        Text("›", fontSize = 20.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 8.dp))
+                        Text("›", fontSize = 20.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp))
                     }
                 }
             }
             item(key = "pad") { Spacer(Modifier.height(24.dp)) }
-            return@MiuixPage
+            return@LiquidPage
         }
 
         // ---------- 下单 ----------
@@ -542,12 +546,12 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(p.name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(p.kindLabel, fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                            Text(p.kindLabel, fontSize = 12.sp, color = colors.onSurfaceVariant)
                         }
-                        if (symbol == null) Text("换一只", fontSize = 13.sp, color = colors.primary, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { sel = null; limitText = "" }.padding(6.dp))
+                        if (symbol == null) TextButton("换一只", { sel = null; limitText = "" }, minHeight = 32.dp)
                     }
                     Spacer(Modifier.height(12.dp))
-                    Text("现价", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                    Text("现价", fontSize = 12.sp, color = colors.onSurfaceVariant)
                     Text(m2(px), fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     Spacer(Modifier.height(10.dp))
                     Row {
@@ -559,16 +563,14 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
             }
         }
         item(key = "side") {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(colors.secondaryContainer).padding(4.dp)) {
-                listOf("buy" to (if (h < 0) "买入平空" else "买入"), "sell" to (if (h > 0) "卖出" else "卖出做空")).forEach { (k, t) ->
-                    val on = side == k
-                    val col = if (k == "buy") buyColor else sellColor
-                    Box(
-                        Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) col else Color.Transparent).clickable { side = k },
-                        contentAlignment = Alignment.Center,
-                    ) { Text(t, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else colors.onSurfaceVariantSummary) }
-                }
-            }
+            LgSegmentedControl(
+                labels = listOf(if (h < 0) "买入平空" else "买入", if (h > 0) "卖出" else "卖出做空"),
+                selected = if (side == "buy") 0 else 1,
+                onSelect = { side = if (it == 0) "buy" else "sell" },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth(),
+                height = 44.dp,
+                accents = listOf(buyColor, sellColor),
+            )
         }
         item(key = "type") { HTabs(listOf("市价单", "限价单"), limitMode, { limitMode = it }, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), height = 40.dp) }
         item(key = "form") {
@@ -580,7 +582,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                         hint = if (side == "buy") "股价 ≤ 限价时自动成交；可在 委托 里撤单" else "股价 ≥ 限价时自动成交；可在 委托 里撤单",
                     )
                     Column {
-                        Text("数量（股）", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+                        Text("数量（股）", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             StepButton("−") { qtyText = (qty.coerceIn(1, maxOrderQuantity + 1) - 1).coerceAtLeast(1).toString() }
                             FormField(qtyText, { qtyText = it }, "", null, Modifier.weight(1f).padding(horizontal = 10.dp), keyboard = KeyboardType.Number, imeAction = ImeAction.Done, inputDescription = "数量（股）", mono = true, fontSize = 22.sp, textAlign = TextAlign.Center)
@@ -596,10 +598,10 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         quick.forEach { (t, n) ->
-                            Box(
-                                Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(12.dp)).background(colors.secondaryContainer).clickable(enabled = n > 0) { qtyText = n.toString() },
-                                contentAlignment = Alignment.Center,
-                            ) { Text(t, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (n > 0) colors.onSurface else colors.onSurfaceVariantSummary.copy(alpha = 0.5f), maxLines = 1) }
+                            TextButton(
+                                t, { qtyText = n.toString() }, Modifier.weight(1f), enabled = n > 0,
+                                minWidth = 0.dp, minHeight = 40.dp, insideMargin = PaddingValues(horizontal = 2.dp),
+                            )
                         }
                     }
                 }
@@ -613,7 +615,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                     SummaryRow("预估金额", if (warn == null) m2(est) else "—", bold = true)
                     SummaryRow("成交后现金", if (warn == null) m2(cashAfter) else "—", if (warn == null && cashAfter < 0) colors.error else null)
                     if (warn == null && side == "buy" && cashAfter < 0) {
-                        Text("预估现金不足，能否成交以撮合时的保证金为准。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                        Text("预估现金不足，能否成交以撮合时的保证金为准。", fontSize = 12.sp, color = colors.onSurfaceVariant)
                     }
                 }
             }
@@ -653,7 +655,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                 }, enabled = warn == null && d.me.status == "active", busy = busy, color = sideColor)
                 Text(
                     "市价单按老师最近发布的股价成交。限价单达到指定价格时成交。做空需保留 2 倍空头市值的现金。模拟币与真实货币无关。",
-                    fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 24.dp),
+                    fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 24.dp),
                 )
             }
         }
@@ -663,7 +665,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
 @Composable
 private fun QuoteStat(label: String, value: String, modifier: Modifier) {
     Column(modifier) {
-        Text(label, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
@@ -671,27 +673,27 @@ private fun QuoteStat(label: String, value: String, modifier: Modifier) {
 @Composable
 private fun SummaryRow(label: String, value: String, color: Color? = null, bold: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 14.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.weight(1f))
-        Text(value, fontSize = if (bold) 17.sp else 14.sp, fontWeight = if (bold || color != null) FontWeight.Bold else FontWeight.Medium, color = color ?: MiuixTheme.colorScheme.onSurface, fontFamily = if (value.firstOrNull()?.isDigit() == true) FontFamily.Monospace else null)
+        Text(label, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(value, fontSize = if (bold) 17.sp else 14.sp, fontWeight = if (bold || color != null) FontWeight.Bold else FontWeight.Medium, color = color ?: MaterialTheme.colorScheme.onSurface, fontFamily = if (value.firstOrNull()?.isDigit() == true) FontFamily.Monospace else null)
     }
 }
 
 @Composable
 private fun StepButton(text: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(MiuixTheme.colorScheme.secondaryContainer).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Text(text, fontSize = 24.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.primary) }
+    LgButton(
+        onClick, Modifier.size(52.dp), size = 52.dp, contentPadding = PaddingValues(0.dp),
+    ) { Text(text, fontSize = 24.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary) }
 }
 
 // ---------------- 管理员：用户与邀请码 ----------------
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AccountsScreen(vm: AppViewModel, data: AppData) {
     val kit = LocalKit.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val st by vm.sync.state.collectAsState()
     var invites by remember { mutableStateOf<List<Trade.Invite>>(emptyList()) }
     var members by remember { mutableStateOf<List<Trade.Member>>(emptyList()) }
@@ -718,38 +720,43 @@ fun AccountsScreen(vm: AppViewModel, data: AppData) {
         }.onSuccess { (i, m, r) -> invites = i; members = m; ranks = r; err = "" }.onFailure { err = it.message ?: "读取失败" }
     }
 
-    MiuixPage(title = "用户与邀请码", largeTitle = "用户与邀请码", onBack = { kit.nav.pop() }) {
+    LiquidPage(title = "用户与邀请码", largeTitle = "用户与邀请码", onBack = { kit.nav.pop() }) {
         if (st.email == null || st.member != null) {
             item(key = "need") { EmptyState("👤", "需要老师账号", "用老师的邮箱登录后，才能生成邀请码、管理用户") }
-            return@MiuixPage
+            return@LiquidPage
         }
         item(key = "intro") {
             Text(
                 "邀请码一次性有效：学生或家长在 设置 → 账号与云同步 → 注册 里选“学生 / 家长”填写邀请码，注册后只读查看你的班级数据，用你发的模拟币（与真实货币无关）炒信誉分、关注度股票。",
-                fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
             )
             if (err.isNotBlank()) Text(err, color = colors.error, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 24.dp))
         }
         group("邀请码", key = "invites") {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton("生成邀请码", onClick = { creating = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                    TextButton("生成邀请码", onClick = { creating = true }, modifier = Modifier.weight(1f), primary = true)
                     TextButton(if (showUsed) "只看未使用" else "显示全部", onClick = { showUsed = !showUsed }, modifier = Modifier.weight(1f))
                 }
                 val list = invites.filter { showUsed || (it.usedAt == null && !it.revoked) }
-                if (list.isEmpty()) Text(if (invites.isEmpty()) "还没有邀请码" else "没有未使用的邀请码", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(vertical = 8.dp))
+                if (list.isEmpty()) Text(if (invites.isEmpty()) "还没有邀请码" else "没有未使用的邀请码", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
                 val unused = list.filter { it.usedAt == null && !it.revoked }
-                if (unused.size > 1) Text("复制全部未使用的 ${unused.size} 个", color = colors.primary, fontSize = 13.sp, modifier = Modifier.clickable { copy(unused.joinToString("\n") { it.code + if (it.note.isNotBlank()) "  ${it.note}" else "" }) }.padding(vertical = 6.dp))
+                if (unused.size > 1) {
+                    TextButton("复制全部未使用的 ${unused.size} 个", onClick = {
+                        copy(unused.joinToString("\n") { it.code + if (it.note.isNotBlank()) "  ${it.note}" else "" })
+                    }, modifier = Modifier.padding(vertical = 6.dp), minHeight = 32.dp)
+                }
                 list.forEach { inv ->
                     val usedBy = members.firstOrNull { it.userId == inv.usedBy }
                     Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(inv.code, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                            Text(listOfNotNull(inv.state, usedBy?.let { "→ ${it.name}" }, "注册送 ${m2(inv.initialCash)}", inv.note.takeIf { it.isNotBlank() }).joinToString(" · "), fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                            Text(listOfNotNull(inv.state, usedBy?.let { "→ ${it.name}" }, "注册送 ${m2(inv.initialCash)}", inv.note.takeIf { it.isNotBlank() }).joinToString(" · "), fontSize = 11.sp, color = colors.onSurfaceVariant)
                         }
                         if (inv.usedAt == null && !inv.revoked) {
-                            Text("复制", color = colors.primary, fontSize = 13.sp, modifier = Modifier.clickable { copy(inv.code) }.padding(6.dp))
-                            Text("作废", color = colors.error, fontSize = 13.sp, modifier = Modifier.clickable { act("已作废") { Trade.revokeInvite(vm.sync.client, inv.code) } }.padding(6.dp))
+                            TextButton("复制", { copy(inv.code) }, minHeight = 32.dp)
+                            Spacer(Modifier.width(6.dp))
+                            TextButton("作废", { act("已作废") { Trade.revokeInvite(vm.sync.client, inv.code) } }, minHeight = 32.dp, destructive = true)
                         }
                     }
                 }
@@ -757,21 +764,27 @@ fun AccountsScreen(vm: AppViewModel, data: AppData) {
         }
         group("用户（${members.size}）", key = "members") {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                if (members.isEmpty()) Text("还没有用户注册", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(vertical = 8.dp))
+                if (members.isEmpty()) Text("还没有用户注册", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
                 members.forEach { m ->
                     val r = ranks[m.userId]
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("${m.name}（${m.username}）" + if (m.status != "active") " · 已停用" else "", fontWeight = FontWeight.Medium, color = if (m.status != "active") colors.onSurfaceVariantSummary else colors.onSurface)
-                                Text("现金 ${m2(m.cash)}" + (r?.let { " · 总资产 ${m2(it.equity)} · 盈亏 ${sgn(it.profit)}" } ?: ""), fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                                Text("${m.name}（${m.username}）" + if (m.status != "active") " · 已停用" else "", fontWeight = FontWeight.Medium, color = if (m.status != "active") colors.onSurfaceVariant else colors.onSurface)
+                                Text("现金 ${m2(m.cash)}" + (r?.let { " · 总资产 ${m2(it.equity)} · 盈亏 ${sgn(it.profit)}" } ?: ""), fontSize = 11.sp, color = colors.onSurfaceVariant)
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(top = 4.dp)) {
-                            Text("发币 / 收回", color = colors.primary, fontSize = 13.sp, modifier = Modifier.clickable { granting = m })
-                            Text(if (m.status == "active") "停用" else "启用", color = colors.primary, fontSize = 13.sp, modifier = Modifier.clickable { act(if (m.status == "active") "已停用" else "已启用") { Trade.setStatus(vm.sync.client, m.userId, m.status != "active") } })
-                            Text("改名", color = colors.primary, fontSize = 13.sp, modifier = Modifier.clickable { renaming = m })
-                            Text("移除", color = colors.error, fontSize = 13.sp, modifier = Modifier.clickable { removing = m })
+                        FlowRow(
+                            modifier = Modifier.padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            TextButton("发币 / 收回", { granting = m }, minHeight = 32.dp)
+                            val active = m.status == "active"
+                            TextButton(if (active) "停用" else "启用", onClick = {
+                                act(if (active) "已停用" else "已启用") { Trade.setStatus(vm.sync.client, m.userId, !active) }
+                            }, minHeight = 32.dp)
+                            TextButton("改名", { renaming = m }, minHeight = 32.dp)
+                            TextButton("移除", { removing = m }, minHeight = 32.dp, destructive = true)
                         }
                     }
                 }
@@ -780,8 +793,8 @@ fun AccountsScreen(vm: AppViewModel, data: AppData) {
         }
         group("股价", key = "publish") {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Text("每次同步后自动按最新数据发布股价（个人关注度、个人信誉分、小组关注度、小组信誉分）；也可以现在手动发布。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
-                TextButton("立即发布股价", onClick = { act("已发布股价") { vm.sync.publishNow(data) } }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), colors = ButtonDefaults.textButtonColorsPrimary())
+                Text("每次同步后自动按最新数据发布股价（个人关注度、个人信誉分、小组关注度、小组信誉分）；也可以现在手动发布。", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                TextButton("立即发布股价", onClick = { act("已发布股价") { vm.sync.publishNow(data) } }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp), primary = true)
             }
         }
     }
@@ -824,7 +837,7 @@ fun AccountsScreen(vm: AppViewModel, data: AppData) {
                     if (m.userId != "*") Text("当前现金 ${m2(m.cash)}", fontSize = 13.sp)
                     OutlinedTextField(amount, { amount = it.filter { ch -> ch.isDigit() || ch == '.' || ch == '-' }.take(11) }, label = { Text("金额（负数为收回）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(note, { note = it.take(40) }, label = { Text("备注（可选）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Text("模拟币只用于炒股模拟，与真实货币无关。", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                    Text("模拟币只用于炒股模拟，与真实货币无关。", fontSize = 11.sp, color = colors.onSurfaceVariant)
                 }
             },
             confirmButton = {
