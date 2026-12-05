@@ -11,7 +11,7 @@ const nm = Object.fromEntries(students.map((s) => [s.id, s.name]));
 const show = (r, col = 0) => r.rows.map((x) => `${nm[x.studentId]}:${x.cells[col]}`).join(' ');
 
 // 1) 标记
-const marks = { '✓': 'SUBMITTED', '√': 'SUBMITTED', '×': 'MISSING', 'X': 'MISSING', '优': 'EXCELLENT', 'A': 'EXCELLENT', '迟交': 'LATE', '补': 'LATE', '请假': 'LEAVE', '病假': 'LEAVE', '': 'NONE', '-': 'NONE', '已交': 'SUBMITTED', '未交': 'MISSING', '1': 'SUBMITTED', '0': 'MISSING', 'MISSING': 'MISSING', '交(优)': 'EXCELLENT', 'ｘ': 'MISSING' };
+const marks = { '✓': 'SUBMITTED', '√': 'SUBMITTED', '×': 'MISSING', 'X': 'MISSING', '优': 'EXCELLENT', 'A': 'EXCELLENT', '迟交': 'LATE', '补': 'LATE', '请假': 'LEAVE', '病假': 'LEAVE', '': 'NONE', '-': 'NONE', '已交': 'SUBMITTED', '未交': 'MISSING', '1': 'SUBMITTED', '0': 'MISSING', 'MISSING': 'MISSING', '交(优)': 'EXCELLENT', 'ｘ': 'MISSING', '○': 'LEAVE', '〇': 'LEAVE' };
 const bad = Object.entries(marks).filter(([k, v]) => parseStatus(k) !== v);
 check(!bad.length, `标记识别 ${Object.keys(marks).length} 种${bad.length ? '：错 ' + bad.map(([k]) => `${k}→${parseStatus(k)}`).join(' ') : ''}`);
 check(parseStatus('85') === null && parseStatus('张三') === null, '分数、姓名不当成标记');

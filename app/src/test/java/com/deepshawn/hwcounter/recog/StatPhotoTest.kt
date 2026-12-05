@@ -17,7 +17,7 @@ import kotlin.math.sin
 
 /**
  * 拍照统计表：画一张歪着的登记表（两栏、格子线、手写的 ✓ × ○），文字识别只认出姓名，标记全靠笔迹。
- * 与网页版 tools/web-tests/statphoto.test.mjs 用同一张“照片”。
+ * 与 iPad 版 ios/Tests/StatPhotoTests.swift 用同一张“照片”。
  */
 class StatPhotoTest {
     private val names = listOf("张锦宇", "李子涵", "林静", "王芳", "冉浩", "周杰", "赵一鸣", "钱多多", "孙小美", "吴天", "郑和平", "冯雪", "陈晨", "褚卫")

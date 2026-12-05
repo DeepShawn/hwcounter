@@ -13,7 +13,7 @@ import kotlin.math.sqrt
  * 拍照的登记表：先用文字识别找到每个同学的姓名，再顺着这一行（纠正倾斜、纸张弯曲）看右边每个格子里有没有笔迹：
  * 打勾 → 已交，打叉 → 未交，画圈 → 请假；格子里认出了文字（优、迟、假…）就按文字算。
  * 手写的 ✓ × ○ 文字识别常常认不出或认到别的行，所以以格子里的笔迹为准。
- * 与网页版 statphoto.js、iPad 版 StatPhoto.swift 同一套规则（tools/stat-sim 里有测试）。
+ * 与 iPad 版 StatPhoto.swift 同一套规则（测试：StatPhotoTest、ios/Tests/StatPhotoTests.swift）。
  */
 object StatPhoto {
     /** 一段识别出的文字（图片像素坐标）；charX / charY 为每个字的中心（可选，没有就按字宽比例估算） */
@@ -347,7 +347,7 @@ object StatPhoto {
             umax = min(umax, u)
         }
         for (b in anchors) if (b !== a) { val (u, v) = band.proj(b.x0, b.cy); if (u > 0.3f * mh && abs(v) < 0.6f * p) umax = min(umax, u) }
-        for (o in others) if (o.stop) { val (u, v) = band.proj(o.x0, o.cy); val (u1, _) = band.proj(o.x1, o.cy); if (u > 1.5f * mh && abs(v) < 0.45f * p) umax = min(umax, u) }
+        for (o in others) if (o.stop) { val (u, v) = band.proj(o.x0, o.cy); if (u > 1.5f * mh && abs(v) < 0.45f * p) umax = min(umax, u) }
         val marks = others.flatMap { it.marks }.map { mk -> val (u, v) = band.proj(mk.x, mk.y); Triple(u, v, mk) }
 
         val lines = ArrayList<Float>()
@@ -362,7 +362,7 @@ object StatPhoto {
             for (u in u0..umax.toInt()) {
                 var c = 0
                 for (i in 0 until nv) if (band.at(u - 1f, v0 + i) || band.at(u.toFloat(), v0 + i) || band.at(u + 1f, v0 + i)) c++
-                if (c >= 0.8f * nv) { if (u - last > 2) { if (run0 != Int.MIN_VALUE) lines += (run0 + last) / 2f; run0 = u }; last = u }
+                if (c >= 0.8f * nv) { if (last == Int.MIN_VALUE || u - last > 2) { if (run0 != Int.MIN_VALUE) lines += (run0 + last) / 2f; run0 = u }; last = u }
             }
             if (run0 != Int.MIN_VALUE) lines += (run0 + last) / 2f
         }

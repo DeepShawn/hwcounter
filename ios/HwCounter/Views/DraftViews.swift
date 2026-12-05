@@ -394,7 +394,7 @@ struct StatTableView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(target.map { "导入到草稿：\($0.title)" } ?? "\(c.name) · 认出每个同学交没交，自动统计").font(.headline)
                     Text("拍照（登记表、点名册）、Excel（.xlsx）、CSV，或直接粘贴表格。每行一个同学（姓名或学号），后面是标记：").font(.callout)
-                    Text("✓ √ 交 1 → 已交 · 优 A ★ → 优秀 · 迟 补 → 迟交 · × X 未交 缺 0 → 未交 · 假 病 → 请假 · 空白 → 未登记。多列（多次作业）时可以选用哪一列。").font(.caption).foregroundStyle(.secondary)
+                    Text("✓ √ 交 1 → 已交 · 优 A ★ → 优秀 · 迟 补 → 迟交 · × X 未交 缺 0 → 未交 · ○ 假 病 → 请假 · 空白 → 未登记。拍照时手写的勾、叉、圈按格子里的笔迹认。多列（多次作业）时可以选用哪一列。").font(.caption).foregroundStyle(.secondary)
                     HStack {
                         PhotosPicker(selection: $item, matching: .images) { Label("相册", systemImage: "photo") }.buttonStyle(.borderedProminent)
                         if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { showCamera = true } label: { Label("拍照", systemImage: "camera") }.buttonStyle(.bordered) }
@@ -551,9 +551,14 @@ struct StatTableView: View {
 
     private func runPhoto(_ img: UIImage, _ c: SchoolClass) async {
         busy = true
-        let pieces = await OCR.recognizePieces(img)
-        let lines = pieces.map { StatTable.Line(text: $0.text, x: $0.x, y: $0.y, h: $0.h) }
-        use(StatTable.recognizeLines(StatTable.mergeRows(lines), c.students), "照片", c)
+        // 先认出姓名，再按每个格子里的笔迹认勾（已交）、叉（未交）、圈（请假）
+        let pieces = await OCR.recognizeStatPieces(img)
+        let students = c.students
+        let r = await Task.detached(priority: .userInitiated) { () -> StatTable.Result in
+            let ink = OCR.inkOf(img)
+            return StatPhoto.recognize(pieces, students, ink: ink?.0, inkScale: ink?.1 ?? 1)
+        }.value
+        use(r, "照片", c)
         busy = false
     }
 }
