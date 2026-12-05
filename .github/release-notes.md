@@ -1,5 +1,14 @@
 ## 作业通 {{TAG}}
 
+### v2.32.1 Android 惩戒强度选择器改版
+
+- 惩戒强度改成居中显示当前档位，下面是这一档的预设名（点它可排列预设），右上角 ↺ 回到 Medium。
+- 圆角刻度条加大，白色圆钮拖动跟手、松手吸附到最近一档，每跨一档轻震；也可以直接点条上的位置。
+- 拖到 Ultra：标题变紫，条内扫入蓝紫渐变、流动光带和闪烁光点，并短暂提示「最严厉的一档」。
+- 仍需点「应用规则」才会按新档位重算积分。
+- Android 8.0 及以上的 64 位 ARM 设备可下载本页的 APK，已安装正式版也可在应用内检查更新。
+- [iPad 安装包](https://github.com/DeepShawn/hwcounter/releases/tag/v2.29.0) · [Windows 安装包](https://github.com/DeepShawn/hwcounter/releases/tag/v2.27.0) · [打开网页版](https://deepshawn.github.io/hwcounter/)
+
 ### v2.32.0 Android 惩戒强度条与积分重置
 
 - 「设置 → 作业计分」及作业详情的「更多」新增惩戒强度条。可拖动或点选 Low、Medium、High、Extra high、Max、Ultra 六档，保存、命名和排列本机规则预设。
