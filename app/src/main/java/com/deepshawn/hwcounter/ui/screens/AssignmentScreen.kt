@@ -40,6 +40,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -64,9 +65,8 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Warning
 import com.deepshawn.hwcounter.ui.liquid.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.deepshawn.hwcounter.ui.liquid.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
 import com.deepshawn.hwcounter.ui.liquid.TextButton
@@ -80,7 +80,10 @@ import com.deepshawn.hwcounter.ui.liquid.OutlinedTextField
 import com.deepshawn.hwcounter.ui.liquid.Surface
 import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextField
-import androidx.compose.material3.TextFieldDefaults
+import com.deepshawn.hwcounter.ui.liquid.LgIconSegments
+import com.deepshawn.hwcounter.ui.liquid.LgTab
+import com.deepshawn.hwcounter.ui.liquid.liquidSurface
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -448,14 +451,13 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                             placeholder = { Text("输入拼音首字母：zjy lzh wf（也可写学号、姓名）") },
                             leadingIcon = { Icon(Icons.Filled.Keyboard, null) },
                             trailingIcon = { IconButton(onClick = { submitTyped() }) { Icon(Icons.Filled.Check, "登记") } },
-                            singleLine = true, shape = CircleShape,
+                            singleLine = true,
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Ascii,
                                 imeAction = androidx.compose.ui.text.input.ImeAction.Done,
                                 autoCorrectEnabled = false,
                             ),
                             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submitTyped() }),
-                            colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -486,8 +488,6 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                         leadingIcon = { Icon(Icons.Filled.Search, null) },
                         trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, null) } },
                         singleLine = true,
-                        shape = CircleShape,
-                        colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     )
                 }
@@ -618,8 +618,8 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("批量 · ${selected.value.size} 人", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text("全选", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { selected.value = students.map { it.id }.toSet() }.padding(6.dp))
-                        Text("清除", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable { selected.value = emptySet() }.padding(6.dp))
+                        TextButton("全选", { selected.value = students.map { it.id }.toSet() })
+                        TextButton("清除", { selected.value = emptySet() })
                         TextButton(onClick = { batch = false; selected.value = emptySet() }) { Text("取消") }
                     }
                     FilledTonalButton(enabled = selected.value.isNotEmpty(), onClick = { scoreFor = selected.value.toList() }, modifier = Modifier.fillMaxWidth()) { Text("批量加减分") }
@@ -699,31 +699,21 @@ private fun ActionChip(label: String, icon: androidx.compose.ui.graphics.vector.
         onClick = { kit.haptic(); onClick() },
         label = { Text(label) },
         leadingIcon = { Icon(icon, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) },
-        shape = CircleShape,
-        colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
     )
 }
 
 @Composable
 fun LayoutToggle(layout: String, onChange: (String) -> Unit) {
-    Row(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).padding(2.dp)) {
+    val layouts = listOf("grid", "list", "seat", "group")
+    LgIconSegments(
         listOf(
-            "grid" to Icons.Filled.ViewModule,
-            "list" to Icons.Filled.ViewAgenda,
-            "seat" to Icons.Filled.GridView,
-            "group" to Icons.Filled.Groups,
-        ).forEach { (k, ic) ->
-            val sel = k == layout
-            Box(
-                Modifier.size(34.dp).clip(CircleShape)
-                    .background(if (sel) MaterialTheme.colorScheme.primary else Color.Transparent)
-                    .clickable { onChange(k) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(ic, k, Modifier.size(18.dp), tint = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
+            LgTab("卡片布局", Icons.Filled.ViewModule),
+            LgTab("列表布局", Icons.Filled.ViewAgenda),
+            LgTab("座位布局", Icons.Filled.GridView),
+            LgTab("分组布局", Icons.Filled.Groups),
+        ),
+        layouts.indexOf(layout), { onChange(layouts[it]) }, Modifier.width(144.dp),
+    )
 }
 
 @Composable
@@ -746,9 +736,8 @@ fun PlagiarismButton(selected: Boolean = false, onClick: () -> Unit) =
 @Composable
 private fun ChoiceButton(emoji: String, label: String, col: Color, container: Color, selected: Boolean, onClick: () -> Unit) {
     Column(
-        Modifier.clip(MaterialTheme.shapes.medium)
-            .background(if (selected) col else container)
-            .clickable { onClick() }
+        Modifier.liquidSurface(MaterialTheme.shapes.medium, tint = if (selected) col else container)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

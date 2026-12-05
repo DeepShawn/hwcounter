@@ -30,17 +30,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import com.deepshawn.hwcounter.ui.components.glass
 import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.ui.unit.sp
@@ -56,13 +51,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.EmojiEvents
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.People
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -81,7 +70,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
@@ -91,6 +79,9 @@ import com.deepshawn.hwcounter.data.AppViewModel
 import com.deepshawn.hwcounter.data.Settings
 import com.deepshawn.hwcounter.ui.components.Confetti
 import com.deepshawn.hwcounter.ui.liquid.TextButton
+import com.deepshawn.hwcounter.ui.liquid.LgTab
+import com.deepshawn.hwcounter.ui.liquid.LgTabBar
+import androidx.compose.material3.MaterialTheme
 import com.deepshawn.hwcounter.ui.screens.AssignmentScreen
 import com.deepshawn.hwcounter.ui.screens.HomeScreen
 import com.deepshawn.hwcounter.ui.screens.LiveScanScreen
@@ -263,91 +254,88 @@ fun App(vm: AppViewModel, data: AppData) {
     val ui = com.deepshawn.hwcounter.ui.theme.LocalUiPrefs.current
     val backdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
     val glassBg = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
-    val capturePage = ui.glassOn && (topLevel || !ui.native)
+    val capturePage = ui.glassOn && topLevel
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // 底栏页面：内容从玻璃底栏下穿过，需要留出底栏高度；二级页面：整体避开系统导航条
-    val navSpace = if (ui.native) 72.dp else 92.dp
-    val bottomInset = (if (topLevel) navSpace + navBottom else 16.dp) + (if (readOnly) 44.dp else 0.dp)
-    val surface = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surface
+    val bottomInset = (if (topLevel) 72.dp + navBottom else 16.dp) + (if (readOnly) 44.dp else 0.dp)
+    val surface = MaterialTheme.colorScheme.surface
 
     CompositionLocalProvider(LocalKit provides kit) {
-        top.yukonga.miuix.kmp.basic.Scaffold(containerColor = surface, contentWindowInsets = WindowInsets(0)) { _ ->
-            Box(Modifier.fillMaxSize()) {
-                // 页面内容：记录成玻璃的背景层（玻璃关闭时不记录，省一次绘制）
-                Box(
-                    Modifier.fillMaxSize()
-                        .then(if (capturePage) Modifier.layerBackdrop(backdrop) else Modifier)
-                        .background(surface),
+        Box(Modifier.fillMaxSize()) {
+            // 页面内容：记录成玻璃的背景层（玻璃关闭时不记录，省一次绘制）
+            Box(
+                Modifier.fillMaxSize()
+                    .then(if (capturePage) Modifier.layerBackdrop(backdrop) else Modifier)
+                    .background(surface),
+            ) {
+                // 液态玻璃：页面背后铺柔光背景，卡片 / 选项卡从这一层取样做毛玻璃
+                if (ui.glassOn) com.deepshawn.hwcounter.ui.components.GlassBackground(Modifier.fillMaxSize().layerBackdrop(glassBg))
+                CompositionLocalProvider(
+                    com.deepshawn.hwcounter.ui.components.LocalBottomInset provides bottomInset,
+                    com.deepshawn.hwcounter.ui.components.LocalGlassBg provides (if (ui.glassOn) glassBg else null),
                 ) {
-                    // 液态玻璃：页面背后铺柔光背景，卡片 / 选项卡从这一层取样做毛玻璃
-                    if (ui.glassOn) com.deepshawn.hwcounter.ui.components.GlassBackground(Modifier.fillMaxSize().layerBackdrop(glassBg))
-                    CompositionLocalProvider(
-                        com.deepshawn.hwcounter.ui.components.LocalBottomInset provides bottomInset,
-                        com.deepshawn.hwcounter.ui.components.LocalGlassBg provides (if (ui.glassOn) glassBg else null),
-                    ) {
-                        // 每一层页面都保存状态（选项卡、子栏目、滚动位置）：进下一级再返回时停在原来的位置
-                        val content: @Composable (Route, Int) -> Unit = { route, depth ->
-                            if (route in listOf(Route.Home, Route.Students, Route.Scores, Route.Stats, Route.Settings)) {
-                                screenState.SaveableStateProvider(if (depth <= 1) route.toString() else "$depth|$route") { RouteContent(route, vm, data) }
-                            } else Box(Modifier.fillMaxSize().navigationBarsPadding()) {
-                                screenState.SaveableStateProvider("$depth|$route") { RouteContent(route, vm, data) }
-                            }
-                        }
-                        val ultra = ui.ultra
-                        if (ui.motion) {
-                            AnimatedContent(
-                                targetState = Pair(current, stack.size),
-                                transitionSpec = {
-                                    val forward = targetState.second > initialState.second
-                                    val back = targetState.second < initialState.second
-                                    // 固定时长的缓动曲线（约 0.3 秒，没有弹簧的长尾）；旧页面完全淡出，不留重影
-                                    val ease = androidx.compose.animation.core.FastOutSlowInEasing
-                                    val slide = tween<androidx.compose.ui.unit.IntOffset>(300, easing = ease)
-                                    // 性能模式：弹簧翻页，下层页面缩小后退形成纵深；切换底栏时轻微缩放淡入
-                                    val pageSpring = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.86f, stiffness = 380f)
-                                    val scaleSpring = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.86f, stiffness = 380f)
-                                    val transition = when {
-                                        ultra && forward -> (slideInHorizontally(pageSpring) { it } + fadeIn(tween(200, easing = ease))) togetherWith
-                                            (slideOutHorizontally(pageSpring) { -it / 4 } + scaleOut(scaleSpring, 0.9f) + fadeOut(tween(260)))
-                                        ultra && back -> (slideInHorizontally(pageSpring) { -it / 4 } + scaleIn(scaleSpring, 0.9f) + fadeIn(tween(240, easing = ease))) togetherWith
-                                            (slideOutHorizontally(pageSpring) { it } + fadeOut(tween(260)))
-                                        ultra -> (fadeIn(tween(240, delayMillis = 40, easing = ease)) + scaleIn(scaleSpring, 0.96f)) togetherWith (fadeOut(tween(140)) + scaleOut(scaleSpring, 1.02f))
-                                        forward -> (slideInHorizontally(slide) { it } + fadeIn(tween(220, easing = ease))) togetherWith
-                                            (slideOutHorizontally(slide) { -it / 3 } + fadeOut(tween(200)))
-                                        back -> (slideInHorizontally(slide) { -it / 3 } + fadeIn(tween(240, easing = ease))) togetherWith
-                                            (slideOutHorizontally(slide) { it } + fadeOut(tween(220)))
-                                        else -> fadeIn(tween(200, delayMillis = 60, easing = ease)) togetherWith fadeOut(tween(110))
-                                    }
-                                    transition.apply { targetContentZIndex = if (back) -1f else 1f }.using(null)
-                                },
-                                label = "nav",
-                            ) { (route, depth) -> content(route, depth) }
-                        } else {
-                            // 动效关闭：直接切换，不保留两份页面，切换最快
-                            androidx.compose.runtime.key(current, stack.size) { content(current, stack.size) }
+                    // 每一层页面都保存状态（选项卡、子栏目、滚动位置）：进下一级再返回时停在原来的位置
+                    val content: @Composable (Route, Int) -> Unit = { route, depth ->
+                        if (route in listOf(Route.Home, Route.Students, Route.Scores, Route.Stats, Route.Settings)) {
+                            screenState.SaveableStateProvider(if (depth <= 1) route.toString() else "$depth|$route") { RouteContent(route, vm, data) }
+                        } else Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+                            screenState.SaveableStateProvider("$depth|$route") { RouteContent(route, vm, data) }
                         }
                     }
-                }
-                // 悬浮层：提示、预览横幅、液态玻璃底栏（不在背景层内，避免自我采样）
-                CompositionLocalProvider(com.deepshawn.hwcounter.ui.components.LocalBackdrop provides (if (capturePage) backdrop else null)) {
-                    Column(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        SnackbarHost(snack) { GlassSnackbar(it) }
-                        if (readOnly && nav.current !is Route.Auth && nav.current !is Route.TradeOrder) { val mem = vm.sync.isMember; PreviewBanner(mem) { if (mem) nav.tab(Route.Stats) else nav.push(Route.Auth()) } }
-                        if (topLevel) GlassTabBar(
-                            tabs = tabs.filter { !(readOnly && it.route == Route.Students) },
-                            current = current,
-                        ) { t -> if (current != t.route) { kit.haptic(); nav.tab(t.route) } }
+                    val ultra = ui.ultra
+                    if (ui.motion) {
+                        AnimatedContent(
+                            targetState = Pair(current, stack.size),
+                            transitionSpec = {
+                                val forward = targetState.second > initialState.second
+                                val back = targetState.second < initialState.second
+                                // 固定时长的缓动曲线（约 0.3 秒，没有弹簧的长尾）；旧页面完全淡出，不留重影
+                                val ease = androidx.compose.animation.core.FastOutSlowInEasing
+                                val slide = tween<androidx.compose.ui.unit.IntOffset>(300, easing = ease)
+                                // 性能模式：弹簧翻页，下层页面缩小后退形成纵深；切换底栏时轻微缩放淡入
+                                val pageSpring = androidx.compose.animation.core.spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.86f, stiffness = 380f)
+                                val scaleSpring = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.86f, stiffness = 380f)
+                                val transition = when {
+                                    ultra && forward -> (slideInHorizontally(pageSpring) { it } + fadeIn(tween(200, easing = ease))) togetherWith
+                                        (slideOutHorizontally(pageSpring) { -it / 4 } + scaleOut(scaleSpring, 0.9f) + fadeOut(tween(260)))
+                                    ultra && back -> (slideInHorizontally(pageSpring) { -it / 4 } + scaleIn(scaleSpring, 0.9f) + fadeIn(tween(240, easing = ease))) togetherWith
+                                        (slideOutHorizontally(pageSpring) { it } + fadeOut(tween(260)))
+                                    ultra -> (fadeIn(tween(240, delayMillis = 40, easing = ease)) + scaleIn(scaleSpring, 0.96f)) togetherWith (fadeOut(tween(140)) + scaleOut(scaleSpring, 1.02f))
+                                    forward -> (slideInHorizontally(slide) { it } + fadeIn(tween(220, easing = ease))) togetherWith
+                                        (slideOutHorizontally(slide) { -it / 3 } + fadeOut(tween(200)))
+                                    back -> (slideInHorizontally(slide) { -it / 3 } + fadeIn(tween(240, easing = ease))) togetherWith
+                                        (slideOutHorizontally(slide) { it } + fadeOut(tween(220)))
+                                    else -> fadeIn(tween(200, delayMillis = 60, easing = ease)) togetherWith fadeOut(tween(110))
+                                }
+                                transition.apply { targetContentZIndex = if (back) -1f else 1f }.using(null)
+                            },
+                            label = "nav",
+                        ) { (route, depth) -> content(route, depth) }
+                    } else {
+                        // 动效关闭：直接切换，不保留两份页面，切换最快
+                        androidx.compose.runtime.key(current, stack.size) { content(current, stack.size) }
                     }
                 }
-                if (!ui.lowPerf) Confetti(confetti)
-                // 新手引导：第一次打开时显示，可跳过（设置 → 新手引导 可再看）
-                if (!ui.onboarded) com.deepshawn.hwcounter.ui.components.Onboarding { com.deepshawn.hwcounter.ui.theme.UiPrefsStore.update(ctx) { it.copy(onboarded = true) } }
-                com.deepshawn.hwcounter.ui.screens.CloudConflictDialog(vm)
-                com.deepshawn.hwcounter.update.UpdateHost()
             }
+            // 悬浮层：提示、预览横幅、液态玻璃底栏（不在背景层内，避免自我采样）
+            CompositionLocalProvider(com.deepshawn.hwcounter.ui.components.LocalBackdrop provides (if (capturePage) backdrop else null)) {
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    SnackbarHost(snack) { GlassSnackbar(it) }
+                    if (readOnly && nav.current !is Route.Auth && nav.current !is Route.TradeOrder) { val mem = vm.sync.isMember; PreviewBanner(mem) { if (mem) nav.tab(Route.Stats) else nav.push(Route.Auth()) } }
+                    if (topLevel) GlassTabBar(
+                        tabs = tabs.filter { !(readOnly && it.route == Route.Students) },
+                        current = current,
+                    ) { t -> if (current != t.route) { kit.haptic(); nav.tab(t.route) } }
+                }
+            }
+            if (!ui.lowPerf) Confetti(confetti)
+            // 新手引导：第一次打开时显示，可跳过（设置 → 新手引导 可再看）
+            if (!ui.onboarded) com.deepshawn.hwcounter.ui.components.Onboarding { com.deepshawn.hwcounter.ui.theme.UiPrefsStore.update(ctx) { it.copy(onboarded = true) } }
+            com.deepshawn.hwcounter.ui.screens.CloudConflictDialog(vm)
+            com.deepshawn.hwcounter.update.UpdateHost()
         }
     }
 }
@@ -355,54 +343,17 @@ fun App(vm: AppViewModel, data: AppData) {
 /** 液态玻璃底部导航：悬浮胶囊，选中项的淡色胶囊会滑动；按住底栏左右拖动即可切换页面 */
 @Composable
 private fun GlassTabBar(tabs: List<Tab>, current: Route, onSelect: (Tab) -> Unit) {
-    if (com.deepshawn.hwcounter.ui.liquid.liquidOn()) {
-        // 原生 LiquidUI 样式：标签栏
-        val sel = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0)
-        val items = androidx.compose.runtime.remember(tabs) { tabs.map { com.deepshawn.hwcounter.ui.liquid.LgTab(it.label, it.iconSel) } }
-        com.deepshawn.hwcounter.ui.liquid.LgTabBar(
-            items, sel, { i -> tabs.getOrNull(i)?.let(onSelect) },
-            Modifier.padding(horizontal = 18.dp).widthIn(max = 520.dp).fillMaxWidth(),
-        )
-        return
-    }
-    val colors = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-    val shape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
     val selected = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0)
-    com.deepshawn.hwcounter.ui.components.SlidingSegments(
-        tabs.size, selected, { i -> tabs.getOrNull(i)?.let(onSelect) },
-        Modifier.padding(horizontal = 18.dp).widthIn(max = 520.dp).fillMaxWidth().height(68.dp)
-            .glass(shape = shape, refraction = 22.dp)
-            .padding(6.dp),
-        thumb = { m -> androidx.compose.foundation.layout.Box(m.clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).background(colors.primary.copy(alpha = 0.14f))) },
-    ) { st ->
-        androidx.compose.foundation.layout.Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            tabs.forEachIndexed { i, t ->
-                val sel = i == st.hot
-                val fg = if (sel) colors.primary else colors.onSurfaceVariantSummary
-                androidx.compose.foundation.layout.Column(
-                    Modifier.weight(1f).fillMaxSize()
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
-                        .clickable(
-                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                            indication = null,
-                        ) { onSelect(t) }
-                        .semantics { this.selected = i == selected; this.role = androidx.compose.ui.semantics.Role.Tab },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
-                ) {
-                    val bump by androidx.compose.animation.core.animateFloatAsState(if (sel) 1.12f else 1f, com.deepshawn.hwcounter.ui.components.Springs.bouncy, label = "tabIcon")
-                    val tint by androidx.compose.animation.animateColorAsState(fg, label = "tabTint")
-                    Icon(if (sel) t.iconSel else t.icon, t.label, tint = tint, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = bump; scaleY = bump })
-                    Text(t.label, color = fg, fontSize = 11.sp, fontWeight = if (sel) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal)
-                }
-            }
-        }
-    }
+    val items = remember(tabs) { tabs.map { LgTab(it.label, it.icon) } }
+    LgTabBar(
+        items, selected, { i -> tabs.getOrNull(i)?.let(onSelect) },
+        Modifier.padding(horizontal = 18.dp).widthIn(max = 520.dp).fillMaxWidth(),
+    )
 }
 
 @Composable
 private fun GlassSnackbar(data: androidx.compose.material3.SnackbarData) {
-    val colors = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     androidx.compose.foundation.layout.Row(
         Modifier.padding(horizontal = 24.dp, vertical = 8.dp).widthIn(max = 520.dp)
             .glass(shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp), tint = colors.surfaceContainerHighest, refraction = 10.dp)
@@ -455,14 +406,14 @@ private fun RouteContent(route: Route, vm: AppViewModel, data: AppData) {
     }
 }
 
-private data class Tab(val route: Route, val label: String, val icon: ImageVector, val iconSel: ImageVector)
+private data class Tab(val route: Route, val label: String, val icon: ImageVector)
 
 private val tabs = listOf(
-    Tab(Route.Home, "首页", Icons.Outlined.Home, Icons.Filled.Home),
-    Tab(Route.Students, "名单", Icons.Outlined.People, Icons.Filled.People),
-    Tab(Route.Scores, "积分", Icons.Outlined.EmojiEvents, Icons.Filled.EmojiEvents),
-    Tab(Route.Stats, "统计", Icons.Outlined.Insights, Icons.Filled.Insights),
-    Tab(Route.Settings, "设置", Icons.Outlined.Settings, Icons.Filled.Settings),
+    Tab(Route.Home, "首页", Icons.Filled.Home),
+    Tab(Route.Students, "名单", Icons.Filled.People),
+    Tab(Route.Scores, "积分", Icons.Filled.EmojiEvents),
+    Tab(Route.Stats, "统计", Icons.Filled.Insights),
+    Tab(Route.Settings, "设置", Icons.Filled.Settings),
 )
 
 /** 拍照 / 相册多选 */

@@ -2,8 +2,6 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -33,7 +31,7 @@ import com.deepshawn.hwcounter.ui.liquid.Button
 import com.deepshawn.hwcounter.ui.liquid.Checkbox
 import com.deepshawn.hwcounter.ui.liquid.CircularProgressIndicator
 import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.deepshawn.hwcounter.ui.liquid.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -91,12 +89,10 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import com.deepshawn.hwcounter.ui.liquid.DatePicker
+import com.deepshawn.hwcounter.ui.liquid.CalendarNumberField
 import com.deepshawn.hwcounter.ui.liquid.DatePickerDialog as LiquidDatePickerDialog
-import com.deepshawn.hwcounter.ui.liquid.liquidOn
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -118,11 +114,9 @@ fun shareStatList(ctx: android.content.Context, c: SchoolClass, title: String, s
 /** 选择定时上传的日期和时间。 */
 @Composable
 fun ScheduleDialog(initial: Long?, onDismiss: () -> Unit, onSave: (Long?) -> Unit) {
-    val ctx = LocalContext.current
     var at by remember { mutableStateOf(initial ?: (System.currentTimeMillis() + 3_600_000)) }
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf<LocalDate?>(null) }
-    val liquid = liquidOn()
     fun today(h: Int, m: Int, addDay: Boolean) = Calendar.getInstance().apply { if (addDay) add(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m); set(Calendar.SECOND, 0) }.timeInMillis
     val now = System.currentTimeMillis()
     val quick = listOf(
@@ -140,17 +134,7 @@ fun ScheduleDialog(initial: Long?, onDismiss: () -> Unit, onSave: (Long?) -> Uni
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(fmtTime(at), fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = {
-                        if (liquid) pickDate = true
-                        else {
-                            val cal = Calendar.getInstance().apply { timeInMillis = at }
-                            DatePickerDialog(ctx, { _, y, mo, d ->
-                                TimePickerDialog(ctx, { _, h, mi ->
-                                    at = Calendar.getInstance().apply { set(y, mo, d, h, mi, 0) }.timeInMillis
-                                }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), true).show()
-                            }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).show()
-                        }
-                    }) { Text("选时间") }
+                    TextButton(onClick = { pickDate = true }) { Text("选时间") }
                 }
                 Text("到时间自动写进作业并上传到云端。App 需在后台运行；如果被系统关掉，下次打开时立即上传。", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -182,16 +166,26 @@ fun ScheduleDialog(initial: Long?, onDismiss: () -> Unit, onSave: (Long?) -> Uni
             ) { DatePicker(date) }
         }
         pickTime?.let { date ->
-            val time = rememberTimePickerState(local.hour, local.minute, is24Hour = true)
+            var hour by remember(date) { mutableStateOf(local.hour.toString().padStart(2, '0')) }
+            var minute by remember(date) { mutableStateOf(local.minute.toString().padStart(2, '0')) }
+            val validHour = hour.toIntOrNull()?.takeIf { it in 0..23 }
+            val validMinute = minute.toIntOrNull()?.takeIf { it in 0..59 }
             AlertDialog(
                 onDismissRequest = { pickTime = null },
                 title = { Text("选择时间") },
-                text = { TimeInput(time) },
+                text = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CalendarNumberField(hour, { hour = it }, "小时（0–23）", 2, Modifier.weight(1f))
+                        CalendarNumberField(minute, { minute = it }, "分钟（0–59）", 2, Modifier.weight(1f))
+                    }
+                },
                 confirmButton = {
                     TextButton(onClick = {
-                        at = date.atTime(time.hour, time.minute).atZone(zone).toInstant().toEpochMilli()
-                        pickTime = null
-                    }) { Text("确定") }
+                        if (validHour != null && validMinute != null) {
+                            at = date.atTime(validHour, validMinute).atZone(zone).toInstant().toEpochMilli()
+                            pickTime = null
+                        }
+                    }, enabled = validHour != null && validMinute != null) { Text("确定") }
                 },
                 dismissButton = { TextButton(onClick = { pickTime = null }) { Text("取消") } },
             )

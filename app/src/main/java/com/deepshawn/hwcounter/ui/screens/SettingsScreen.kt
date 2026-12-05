@@ -31,31 +31,28 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.PaddingValues
 import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
 import androidx.compose.material3.Icon
 import com.deepshawn.hwcounter.ui.liquid.IconButton
 import androidx.compose.material3.MaterialTheme
-import com.deepshawn.hwcounter.ui.components.MiuixPage
+import com.deepshawn.hwcounter.ui.components.LiquidPage
 import com.deepshawn.hwcounter.update.UpdateSettings
 import com.deepshawn.hwcounter.ui.components.group
 import com.deepshawn.hwcounter.ui.liquid.SmallTitle
 import com.deepshawn.hwcounter.ui.liquid.SuperArrow
 import com.deepshawn.hwcounter.ui.liquid.SuperDropdown
 import com.deepshawn.hwcounter.ui.liquid.SuperSwitch
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import kotlin.math.roundToInt
 import com.deepshawn.hwcounter.ui.liquid.OutlinedButton
 import com.deepshawn.hwcounter.ui.liquid.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import com.deepshawn.hwcounter.ui.liquid.Slider
 import com.deepshawn.hwcounter.ui.liquid.Switch
 import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.deepshawn.hwcounter.ui.liquid.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -97,7 +94,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.deepshawn.hwcounter.ui.liquid.LgSegmentedControl
-import com.deepshawn.hwcounter.ui.liquid.liquidOn
 
 private data class AiPreset(val name: String, val provider: String, val url: String, val model: String, val vision: Boolean = true)
 
@@ -155,7 +151,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
         "account" to "账号与云同步", "scoring" to "作业计分", "exam" to "考试计分", "settle" to "结算规则", "subjects" to "科目与加减分理由",
         "recog" to "识别引擎与 AI", "look" to "外观与体验", "data" to "数据与备份", "update" to "软件更新",
     )
-    MiuixPage(title = section?.let { titles[it] } ?: "设置", onBack = if (section != null) ({ kit.nav.pop() }) else null) {
+    LiquidPage(title = section?.let { titles[it] } ?: "设置", onBack = if (section != null) ({ kit.nav.pop() }) else null) {
         if (section == null) settingsIndex(vm, s, ui) { kit.nav.push(com.deepshawn.hwcounter.ui.Route.SettingsPage(it)) }
         // 普通用户 / 未登录预览：积分规则、科目、理由是老师的，只能查看
         if (readOnly && section in setOf("scoring", "exam", "settle", "subjects")) item(key = "ro-note") {
@@ -167,7 +163,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                 item(key = "accounts") {
                     val st by vm.sync.state.collectAsState()
                     if (st.email != null && st.member == null) Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        top.yukonga.miuix.kmp.basic.Card {
+                        com.deepshawn.hwcounter.ui.liquid.Card {
                             SuperArrow(title = "用户与邀请码", summary = "生成一次性邀请码、管理用户、发放模拟币（炒股模拟）", onClick = { kit.nav.push(com.deepshawn.hwcounter.ui.Route.Accounts) })
                         }
                     }
@@ -183,7 +179,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                         RuleRow("迟交", r.late) { v -> rules { it.copy(late = v) } }
                         if (!r.escalation.enabled) RuleRow("未交", r.missing) { v -> rules { it.copy(missing = v) } }
                         RuleRow("请假", r.leave) { v -> rules { it.copy(leave = v) } }
-                        Text("修改后所有历史作业的自动计分会立即按新规则重算；已积分重置的同学从重置分数起算。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        Text("修改后所有历史作业的自动计分会立即按新规则重算；已积分重置的同学从重置分数起算。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 group("未交连续递增扣分", key = "escalation") {
@@ -241,7 +237,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                                     setTiers(tiers + com.deepshawn.hwcounter.data.EscalationTier((last?.from ?: 0) + 2, (last?.factor ?: 1.0) + 0.5))
                                 }) { Text("＋ 添加一段") }
                                 TextButton(onClick = { esc { it.copy(tiers = com.deepshawn.hwcounter.data.MissingEscalation.DEFAULT_TIERS) } }) { Text("恢复默认分段（第 1–2 次 ×1、第 3–4 次 ×1.5、第 5 次起 ×2）") }
-                                Text("当前：${e.tiersText()}；连续未交依次扣 ${e.sample(k = 6)}", fontSize = 11.sp, lineHeight = 17.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(bottom = 6.dp))
+                                Text("当前：${e.tiersText()}；连续未交依次扣 ${e.sample(k = 6)}", fontSize = 11.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
                             }
                             RuleRow(if (e.shape == 1) "底数（第 1 次扣）" else "底数（第 1、2 次扣）", e.base) { v -> if (v >= 1) esc { it.copy(base = v) } }
                             RuleRow("累计超过几次后", e.heavyAfter.toDouble(), 1.0) { v -> if (v >= 1) esc { it.copy(heavyAfter = v.toInt()) } }
@@ -263,7 +259,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                                     "· 每次积分重置开始新一轮：连续次数和累计次数清零，底数回到 ${e.base.fmt()}\n" +
                                     (if (e.mode == 3) "· 分段倍率乘完后再按单次上限封顶；复审不合格、抄袭的倍数照常再乘\n" else "") +
                                     "· 修改后历史积分自动重算",
-                                fontSize = 11.sp, lineHeight = 17.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp),
+                                fontSize = 11.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
                             )
                         }
                     }
@@ -276,7 +272,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                     )
                     if (rv.enabled) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
                         RuleRow("扣分倍数", rv.multiplier, 0.5) { v -> if (v >= 1) rules { it.copy(review = it.review.copy(multiplier = v)) } }
-                        Text("在作业页长按同学，或多选后点「复审不合格」。改回其他状态即取消。修改后历史积分自动重算。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp))
+                        Text("在作业页长按同学，或多选后点「复审不合格」。改回其他状态即取消。修改后历史积分自动重算。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
                 group("抄袭处罚", key = "plagiarism") {
@@ -297,7 +293,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                             Text(
                                 "例：连续未交第 1 次扣 2 分，抄袭第 1 次扣 ${(2 * pg.factor(1)).fmt()}、第 2 次扣 ${(2 * pg.factor(2)).fmt()}、第 3 次扣 ${(2 * pg.factor(3)).fmt()}。\n" +
                                     "在作业页长按同学（或多选后）点「抄袭」，再选出抄了谁的；改回其他状态即取消。统计 → 抄袭 可看关系图。抄袭扣分也计入小组对抗和组长奖惩。",
-                                fontSize = 11.sp, lineHeight = 17.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp),
+                                fontSize = 11.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
                             )
                         }
                     }
@@ -337,7 +333,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                             RuleRow("每段最多 ±（0 不限）", lr.cap, 1.0) { v -> if (v >= 0) ld { it.copy(cap = v) } }
                             Text(
                                 "· 人均作业扣分 = 这一段组员作业自动扣分（未交递增、复审不合格翻倍、迟交）之和 ÷ 组员人数\n· 只对设置了组长、2 人以上的小组生效；这一段组员都请假或未登记时不计\n· 名次奖惩在 3 组以上且不并列时才有；“明显减少”指降 30% 以上，“明显增多”指升 50% 且多 2 分以上\n· 组长积分重置后重新开始计算；修改后历史积分自动重算",
-                                fontSize = 11.sp, lineHeight = 17.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp),
+                                fontSize = 11.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
                             )
                         }
                     }
@@ -372,7 +368,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                             RuleRow("考试权重 %", gr.wExam * 100, 5.0) { v -> if (v >= 0) gk { it.copy(wExam = v / 100) } }
                             Text(
                                 "· 综合分 = 交齐率 + 少扣分（人均作业扣分，扣分最多的组为 0、零扣分为 1）+ 优秀率 + 考试得分率，按权重加权；这一段没有考试或按每次作业排名时，考试权重按比例分给其他项\n· 综合分相同名次并列；最后一名只在 3 组以上时才有\n· 整组每位同学都加减（包括请假的同学）；每人积分重置后只算重置之后的段\n· 修改后历史积分自动重算",
-                                fontSize = 11.sp, lineHeight = 17.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp),
+                                fontSize = 11.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
                             )
                         }
                     }
@@ -384,7 +380,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                     val modeItems = modes.map { com.deepshawn.hwcounter.data.CreditRules.modeLabel(it) }
                     Text(
                         "信誉分 0–100，越优秀越高：交齐 25%、按时 15%、优秀 10%、连续交 10%、诚信（复审不合格、抄袭）20%、进步 5%、考试 15%。小组信誉分 = 组员平均。",
-                        fontSize = 12.sp, lineHeight = 18.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        fontSize = 12.sp, lineHeight = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                     SuperDropdown(
                         items = modeItems, selectedIndex = modes.indexOf(cr.personal).coerceAtLeast(0), title = "个人信誉分",
@@ -413,7 +409,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                             RuleRow("　很差扣分", cr.badPts, 0.5) { v -> ck { it.copy(badPts = v) } }
                             Text(
                                 "· 现在：${cr.bandsText()}，其余 0\n· 每段在这段最后一次作业时算信誉分；这一段有作业记录的同学（小组：有组员有记录）才计入\n· 只加不扣：扣分的段记 0；只扣不加：加分的段记 0；不计入：只显示信誉分，不影响积分\n· 每人积分重置后只算重置之后的段；修改后历史积分自动重算",
-                                fontSize = 11.sp, lineHeight = 17.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp),
+                                fontSize = 11.sp, lineHeight = 17.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
                             )
                         }
                     }
@@ -434,7 +430,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                         checked = s.rules.roundPoints, onCheckedChange = { v -> rules { it.copy(roundPoints = v) } }, title = "积分取整",
                         summary = "最终显示的积分取整：正分向上取整（如 98.5 显示 99），负分向下取整（如 −2.5 显示 −3）；每一笔加减分保留原值",
                     )
-                    Text("每次积分重置后重新开始计连续次数。修改后历史积分自动重算。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+                    Text("每次积分重置后重新开始计连续次数。修改后历史积分自动重算。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
                 }
                 group("计分规则通知", key = "notice") {
                     val ctx2 = androidx.compose.ui.platform.LocalContext.current
@@ -457,7 +453,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                             com.deepshawn.hwcounter.ui.liquid.TextButton("编辑分数档", onClick = { editBands = true }, modifier = Modifier.weight(1f))
                             com.deepshawn.hwcounter.ui.liquid.TextButton("恢复默认", onClick = { exam { com.deepshawn.hwcounter.data.ExamRules() } }, modifier = Modifier.weight(1f))
                         }
-                        Text("得分率落在区间内（含下限，不含上限；最高档含满分）加减对应分数。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(bottom = 8.dp))
+                        Text("得分率落在区间内（含下限，不含上限；最高档含满分）加减对应分数。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
                     }
                 }
             }
@@ -466,7 +462,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                     val st = s.rules.settlement
                     fun sr(f: (com.deepshawn.hwcounter.data.SettlementRules) -> com.deepshawn.hwcounter.data.SettlementRules) = rules { it.copy(settlement = f(it.settlement)) }
                     Column(Modifier.padding(16.dp)) {
-                        Text("按本轮交齐度（已交 + 优秀 + 迟交 ÷ 应交，请假不算应交）结算", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        Text("按本轮交齐度（已交 + 优秀 + 迟交 ÷ 应交，请假不算应交）结算", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         RuleRow("全勤（100% 无迟交）", st.perfect, 1.0) { v -> sr { it.copy(perfect = v) } }
                         RuleRow("≥95%", st.r95, 1.0) { v -> sr { it.copy(r95 = v) } }
                         RuleRow("90%–95%", st.r90, 1.0) { v -> sr { it.copy(r90 = v) } }
@@ -493,13 +489,13 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                         RuleRow("缺交度权重 %", st.wMissing * 100, 5.0) { v -> if (v >= 0) sr { it.copy(wMissing = v / 100) } }
                         RuleRow("考试权重 %", st.wExam * 100, 5.0) { v -> if (v >= 0) sr { it.copy(wExam = v / 100) } }
                         RuleRow("进步权重 %", st.wProgress * 100, 5.0) { v -> if (v >= 0) sr { it.copy(wProgress = v / 100) } }
-                        Text("各项先做小样本校正（+${st.prior.fmt()} 次全班平均），再换算成全班标准分（限制在 ±2.5）后加权；没有考试成绩时考试权重按比例分给其他项。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        Text("各项先做小样本校正（+${st.prior.fmt()} 次全班平均），再换算成全班标准分（限制在 ±2.5）后加权；没有考试成绩时考试权重按比例分给其他项。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 group("课代表", key = "repSettle") {
                     Column(Modifier.padding(16.dp)) {
                         RuleRow("课代表每次结算加", s.rules.settlement.repDelta, 1.0) { v -> rules { it.copy(settlement = it.settlement.copy(repDelta = v)) } }
-                        Text("在名单里打开同学的档案设置课代表；课代表可以同时是组长，两边的分都算。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp))
+                        Text("在名单里打开同学的档案设置课代表；课代表可以同时是组长，两边的分都算。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
             }
@@ -553,8 +549,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                         Text("学号最少位数：${s.minIdLength}", fontSize = 15.sp)
                         Spacer(Modifier.height(8.dp))
                         val change: (Float) -> Unit = { v -> vm.updateSettings { it.copy(minIdLength = v.roundToInt()) } }
-                        if (liquidOn()) Slider(s.minIdLength.toFloat(), change, valueRange = 2f..10f, steps = 7)
-                        else top.yukonga.miuix.kmp.basic.Slider(s.minIdLength.toFloat(), change, valueRange = 2f..10f, steps = 7)
+                        Slider(s.minIdLength.toFloat(), change, valueRange = 2f..10f, steps = 7)
                     }
                     SuperSwitch(checked = s.fuzzy, onCheckedChange = { v -> vm.updateSettings { it.copy(fuzzy = v) } }, title = "模糊匹配", summary = "允许 1 位误识（唯一匹配时才采纳）")
                     SuperSwitch(checked = s.matchNames, onCheckedChange = { v -> vm.updateSettings { it.copy(matchNames = v) } }, title = "姓名匹配", summary = "封面上写了姓名也能识别")
@@ -647,8 +642,8 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                             val sel = p.key == s.theme
                             Column(
                                 Modifier.width(80.dp).clip(RoundedCornerShape(16.dp))
-                                    .background(MiuixTheme.colorScheme.surfaceContainer)
-                                    .then(if (sel) Modifier.border(2.dp, MiuixTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier)
+                                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .then(if (sel) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier)
                                     .clickable { vm.updateSettings { it.copy(theme = p.key) }; kit.haptic() }
                                     .padding(8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -667,21 +662,12 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                     SuperDropdown(items = listOf("方正", "圆润", "超圆"), selectedIndex = s.shape, title = "圆角风格", onSelectedIndexChange = { i -> vm.updateSettings { it.copy(shape = i) } })
                     SuperDropdown(items = listOf("卡片", "列表", "座位", "分组"), selectedIndex = layouts.indexOf(s.layout).coerceAtLeast(0), title = "学生排版", onSelectedIndexChange = { i -> vm.updateSettings { it.copy(layout = layouts[i]) } })
                     SuperSwitch(checked = s.compact, onCheckedChange = { v -> vm.updateSettings { it.copy(compact = v) } }, title = "紧凑模式", summary = "卡片更小，一屏显示更多学生")
-                    SuperSwitch(
-                        checked = ui.native, onCheckedChange = { v -> prefs { it.copy(native = v) } },
-                        title = "原生 LiquidUI 样式",
-                        summary = "为 Android 全部页面应用 LiquidUI 样式（仅本机）",
-                    )
                 }
                 group("流畅度与动效（仅本机）", key = "perf") {
                     SuperSwitch(
                         checked = ui.perf, onCheckedChange = { v -> prefs { it.copy(perf = v, lowPerf = if (v) false else it.lowPerf) }; kit.toast(if (v) "已开启性能模式" else "已关闭性能模式") },
                         title = "性能模式",
-                        summary = when {
-                            ui.native -> "启用界面动效和液态玻璃，并使用屏幕支持的最高刷新率"
-                            ui.perf -> "已开启：弹簧翻页带纵深、卡片缩放浮现、选项滑块拉伸回弹、玻璃更强的模糊与折射（纵深 + 色散）、流动的柔光背景、屏幕最高刷新率。更耗电"
-                            else -> "默认关闭。开启后动效和液态玻璃都开到最好（需要较新的手机，更耗电）"
-                        },
+                        summary = "启用界面动效和液态玻璃，并使用屏幕支持的最高刷新率",
                     )
                     SuperSwitch(
                         checked = ui.animations, onCheckedChange = { v -> prefs { it.copy(animations = v) } },
@@ -717,7 +703,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                     SuperArrow(title = "从备份恢复", summary = "数据保存在本机，卸载前请先备份", onClick = { restore.launch(arrayOf("application/json", "*/*")) })
                     SuperArrow(
                         title = "清空所有数据", onClick = { confirmReset = true },
-                        titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.error),
+                        titleColor = MaterialTheme.colorScheme.error,
                     )
                 }
                 localBackupSection(vm, readOnly) { restoreLocal = it }
@@ -734,7 +720,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("作业通 v${BuildConfig.VERSION_NAME}", fontWeight = FontWeight.Bold)
-                Text("拍照识别 · 实时扫描 · 数本数 · 积分 · 统计", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                Text("拍照识别 · 实时扫描 · 数本数 · 积分 · 统计", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -773,7 +759,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
 private fun androidx.compose.foundation.lazy.LazyListScope.settingsIndex(vm: AppViewModel, s: com.deepshawn.hwcounter.data.Settings, ui: com.deepshawn.hwcounter.ui.theme.UiPrefs, open: (String) -> Unit) {
     item(key = "idx-account") {
         val st by vm.sync.state.collectAsStateWithLifecycle()
-        val colors = MiuixTheme.colorScheme
+        val colors = MaterialTheme.colorScheme
         com.deepshawn.hwcounter.ui.components.HCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth(), onClick = { open("account") }) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(52.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFF3482FF), Color(0xFF6E5BFF)))), contentAlignment = Alignment.Center) {
@@ -784,10 +770,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.settingsIndex(vm: App
                     Text(st.email ?: "未登录 · 预览模式", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     Text(
                         if (st.email == null) "登录后才能修改 · 三端自动同步" else "云端版本 v${st.version} · 改动自动同步",
-                        fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 2,
+                        fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 2,
                     )
                 }
-                Text("›", fontSize = 22.sp, color = colors.onSurfaceVariantSummary)
+                Text("›", fontSize = 22.sp, color = colors.onSurfaceVariant)
             }
         }
     }
@@ -836,28 +822,12 @@ private fun looksVision(model: String): Boolean {
 
 @Composable
 private fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    if (liquidOn()) {
-        LgSegmentedControl(options, selected, onSelect, Modifier.fillMaxWidth(), height = 40.dp)
-        return
-    }
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        options.forEachIndexed { i, t ->
-            SegmentedButton(selected = i == selected, onClick = { onSelect(i) }, shape = SegmentedButtonDefaults.itemShape(i, options.size)) {
-                Text(t, maxLines = 1, fontSize = 13.sp)
-            }
-        }
-    }
+    LgSegmentedControl(options, selected, onSelect, Modifier.fillMaxWidth(), height = 40.dp)
 }
 
 @Composable
 private fun SwitchRow(title: String, sub: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title)
-            if (sub != null) Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked, onChange)
-    }
+    SuperSwitch(checked, onChange, title, summary = sub, insideMargin = PaddingValues(vertical = 8.dp))
 }
 
 @Composable
@@ -889,7 +859,7 @@ private fun gapExample(e: com.deepshawn.hwcounter.data.MissingEscalation): Strin
 @Composable
 private fun HCardNote(text: String) {
     com.deepshawn.hwcounter.ui.components.HCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()) {
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.primary, modifier = Modifier.padding(14.dp))
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(14.dp))
     }
 }
 

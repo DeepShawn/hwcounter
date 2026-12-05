@@ -50,8 +50,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deepshawn.hwcounter.data.HwStatus
-import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import kotlin.math.roundToInt
 
 /** 图表里状态的固定顺序：优秀与迟交（黄/橙）永不相邻（已用色盲校验脚本验证） */
@@ -76,7 +76,7 @@ fun ChartLegend(items: List<Pair<Color, String>>, modifier: Modifier = Modifier)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(c))
                 Spacer(Modifier.width(5.dp))
-                Text(t, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceSecondary)
+                Text(t, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface)
             }
         }
     }
@@ -85,7 +85,7 @@ fun ChartLegend(items: List<Pair<Color, String>>, modifier: Modifier = Modifier)
 /** 点选后显示的数值说明行（代替悬停提示） */
 @Composable
 private fun Readout(text: String) {
-    Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(text, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /**
@@ -95,10 +95,10 @@ private fun Readout(text: String) {
 @Composable
 fun TrendLine(values: List<Float>, labels: List<String>, details: List<String>, modifier: Modifier = Modifier, height: Dp = 170.dp) {
     if (values.isEmpty()) return
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val line = colors.primary
-    val grid = colors.dividerLine
-    val muted = colors.onSurfaceVariantSummary
+    val grid = colors.outlineVariant
+    val muted = colors.onSurfaceVariant
     val grow = rememberGrow(values)
     var sel by remember(values) { mutableIntStateOf(values.lastIndex) }
     val avg = values.average().toFloat()
@@ -148,7 +148,7 @@ fun TrendLine(values: List<Float>, labels: List<String>, details: List<String>, 
 @Composable
 fun StackedColumns(columns: List<Map<HwStatus, Int>>, labels: List<String>, details: List<String>, modifier: Modifier = Modifier, height: Dp = 150.dp) {
     if (columns.isEmpty()) return
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val statusColors = ChartStatusOrder.associateWith { statusChartColor(it) }
     val grow = rememberGrow(columns)
     var sel by remember(columns) { mutableIntStateOf(columns.lastIndex) }
@@ -184,9 +184,9 @@ fun StackedColumns(columns: List<Map<HwStatus, Int>>, labels: List<String>, deta
                     top = t
                 }
             }
-            drawLine(colors.dividerLine, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+            drawLine(colors.outlineVariant, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
         }
-        AxisLabels(labels, Modifier.padding(top = 4.dp), colors.onSurfaceVariantSummary)
+        AxisLabels(labels, Modifier.padding(top = 4.dp), colors.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         ChartLegend(ChartStatusOrder.map { statusChartColor(it) to it.label })
     }
@@ -194,8 +194,8 @@ fun StackedColumns(columns: List<Map<HwStatus, Int>>, labels: List<String>, deta
 
 /** 横向条形（科目 / 星期 / 小组等）：标签和数值用正文颜色 */
 @Composable
-fun HBars(items: List<Triple<String, Float, String>>, modifier: Modifier = Modifier, color: Color = MiuixTheme.colorScheme.primary, labelWidth: Dp = 52.dp) {
-    val colors = MiuixTheme.colorScheme
+fun HBars(items: List<Triple<String, Float, String>>, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary, labelWidth: Dp = 52.dp) {
+    val colors = MaterialTheme.colorScheme
     val grow = rememberGrow(items)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items.forEach { (label, v, text) ->
@@ -204,7 +204,7 @@ fun HBars(items: List<Triple<String, Float, String>>, modifier: Modifier = Modif
                 Box(Modifier.weight(1f).height(10.dp).clip(CircleShape).background(colors.secondaryContainer)) {
                     Box(Modifier.fillMaxWidth((v * grow).coerceIn(0.015f, 1f)).height(10.dp).clip(CircleShape).background(color))
                 }
-                Text(text, Modifier.width(76.dp).padding(start = 8.dp), fontSize = 12.sp, color = colors.onSurfaceSecondary, maxLines = 1, textAlign = TextAlign.End)
+                Text(text, Modifier.width(76.dp).padding(start = 8.dp), fontSize = 12.sp, color = colors.onSurface, maxLines = 1, textAlign = TextAlign.End)
             }
         }
     }
@@ -214,24 +214,24 @@ fun HBars(items: List<Triple<String, Float, String>>, modifier: Modifier = Modif
 @Composable
 fun Histogram(bins: List<Pair<String, Int>>, modifier: Modifier = Modifier, height: Dp = 120.dp) {
     if (bins.isEmpty()) return
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val max = bins.maxOf { it.second }.coerceAtLeast(1)
     val grow = rememberGrow(bins)
     Column(modifier) {
         Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
             bins.forEach { (_, n) ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    if (n > 0) Text("$n", fontSize = 11.sp, color = colors.onSurfaceSecondary)
+                    if (n > 0) Text("$n", fontSize = 11.sp, color = colors.onSurface)
                     Box(
                         Modifier.fillMaxWidth().height(((height.value - 18) * n / max * grow).coerceAtLeast(if (n > 0) 3f else 1f).dp)
                             .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                            .background(if (n > 0) colors.primary else colors.dividerLine),
+                            .background(if (n > 0) colors.primary else colors.outlineVariant),
                     )
                 }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            bins.forEach { (label, _) -> Text(label, Modifier.weight(1f), fontSize = 9.sp, color = colors.onSurfaceVariantSummary, textAlign = TextAlign.Center, maxLines = 1) }
+            bins.forEach { (label, _) -> Text(label, Modifier.weight(1f), fontSize = 9.sp, color = colors.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1) }
         }
     }
 }
@@ -239,16 +239,16 @@ fun Histogram(bins: List<Pair<String, Int>>, modifier: Modifier = Modifier, heig
 /** 单个核心指标：大数字 + 与上一时段的变化 */
 @Composable
 fun KpiTile(label: String, value: String, delta: Float?, modifier: Modifier = Modifier, goodWhenUp: Boolean = true) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     Column(modifier.appear().glassPanel(RoundedCornerShape(18.dp)).padding(14.dp)) {
-        Text(label, fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+        Text(label, fontSize = 12.sp, color = colors.onSurfaceVariant)
         Text(animatedText(value), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = colors.onSurface)
         if (delta != null) {
             val pts = (delta * 100).roundToInt()
             val good = if (goodWhenUp) pts >= 0 else pts <= 0
             Text(
                 when { pts > 0 -> "▲ $pts 个百分点"; pts < 0 -> "▼ ${-pts} 个百分点"; else -> "持平" },
-                fontSize = 11.sp, color = if (pts == 0) colors.onSurfaceVariantSummary else if (good) Color(0xFF169B68) else Color(0xFFD93A4C),
+                fontSize = 11.sp, color = if (pts == 0) colors.onSurfaceVariant else if (good) Color(0xFF169B68) else Color(0xFFD93A4C),
             )
         } else Text(" ", fontSize = 11.sp)
     }
@@ -260,9 +260,9 @@ fun KpiTile(label: String, value: String, delta: Float?, modifier: Modifier = Mo
 @Composable
 fun ValueLine(values: List<Double>, labels: List<String>, details: List<String>, modifier: Modifier = Modifier, height: Dp = 150.dp, format: (Double) -> String = ::fmtValue) {
     if (values.isEmpty()) return
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val line = colors.primary
-    val muted = colors.onSurfaceVariantSummary
+    val muted = colors.onSurfaceVariant
     val grow = rememberGrow(values)
     var sel by remember(values) { mutableIntStateOf(values.lastIndex) }
     val lo0 = values.min(); val hi0 = values.max()
@@ -285,7 +285,7 @@ fun ValueLine(values: List<Double>, labels: List<String>, details: List<String>,
                 val p = 6.dp.toPx(); val w = size.width - p * 2; val h = size.height - p * 2
                 fun x(i: Int) = p + if (values.size == 1) w / 2 else w * i / (values.size - 1)
                 fun y(v: Double) = p + h * (1f - (((v - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f)) * grow)
-                listOf(lo, (hi + lo) / 2, hi).forEach { g -> drawLine(colors.dividerLine, Offset(p, y(g)), Offset(size.width - p, y(g)), 1.dp.toPx()) }
+                listOf(lo, (hi + lo) / 2, hi).forEach { g -> drawLine(colors.outlineVariant, Offset(p, y(g)), Offset(size.width - p, y(g)), 1.dp.toPx()) }
                 val path = Path().apply { values.forEachIndexed { i, v -> if (i == 0) moveTo(x(i), y(v)) else lineTo(x(i), y(v)) } }
                 drawPath(path, line, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 values.forEachIndexed { i, v ->
@@ -303,9 +303,9 @@ fun ValueLine(values: List<Double>, labels: List<String>, details: List<String>,
 /** 自动结论列表：彩色圆点区分“好 / 提示 / 注意” */
 @Composable
 fun InsightList(items: List<com.deepshawn.hwcounter.data.Analytics.Insight>, modifier: Modifier = Modifier) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (items.isEmpty()) Text("数据还不够多，暂时没有明显的结论。", fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
+        if (items.isEmpty()) Text("数据还不够多，暂时没有明显的结论。", fontSize = 14.sp, color = colors.onSurfaceVariant)
         items.forEach { s ->
             val c = when (s.level) {
                 com.deepshawn.hwcounter.data.Analytics.Level.GOOD -> Color(0xFF169B68)

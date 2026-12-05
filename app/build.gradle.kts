@@ -13,8 +13,8 @@ android {
         applicationId = "com.deepshawn.hwcounter"
         minSdk = 26
         targetSdk = 35
-        versionCode = 67
-        versionName = "2.30.0"
+        versionCode = 68
+        versionName = "2.31.0"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }
@@ -104,8 +104,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation")
 
-    // HyperOS 风格组件库 + Liquid Glass 液态玻璃（背景模糊/折射）
-    implementation("top.yukonga.miuix.kmp:miuix-android:0.8.8")
+    // LiquidUI native optics sample the Compose backdrop.
     // 纯线条图标（Lucide）：界面不用 emoji
     implementation("com.composables:icons-lucide-cmp:2.2.1")
     implementation("io.github.kyant0:backdrop:1.0.6")

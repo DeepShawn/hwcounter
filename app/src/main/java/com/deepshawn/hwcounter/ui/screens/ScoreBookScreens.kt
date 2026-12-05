@@ -68,7 +68,7 @@ import com.deepshawn.hwcounter.ui.components.HCard
 import com.deepshawn.hwcounter.ui.components.HTabs
 import com.deepshawn.hwcounter.ui.components.HyperDialog
 import com.deepshawn.hwcounter.ui.components.LocalBottomInset
-import com.deepshawn.hwcounter.ui.components.MiuixPage
+import com.deepshawn.hwcounter.ui.components.LiquidPage
 import com.deepshawn.hwcounter.ui.components.NumberDialog
 import com.deepshawn.hwcounter.ui.components.SheetAction
 import com.deepshawn.hwcounter.ui.components.glass
@@ -77,13 +77,12 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import com.deepshawn.hwcounter.ui.liquid.MiuixIconButton as IconButton
+import androidx.compose.material3.Icon
+import com.deepshawn.hwcounter.ui.liquid.IconButton
 import com.deepshawn.hwcounter.ui.liquid.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.MaterialTheme
 
 private val GOOD = Color(0xFF169B68)
 private val BAD = Color(0xFFE5384D)
@@ -107,7 +106,7 @@ fun shareRulesNotice(ctx: Context, c: SchoolClass, rules: ScoreRules) = share(ct
 fun LedgerScreen(vm: AppViewModel, data: AppData, studentId: String?) {
     val kit = LocalKit.current
     val ctx = LocalContext.current
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val c = vm.currentClass(data) ?: run { EmptyState("🧾", "还没有班级", ""); return }
     val rules = data.settings.rules
     var who by rememberSaveable { mutableStateOf(studentId) }
@@ -133,7 +132,7 @@ fun LedgerScreen(vm: AppViewModel, data: AppData, studentId: String?) {
         (from?.let { " · ${fmtDay(it)} 起" } ?: "")
     val df = remember { SimpleDateFormat("M/d", Locale.CHINA) }
 
-    MiuixPage(
+    LiquidPage(
         title = "积分流水", onBack = { kit.nav.pop() },
         actions = { IconButton(onClick = { exporting = true }, modifier = Modifier.padding(end = 16.dp)) { Icon(Icons.Filled.IosShare, "导出", tint = colors.onSurface) } },
         swipe = Triple(6, kind) { kind = it },
@@ -144,7 +143,7 @@ fun LedgerScreen(vm: AppViewModel, data: AppData, studentId: String?) {
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.secondaryContainer).clickable { pickWho = true }.padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("学生", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                    Text("学生", fontSize = 13.sp, color = colors.onSurfaceVariant)
                     Spacer(Modifier.width(10.dp))
                     Text(whoName, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     Text("切换 ›", fontSize = 13.sp, color = colors.primary)
@@ -159,11 +158,11 @@ fun LedgerScreen(vm: AppViewModel, data: AppData, studentId: String?) {
                     listOf("记录" to "${rows.size} 条", "加分" to "+${plus.fmt()}", "扣分" to minus.fmt(), "净变化" to (plus + minus).signed().let { if (plus + minus == 0.0) "0" else it }).forEach { (l, v) ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(v, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = when (l) { "加分" -> GOOD; "扣分" -> BAD; else -> colors.onSurface })
-                            Text(l, fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                            Text(l, fontSize = 11.sp, color = colors.onSurfaceVariant)
                         }
                     }
                 }
-                Text("只统计计入当前积分的记录；重置之前的记录标“不计入”。", fontSize = 11.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+                Text("只统计计入当前积分的记录；重置之前的记录标“不计入”。", fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
             }
         }
         if (rows.isEmpty()) item { EmptyState("🧾", "没有符合条件的记录", "换个类型或时间范围看看") }
@@ -179,18 +178,18 @@ fun LedgerScreen(vm: AppViewModel, data: AppData, studentId: String?) {
                             Ledger.kindLabel[r.kind] ?: "", fontSize = 10.sp, color = colors.primary,
                             modifier = Modifier.clip(CircleShape).background(colors.primary.copy(alpha = 0.10f)).padding(horizontal = 6.dp, vertical = 1.dp),
                         )
-                        if (!r.counted) Text("  不计入", fontSize = 10.sp, color = colors.onSurfaceVariantSummary)
+                        if (!r.counted) Text("  不计入", fontSize = 10.sp, color = colors.onSurfaceVariant)
                     }
                     Text(
                         if (who == null && r.kind == LedgerRow.Kind.RECHARGE) r.title.substringBefore("（原") + "（全班）" else r.title,
-                        fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (r.counted) colors.onSurface else colors.onSurfaceVariantSummary,
+                        fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (r.counted) colors.onSurface else colors.onSurfaceVariant,
                     )
-                    Text(df.format(Date(r.time)), fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                    Text(df.format(Date(r.time)), fontSize = 11.sp, color = colors.onSurfaceVariant)
                 }
                 Text(
                     if (r.kind == LedgerRow.Kind.RECHARGE) "重置" else r.delta.signed().let { if (r.delta == 0.0) "0" else it },
                     fontWeight = FontWeight.Bold, fontSize = 17.sp,
-                    color = if (!r.counted) colors.onSurfaceVariantSummary else if (r.delta > 0) GOOD else if (r.delta < 0) BAD else colors.onSurfaceSecondary,
+                    color = if (!r.counted) colors.onSurfaceVariant else if (r.delta > 0) GOOD else if (r.delta < 0) BAD else colors.onSurface,
                 )
             }
         }
@@ -216,7 +215,7 @@ fun LedgerScreen(vm: AppViewModel, data: AppData, studentId: String?) {
 fun SettlementScreen(vm: AppViewModel, data: AppData) {
     val kit = LocalKit.current
     val ctx = LocalContext.current
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val c = vm.currentClass(data) ?: run { EmptyState("🧾", "还没有班级", ""); return }
     val readOnly by vm.readOnly.collectAsState()
     val rules = data.settings.rules
@@ -235,7 +234,7 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
     val already = c.settlements.lastOrNull { it.roundStart == preview.roundStart && it.resetId == null }
     val roundAssignments = remember(c, preview) { c.assignments.count { a -> (preview.roundStart == null || a.createdAt >= preview.roundStart) } }
 
-    MiuixPage(
+    LiquidPage(
         title = "结算", onBack = { kit.nav.pop() },
         extraBottom = if (readOnly) 0.dp else 90.dp,
         floating = {
@@ -246,9 +245,9 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
             ) {
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text("结算 ${done.size} 人 · 合计 ${done.sumOf { it.delta }.signed()}", fontWeight = FontWeight.SemiBold)
-                    Text(if (newRound) "结算后开始新一轮（重置为 ${target.fmt()} 分）" else "只结算，不重置", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                    Text(if (newRound) "结算后开始新一轮（重置为 ${target.fmt()} 分）" else "只结算，不重置", fontSize = 12.sp, color = colors.onSurfaceVariant)
                 }
-                TextButton("确认结算", onClick = { confirm = true }, colors = ButtonDefaults.textButtonColorsPrimary(), minHeight = 38.dp, insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp))
+                TextButton("确认结算", onClick = { confirm = true }, primary = true, minHeight = 38.dp, insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp))
             }
         },
     ) {
@@ -256,12 +255,12 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
             HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("本轮：" + (preview.roundStart?.let { "${fmtDay(it)} 起" } ?: "有记录以来") + " · $roundAssignments 次作业", fontWeight = FontWeight.SemiBold)
-                    Text("按交齐度与缺交度结算：全勤 ${rules.settlement.perfect.signed()}，≥95% ${rules.settlement.r95.signed()}，90–95% ${rules.settlement.r90.signed()}，70–80% ${rules.settlement.r70.signed()}，<70% ${rules.settlement.below.signed()}；另有缺交扣分、进步奖、小组奖" + (if (rules.settlement.spreadEnabled) "，以及按综合表现指数的区分度加减分（最多 ±${rules.settlement.spreadCap.fmt()}）" else "") + "。规则可在设置中修改。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                    Text("按交齐度与缺交度结算：全勤 ${rules.settlement.perfect.signed()}，≥95% ${rules.settlement.r95.signed()}，90–95% ${rules.settlement.r90.signed()}，70–80% ${rules.settlement.r70.signed()}，<70% ${rules.settlement.below.signed()}；另有缺交扣分、进步奖、小组奖" + (if (rules.settlement.spreadEnabled) "，以及按综合表现指数的区分度加减分（最多 ±${rules.settlement.spreadCap.fmt()}）" else "") + "。规则可在设置中修改。", fontSize = 12.sp, color = colors.onSurfaceVariant)
                     Row(Modifier.padding(top = 6.dp)) {
                         listOf("加分" to done.count { it.delta > 0 }, "不变" to done.count { it.delta == 0.0 }, "扣分" to done.count { it.delta < 0 }, "不结算" to lines.count { it.skipped }).forEach { (l, n) ->
                             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("$n", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = when (l) { "加分" -> GOOD; "扣分" -> BAD; else -> colors.onSurface })
-                                Text("$l（人）", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                                Text("$l（人）", fontSize = 11.sp, color = colors.onSurfaceVariant)
                             }
                         }
                     }
@@ -290,11 +289,11 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(s.name, fontWeight = FontWeight.Medium, fontSize = 15.sp)
-                    Text("交齐 ${(l.rate * 100).toInt()}% · 应交 ${l.expected} · 缺交 ${l.missing}" + (if (l.longestMissing >= 2) " · 连缺 ${l.longestMissing}" else "") + (if (l.late > 0) " · 迟交 ${l.late}" else "") + (l.index?.let { " · 指数 ${"%+.2f".format(it)}（第 ${l.rank} 名）" } ?: ""), fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
-                    Text(l.reasons.joinToString("；"), fontSize = 11.sp, color = colors.onSurfaceSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text("交齐 ${(l.rate * 100).toInt()}% · 应交 ${l.expected} · 缺交 ${l.missing}" + (if (l.longestMissing >= 2) " · 连缺 ${l.longestMissing}" else "") + (if (l.late > 0) " · 迟交 ${l.late}" else "") + (l.index?.let { " · 指数 ${"%+.2f".format(it)}（第 ${l.rank} 名）" } ?: ""), fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    Text(l.reasons.joinToString("；"), fontSize = 11.sp, color = colors.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
                 Text(if (l.skipped) "不结算" else if (l.delta == 0.0) "0" else l.delta.signed(), fontWeight = FontWeight.Bold, fontSize = if (l.skipped) 13.sp else 19.sp,
-                    color = if (l.skipped) colors.onSurfaceVariantSummary else if (l.delta > 0) GOOD else if (l.delta < 0) BAD else colors.onSurfaceSecondary)
+                    color = if (l.skipped) colors.onSurfaceVariant else if (l.delta > 0) GOOD else if (l.delta < 0) BAD else colors.onSurface)
             }
         }
         if (c.settlements.isNotEmpty()) {
@@ -305,7 +304,7 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
                 Row(Modifier.listCell(i, hist.size).clickable { exportFor = s }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(s.title, fontWeight = FontWeight.Medium, fontSize = 15.sp)
-                        Text("${fmtStamp(s.time)} · ${ok.size} 人 · 合计 ${ok.sumOf { it.delta }.signed()}" + if (s.resetId != null) " · 已开始新一轮" else "", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                        Text("${fmtStamp(s.time)} · ${ok.size} 人 · 合计 ${ok.sumOf { it.delta }.signed()}" + if (s.resetId != null) " · 已开始新一轮" else "", fontSize = 12.sp, color = colors.onSurfaceVariant)
                     }
                     Text("导出 / 撤销 ›", fontSize = 12.sp, color = colors.primary)
                 }
@@ -354,7 +353,7 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
 fun SettleRegisterScreen(vm: AppViewModel, data: AppData, settlementId: String) {
     val kit = LocalKit.current
     val ctx = LocalContext.current
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val c = vm.currentClass(data) ?: return
     val s = c.settlements.firstOrNull { it.id == settlementId } ?: run { EmptyState("🧾", "找不到这次结算", "可能已被撤销"); return }
     val rules = data.settings.rules
@@ -365,7 +364,7 @@ fun SettleRegisterScreen(vm: AppViewModel, data: AppData, settlementId: String) 
         appendLine("学号\t姓名\t结算分\t当前积分")
         students.forEach { st -> val l = lines[st.id]; appendLine("${st.no}\t${st.name}\t${if (l == null || l.skipped) "" else l.delta.signed()}\t${(scores[st.id] ?: 0.0).fmt()}") }
     }.trimEnd()
-    MiuixPage(
+    LiquidPage(
         title = "积分登记表", onBack = { kit.nav.pop() },
         actions = { IconButton(onClick = {
             share(ctx, c, "积分登记表", false) { out ->
@@ -384,12 +383,12 @@ fun SettleRegisterScreen(vm: AppViewModel, data: AppData, settlementId: String) 
             HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${s.title} · ${fmtStamp(s.time)}", fontWeight = FontWeight.SemiBold)
-                    Text("按学号排列，右侧为结算后的当前积分（已取整）。" + if (s.resetId != null) "本次结算后已开始新一轮，积分 = 新一轮起始分 + 结算分。" else "", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                    Text("按学号排列，右侧为结算后的当前积分（已取整）。" + if (s.resetId != null) "本次结算后已开始新一轮，积分 = 新一轮起始分 + 结算分。" else "", fontSize = 12.sp, color = colors.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TextButton("复制全部", onClick = {
                             (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("积分登记表", registerText()))
                             kit.toast("已复制，可直接粘贴到 Excel")
-                        }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+                        }, modifier = Modifier.weight(1f), primary = true)
                         TextButton("完成", onClick = { kit.nav.pop() }, modifier = Modifier.weight(1f))
                     }
                 }
@@ -397,10 +396,10 @@ fun SettleRegisterScreen(vm: AppViewModel, data: AppData, settlementId: String) 
         }
         item(key = "cols") {
             Row(Modifier.padding(start = 28.dp, end = 28.dp, top = 14.dp, bottom = 6.dp)) {
-                Text("学号", Modifier.weight(1.2f), fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
-                Text("姓名", Modifier.weight(1.2f), fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
-                Text("结算", Modifier.weight(0.8f), fontSize = 12.sp, color = colors.onSurfaceVariantSummary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
-                Text("积分", Modifier.weight(0.9f), fontSize = 12.sp, color = colors.onSurfaceVariantSummary, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Text("学号", Modifier.weight(1.2f), fontSize = 12.sp, color = colors.onSurfaceVariant)
+                Text("姓名", Modifier.weight(1.2f), fontSize = 12.sp, color = colors.onSurfaceVariant)
+                Text("结算", Modifier.weight(0.8f), fontSize = 12.sp, color = colors.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Text("积分", Modifier.weight(0.9f), fontSize = 12.sp, color = colors.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }
         }
         itemsIndexed(students, key = { _, st -> "r" + st.id }) { i, st ->
@@ -414,7 +413,7 @@ fun SettleRegisterScreen(vm: AppViewModel, data: AppData, settlementId: String) 
                 Text(
                     if (l == null || l.skipped) "—" else if (l.delta == 0.0) "0" else l.delta.signed(), Modifier.weight(0.8f), fontSize = 15.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                    color = if (l == null || l.skipped) colors.onSurfaceVariantSummary else if (l.delta > 0) GOOD else if (l.delta < 0) BAD else colors.onSurfaceSecondary,
+                    color = if (l == null || l.skipped) colors.onSurfaceVariant else if (l.delta > 0) GOOD else if (l.delta < 0) BAD else colors.onSurface,
                 )
                 Text((scores[st.id] ?: 0.0).fmt(), Modifier.weight(0.9f), fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = androidx.compose.ui.text.style.TextAlign.End)
             }

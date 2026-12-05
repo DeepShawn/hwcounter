@@ -30,13 +30,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import com.deepshawn.hwcounter.ui.liquid.SuperArrow
 import com.deepshawn.hwcounter.ui.liquid.SuperDialog
 import com.deepshawn.hwcounter.ui.liquid.SuperSwitch
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.MaterialTheme
 import kotlin.math.roundToInt
 
 private fun mb(bytes: Long) = if (bytes <= 0) "" else "%.1f MB".format(bytes / 1048576.0)
@@ -62,7 +61,7 @@ fun UpdateDialog() {
     val scope = rememberCoroutineScope()
     val shown = Updater.prompt != null
     val st = Updater.status
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val release = when (st) {
         is Updater.Status.Available -> st.release
         is Updater.Status.Downloading -> st.release
@@ -80,7 +79,7 @@ fun UpdateDialog() {
             if (release != null && release.notes.isNotBlank()) {
                 Text(
                     release.notes.lines().filterNot { it.startsWith("### ") }.joinToString("\n").trim(),
-                    fontSize = 13.sp, color = colors.onSurfaceVariantSummary,
+                    fontSize = 13.sp, color = colors.onSurfaceVariant,
                     modifier = Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
                 )
             }
@@ -88,7 +87,7 @@ fun UpdateDialog() {
                 is Updater.Status.Downloading -> {
                     Spacer(Modifier.height(12.dp))
                     LinearProgressIndicator(progress = { st.progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape))
-                    Text("正在下载 ${(st.progress * 100).roundToInt()}%，可以关掉弹窗，下载好会再提示", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp))
+                    Text("正在下载 ${(st.progress * 100).roundToInt()}%，可以关掉弹窗，下载好会再提示", fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 }
                 is Updater.Status.Failed -> Text(st.message, fontSize = 12.sp, color = colors.error, modifier = Modifier.padding(top = 10.dp))
                 else -> {}
@@ -104,7 +103,7 @@ fun UpdateDialog() {
                         else -> "下载更新"
                     },
                     enabled = st !is Updater.Status.Downloading,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    primary = true,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         when (st) {

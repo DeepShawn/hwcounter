@@ -72,7 +72,7 @@ import com.deepshawn.hwcounter.ui.components.Chip2
 import com.deepshawn.hwcounter.ui.components.EmptyState
 import com.deepshawn.hwcounter.ui.components.HCard
 import com.deepshawn.hwcounter.ui.components.HTabs
-import com.deepshawn.hwcounter.ui.components.MiuixPage
+import com.deepshawn.hwcounter.ui.components.LiquidPage
 import com.deepshawn.hwcounter.ui.components.group
 import com.deepshawn.hwcounter.ui.components.listCell
 import com.deepshawn.hwcounter.ui.components.motionOn
@@ -81,10 +81,9 @@ import com.deepshawn.hwcounter.ui.theme.UiPrefsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.deepshawn.hwcounter.ui.liquid.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.MaterialTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -203,7 +202,7 @@ private fun candleLabel(k: AttentionStock.Candle): String {
 /** 价格 + 涨跌（拖动图表时显示所选那根 K 线） */
 @Composable
 private fun QuoteHeader(q: AttentionStock.Quote, sel: Int?, span: AttentionStock.Span, sc: StockColors) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val k = sel?.let { q.candles.getOrNull(it) }
     val value = k?.close ?: q.last
     val change = value - q.base
@@ -213,7 +212,7 @@ private fun QuoteHeader(q: AttentionStock.Quote, sel: Int?, span: AttentionStock
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${s2(change)} ($pct)", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = sc.of(change))
             Spacer(Modifier.width(8.dp))
-            Text(if (k != null) candleLabel(k) else "近${span.label}", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+            Text(if (k != null) candleLabel(k) else "近${span.label}", fontSize = 13.sp, color = colors.onSurfaceVariant)
         }
     }
 }
@@ -221,13 +220,13 @@ private fun QuoteHeader(q: AttentionStock.Quote, sel: Int?, span: AttentionStock
 /** 行情图：走势（面积线）或 K 线，下面是成交量；左右拖动查看每一根 */
 @Composable
 private fun StockChart(q: AttentionStock.Quote, kline: Boolean, sc: StockColors, sel: Int?, onSel: (Int?) -> Unit, height: Dp = 190.dp) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val n = q.candles.size
     if (n == 0) return
     val selNow by rememberUpdatedState(sel)
     val lineColor = sc.of(q.change)
-    val muted = colors.onSurfaceVariantSummary
-    val grid = colors.dividerLine
+    val muted = colors.onSurfaceVariant
+    val grid = colors.outlineVariant
     var lo = minOf(q.low, q.base); var hi = maxOf(q.high, q.base)
     if (hi - lo < 2) { val m = (hi + lo) / 2; lo = m - 1; hi = m + 1 }
     val padV = (hi - lo) * 0.08
@@ -321,19 +320,19 @@ private fun StockChart(q: AttentionStock.Quote, kline: Boolean, sc: StockColors,
 /** 关键数据：两列 */
 @Composable
 private fun KeyStats(items: List<Pair<String, String>>) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     Column {
         items.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 row.forEach { (k, v) ->
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Text(k, fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.weight(1f), maxLines = 1)
+                        Text(k, fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1)
                         Text(v, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                     }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.dividerLine))
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(colors.outlineVariant))
         }
     }
 }
@@ -354,7 +353,7 @@ private fun ChartToggles(ui: StockUi) {
 /** 列表右侧的小走势线：虚线为区间开盘 */
 @Composable
 private fun MiniChart(q: AttentionStock.Quote, color: Color, modifier: Modifier) {
-    val muted = MiuixTheme.colorScheme.onSurfaceVariantSummary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val pts = q.closes
     if (pts.size < 2) return
     Canvas(modifier) {
@@ -386,7 +385,7 @@ private fun Pill(q: AttentionStock.Quote, level: StockInfo?, ui: StockUi, sc: St
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TickerTape(c: SchoolClass, b: AttentionStock.Board, sc: StockColors, code: String = "ATTN", onOpen: (String) -> Unit) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val items = c.students.mapNotNull { s -> b.stocks[s.id]?.let { s to it } }.sortedByDescending { abs(it.second.change) }.take(20)
     if (items.isEmpty()) return
     val mod = if (motionOn() && android.os.Build.FINGERPRINT != "robolectric") Modifier.basicMarquee(iterations = Int.MAX_VALUE, velocity = 36.dp) else Modifier.horizontalScroll(rememberScrollState())
@@ -395,7 +394,7 @@ private fun TickerTape(c: SchoolClass, b: AttentionStock.Board, sc: StockColors,
             Spacer(Modifier.width(14.dp))
             Row(if (s != null) Modifier.clickable { onOpen(s.id) } else Modifier, verticalAlignment = Alignment.CenterVertically) {
             Text(t, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            if (s != null) { Spacer(Modifier.width(3.dp)); Text(s.name, fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1) }
+            if (s != null) { Spacer(Modifier.width(3.dp)); Text(s.name, fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 1) }
             Spacer(Modifier.width(5.dp))
             Text(p2(q.last), fontSize = 12.sp, maxLines = 1)
             Spacer(Modifier.width(4.dp))
@@ -433,20 +432,20 @@ fun LazyListScope.stockSections(
         r.student.id to StockInfo(r.index.takeIf { r.hasData }, r.level.label, creditColor(r.level), r.weak.firstOrNull()?.label?.let { "${it}偏弱" } ?: r.strong.firstOrNull()?.label?.let { "${it}好" })
     } else attention.associate { a -> a.student.id to StockInfo(a.index, a.level.label, levelColor(a.level), a.top.firstOrNull()?.label) }
     item(key = "stk-span") { HTabs(spans.map { it.label }, spans.indexOf(ui.span), { ui.span = spans[it] }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), height = 36.dp) }
-    if (board == null) { item(key = "stk-loading") { Text("正在计算行情…", Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center, color = MiuixTheme.colorScheme.onSurfaceVariantSummary) }; return }
+    if (board == null) { item(key = "stk-loading") { Text("正在计算行情…", Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) }; return }
     item(key = "stk-tape") { Column(Modifier.padding(vertical = 6.dp)) { TickerTape(c, board, stockColors(), code, onOpen) } }
     item(key = "stk-market") {
         val sc = stockColors()
-        val colors = MiuixTheme.colorScheme
+        val colors = MaterialTheme.colorScheme
         var sel by remember(board) { mutableStateOf<Int?>(null) }
         HCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(code, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(Modifier.width(6.dp))
-                    Text(if (isCredit) "信誉指数 · 全班平均" else "关注指数 · 全班平均", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                    Text(if (isCredit) "信誉指数 · 全班平均" else "关注指数 · 全班平均", fontSize = 13.sp, color = colors.onSurfaceVariant)
                     Spacer(Modifier.weight(1f))
-                    if (board.span != ui.span) Text("计算中…", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                    if (board.span != ui.span) Text("计算中…", fontSize = 11.sp, color = colors.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(6.dp))
                 QuoteHeader(board.market, sel, board.span, sc)
@@ -464,7 +463,7 @@ fun LazyListScope.stockSections(
                 )
                 Text(
                     if (isCredit) "信誉分越高越好：由交齐、按时、优秀、连续交、诚信（复审、抄袭）、进步、考试加权算出，上涨表示在变好。成交量为这段时间的记录条数（作业登记、考试成绩）。"
-                    else "指数越高越需要关注：上涨表示情况变差，下跌表示在好转。成交量为这段时间的记录条数（作业登记、加减分、考试成绩）。", fontSize = 11.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 8.dp))
+                    else "指数越高越需要关注：上涨表示情况变差，下跌表示在好转。成交量为这段时间的记录条数（作业登记、加减分、考试成绩）。", fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }
@@ -477,7 +476,7 @@ fun LazyListScope.stockSections(
                 HCard(Modifier.weight(1f)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        if (list.isEmpty()) Text("无", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        if (list.isEmpty()) Text("无", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         list.take(3).forEach { (s, q) ->
                             Row(Modifier.fillMaxWidth().clickable { onOpen(s.id) }, verticalAlignment = Alignment.CenterVertically) {
                                 Text(s.name, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -508,14 +507,14 @@ fun LazyListScope.stockSections(
     itemsIndexed(rows, key = { _, r -> "stk" + r.first.id }) { i, (s, q, a) ->
         val metric = if (isCredit) 1 else 0
         val sc = stockColors()
-        val colors = MiuixTheme.colorScheme
+        val colors = MaterialTheme.colorScheme
         Row(
             Modifier.listCell(i, rows.size).clickable { onOpen(s.id + "#" + metric) }.padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 Text(ticker(s), fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
-                Text(s.name + (a?.reason?.let { " · $it" } ?: ""), fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(s.name + (a?.reason?.let { " · $it" } ?: ""), fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             MiniChart(q, sc.of(q.change), Modifier.width(70.dp).height(30.dp))
             Spacer(Modifier.width(12.dp))
@@ -533,7 +532,7 @@ fun LazyListScope.stockSections(
 @Composable
 fun StockDetailScreen(vm: AppViewModel, data: AppData, studentId: String, metric: Int = 0) {
     val kit = LocalKit.current
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val c = vm.currentClass(data) ?: return
     val rules = data.settings.rules
     val ui = rememberStockUi()
@@ -552,17 +551,17 @@ fun StockDetailScreen(vm: AppViewModel, data: AppData, studentId: String, metric
     var sel by remember(board) { mutableStateOf<Int?>(null) }
     val q = board?.stocks?.get(studentId)
 
-    MiuixPage(title = ticker(s), largeTitle = "${ticker(s)} ${s.name}", onBack = { kit.nav.pop() }) {
+    LiquidPage(title = ticker(s), largeTitle = "${ticker(s)} ${s.name}", onBack = { kit.nav.pop() }) {
         item(key = "quote") {
             HCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text((if (isCredit) "信誉分 · " else "关注度 · ") + s.name, fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                        Text((if (isCredit) "信誉分 · " else "关注度 · ") + s.name, fontSize = 13.sp, color = colors.onSurfaceVariant)
                         Spacer(Modifier.width(6.dp))
                         val col = lvColor
                         Text(lvLabel, fontSize = 10.sp, color = col, modifier = Modifier.clip(CircleShape).background(col.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp))
                         Spacer(Modifier.weight(1f))
-                        if (board != null && board.span != ui.span) Text("计算中…", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                        if (board != null && board.span != ui.span) Text("计算中…", fontSize = 11.sp, color = colors.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(6.dp))
                     if (q == null) Text(p2(idxNow), fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
@@ -570,7 +569,7 @@ fun StockDetailScreen(vm: AppViewModel, data: AppData, studentId: String, metric
                     Spacer(Modifier.height(8.dp))
                     HTabs(spans.map { it.label }, spans.indexOf(ui.span), { ui.span = spans[it] }, height = 34.dp)
                     ChartToggles(ui)
-                    if (q == null) Text("正在计算行情…", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = colors.onSurfaceVariantSummary)
+                    if (q == null) Text("正在计算行情…", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
                     else StockChart(q, ui.kline, sc, sel, { sel = it })
                 }
             }
@@ -594,17 +593,17 @@ fun StockDetailScreen(vm: AppViewModel, data: AppData, studentId: String, metric
         }
         if (isCredit) group("成分 · 信誉分构成（越高越好）", key = "cparts") {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (cr == null || !cr.hasData) Text("还没有作业记录和考试成绩", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                if (cr == null || !cr.hasData) Text("还没有作业记录和考试成绩", fontSize = 13.sp, color = colors.onSurfaceVariant)
                 cr?.parts?.sortedByDescending { it.weight }?.forEach { p ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(p.label, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                            Text(p.detail, fontSize = 11.sp, color = colors.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(p.detail, fontSize = 11.sp, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(8.dp))
                         Column(horizontalAlignment = Alignment.End) {
                             Text("${(p.value * 100).roundToInt()}%", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, fontFamily = FontFamily.Monospace, color = if (p.value >= 0.9) Color(0xFF16A34A) else if (p.value < 0.6) Color(0xFFDC2626) else colors.onSurface)
-                            Text("权重 ${(p.weight * 100).roundToInt()}% · ${p2(p.points)} 分", fontSize = 10.sp, color = colors.onSurfaceVariantSummary)
+                            Text("权重 ${(p.weight * 100).roundToInt()}% · ${p2(p.points)} 分", fontSize = 10.sp, color = colors.onSurfaceVariant)
                         }
                     }
                 }
@@ -616,12 +615,12 @@ fun StockDetailScreen(vm: AppViewModel, data: AppData, studentId: String, metric
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(p.label, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                            Text(p.detail, fontSize = 11.sp, color = colors.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(p.detail, fontSize = 11.sp, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Spacer(Modifier.width(8.dp))
                         Column(horizontalAlignment = Alignment.End) {
                             Text(p2(p.points), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
-                            Text("权重 ${(p.weight * 100).roundToInt()}%", fontSize = 10.sp, color = colors.onSurfaceVariantSummary)
+                            Text("权重 ${(p.weight * 100).roundToInt()}%", fontSize = 10.sp, color = colors.onSurfaceVariant)
                         }
                     }
                 }
@@ -632,7 +631,7 @@ fun StockDetailScreen(vm: AppViewModel, data: AppData, studentId: String, metric
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                         listOf("日期" to 1.6f, "开盘" to 1f, "收盘" to 1f, "涨跌" to 1f, "成交" to 0.8f).forEach { (t, w) ->
-                            Text(t, Modifier.weight(w), fontSize = 11.sp, color = colors.onSurfaceVariantSummary, textAlign = if (t == "日期") TextAlign.Start else TextAlign.End)
+                            Text(t, Modifier.weight(w), fontSize = 11.sp, color = colors.onSurfaceVariant, textAlign = if (t == "日期") TextAlign.Start else TextAlign.End)
                         }
                     }
                     q.candles.asReversed().take(14).forEach { k ->
@@ -651,7 +650,7 @@ fun StockDetailScreen(vm: AppViewModel, data: AppData, studentId: String, metric
             TextButton(
                 "查看完整个人分析", onClick = { kit.nav.push(Route.Personal(studentId)) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
+                primary = true,
             )
         }
     }
@@ -676,19 +675,19 @@ fun LazyListScope.groupStockSections(c: SchoolClass, board: AttentionStock.Board
     val (gcode, gtitle, gnote) = groupMeta(metric)
     if (groupsOf(c).isEmpty()) { item(key = "gst-empty") { EmptyState("👥", "还没有小组", "在名单里给同学填写小组（每组至少 2 人）") }; return }
     item(key = "gst-span") { HTabs(spans.map { it.label }, spans.indexOf(ui.span), { ui.span = spans[it] }, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), height = 36.dp) }
-    if (board == null) { item(key = "gst-loading") { Text("正在计算行情…", Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center, color = MiuixTheme.colorScheme.onSurfaceVariantSummary) }; return }
+    if (board == null) { item(key = "gst-loading") { Text("正在计算行情…", Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) }; return }
     item(key = "gst-market") {
         val sc = stockColors()
-        val colors = MiuixTheme.colorScheme
+        val colors = MaterialTheme.colorScheme
         var sel by remember(board) { mutableStateOf<Int?>(null) }
         HCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(gcode, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(Modifier.width(6.dp))
-                    Text(gtitle, fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                    Text(gtitle, fontSize = 13.sp, color = colors.onSurfaceVariant)
                     Spacer(Modifier.weight(1f))
-                    if (board.span != ui.span) Text("计算中…", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                    if (board.span != ui.span) Text("计算中…", fontSize = 11.sp, color = colors.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(6.dp))
                 QuoteHeader(board.market, sel, board.span, sc)
@@ -704,7 +703,7 @@ fun LazyListScope.groupStockSections(c: SchoolClass, board: AttentionStock.Board
                         "上涨" to "${board.up} 组", "下跌" to "${board.down} 组",
                     ),
                 )
-                Text(gnote, fontSize = 11.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 8.dp))
+                Text(gnote, fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             }
         }
     }
@@ -713,13 +712,13 @@ fun LazyListScope.groupStockSections(c: SchoolClass, board: AttentionStock.Board
     val rows = board.stocks.entries.sortedWith(compareByDescending<Map.Entry<String, AttentionStock.Quote>> { it.value.last }.thenBy { it.key })
     itemsIndexed(rows, key = { _, e -> "gst-" + e.key }) { i, (g, q) ->
         val sc = stockColors()
-        val colors = MiuixTheme.colorScheme
+        val colors = MaterialTheme.colorScheme
         val members = groupsOf(c)[g].orEmpty()
         val leader = c.leaderOf(g)
         Row(Modifier.listCell(i, rows.size).clickable { onOpenGroup(g + "#" + metric) }.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(g, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
-                Text("${members.size} 人" + (leader?.let { " · 组长 ${it.name}" } ?: ""), fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${members.size} 人" + (leader?.let { " · 组长 ${it.name}" } ?: ""), fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             MiniChart(q, sc.of(q.change), Modifier.width(70.dp).height(30.dp))
             Spacer(Modifier.width(12.dp))
@@ -744,7 +743,7 @@ fun LazyListScope.groupStockSections(c: SchoolClass, board: AttentionStock.Board
 @Composable
 fun GroupStockDetailScreen(vm: AppViewModel, data: AppData, group: String, metric: Int = 2) {
     val kit = LocalKit.current
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val c = vm.currentClass(data) ?: return
     val rules = data.settings.rules
     val ui = rememberStockUi()
@@ -757,17 +756,17 @@ fun GroupStockDetailScreen(vm: AppViewModel, data: AppData, group: String, metri
     val leader = c.leaderOf(group)
     val report = remember(c, rules) { com.deepshawn.hwcounter.data.GroupAnalysis.report(c, rules) }
     val team = report.teams.firstOrNull { it.name == group }
-    MiuixPage(title = group, largeTitle = "$group · 行情", onBack = { kit.nav.pop() }) {
+    LiquidPage(title = group, largeTitle = "$group · 行情", onBack = { kit.nav.pop() }) {
         item(key = "quote") {
             HCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("$metricName · ${members.size} 人" + (leader?.let { " · 组长 ${it.name}" } ?: ""), fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                        Text("$metricName · ${members.size} 人" + (leader?.let { " · 组长 ${it.name}" } ?: ""), fontSize = 13.sp, color = colors.onSurfaceVariant)
                         Spacer(Modifier.weight(1f))
-                        if (board != null && board.span != ui.span) Text("计算中…", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+                        if (board != null && board.span != ui.span) Text("计算中…", fontSize = 11.sp, color = colors.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(6.dp))
-                    if (q == null || board == null) Text("正在计算行情…", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = colors.onSurfaceVariantSummary)
+                    if (q == null || board == null) Text("正在计算行情…", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = colors.onSurfaceVariant)
                     else {
                         QuoteHeader(q, sel, board.span, sc)
                         Spacer(Modifier.height(8.dp))
@@ -798,7 +797,7 @@ fun GroupStockDetailScreen(vm: AppViewModel, data: AppData, group: String, metri
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     listOf("日期" to 1.6f, "开盘" to 1f, "收盘" to 1f, "涨跌" to 1f, "成交" to 0.8f).forEach { (t, w) ->
-                        Text(t, Modifier.weight(w), fontSize = 11.sp, color = colors.onSurfaceVariantSummary, textAlign = if (t == "日期") TextAlign.Start else TextAlign.End)
+                        Text(t, Modifier.weight(w), fontSize = 11.sp, color = colors.onSurfaceVariant, textAlign = if (t == "日期") TextAlign.Start else TextAlign.End)
                     }
                 }
                 q.candles.asReversed().take(14).forEach { k ->
@@ -816,7 +815,7 @@ fun GroupStockDetailScreen(vm: AppViewModel, data: AppData, group: String, metri
             TextButton(
                 "查看小组详情", onClick = { kit.nav.push(Route.Group(group)) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-                colors = ButtonDefaults.textButtonColorsPrimary(),
+                primary = true,
             )
         }
     }

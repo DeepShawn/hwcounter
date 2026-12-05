@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,17 +31,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import top.yukonga.miuix.kmp.basic.BasicComponentColors
-import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 
 @Composable
 internal fun SmallTitle(text: String, modifier: Modifier = Modifier) {
-    if (liquidOn()) {
-        Text(
-            text, modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp).semantics { heading() },
-            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = lg().muted,
-        )
-    } else top.yukonga.miuix.kmp.basic.SmallTitle(text, modifier = modifier)
+    Text(
+        text, modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 8.dp).semantics { heading() },
+        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = lg().muted,
+    )
 }
 
 @Composable
@@ -50,17 +45,11 @@ internal fun SuperArrow(
     title: String,
     modifier: Modifier = Modifier,
     summary: String? = null,
-    titleColor: BasicComponentColors = BasicComponentDefaults.titleColor(),
+    titleColor: Color = Color.Unspecified,
     startAction: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
-    if (!liquidOn()) {
-        top.yukonga.miuix.kmp.extra.SuperArrow(
-            title = title, modifier = modifier, summary = summary, titleColor = titleColor, startAction = startAction, onClick = onClick,
-        )
-        return
-    }
-    LiquidRow(title, summary, onClick, modifier, titleColor = titleColor.color, start = startAction) {
+    LiquidRow(title, summary, onClick, modifier, titleColor = titleColor, start = startAction) {
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = lg().muted)
     }
 }
@@ -73,12 +62,6 @@ internal fun SuperDropdown(
     onSelectedIndexChange: (Int) -> Unit,
     summary: String? = null,
 ) {
-    if (!liquidOn()) {
-        top.yukonga.miuix.kmp.extra.SuperDropdown(
-            items = items, selectedIndex = selectedIndex, title = title, onSelectedIndexChange = onSelectedIndexChange, summary = summary,
-        )
-        return
-    }
     var expanded by remember { mutableStateOf(false) }
     Box {
         LiquidRow(title, summary, onClick = { expanded = items.isNotEmpty() }) {
@@ -92,7 +75,8 @@ internal fun SuperDropdown(
             items.forEachIndexed { i, item ->
                 DropdownMenuItem(
                     text = { Text(item) },
-                    trailingIcon = if (i == selectedIndex) ({ Icon(Icons.Rounded.Check, "当前选项", tint = lg().ink) }) else null,
+                    selected = i == selectedIndex,
+                    trailingIcon = if (i == selectedIndex) ({ Icon(Icons.Rounded.Check, null, tint = lg().ink) }) else null,
                     onClick = { expanded = false; if (selectedIndex != i) onSelectedIndexChange(i) },
                 )
             }

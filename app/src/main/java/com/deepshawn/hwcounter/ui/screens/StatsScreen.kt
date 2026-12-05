@@ -74,7 +74,7 @@ import com.deepshawn.hwcounter.ui.components.HTabs
 import com.deepshawn.hwcounter.ui.components.Histogram
 import com.deepshawn.hwcounter.ui.components.InsightList
 import com.deepshawn.hwcounter.ui.components.KpiTile
-import com.deepshawn.hwcounter.ui.components.MiuixPage
+import com.deepshawn.hwcounter.ui.components.LiquidPage
 import com.deepshawn.hwcounter.ui.components.SheetAction
 import com.deepshawn.hwcounter.ui.components.StackedColumns
 import com.deepshawn.hwcounter.ui.components.TrendLine
@@ -86,14 +86,13 @@ import com.deepshawn.hwcounter.ui.components.statusColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import com.deepshawn.hwcounter.ui.liquid.MiuixIconButton as IconButton
+import androidx.compose.material3.Icon
+import com.deepshawn.hwcounter.ui.liquid.IconButton
 import com.deepshawn.hwcounter.ui.liquid.SmallTitle
-import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import com.deepshawn.hwcounter.ui.liquid.SuperArrow
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.MaterialTheme
 
 private fun pct(x: Double) = "${(x * 100).toInt()}%"
 
@@ -120,12 +119,12 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
         val session by vm.sync.state.collectAsState()
         if (session.member != null) {
             androidx.compose.runtime.LaunchedEffect(session.accountId) { mode = 5; stockUi.level2 = 1 }
-            MiuixPage(title = "统计", largeTitle = "模拟炒股") { tradeSections(vm, data, null) }
+            LiquidPage(title = "统计", largeTitle = "模拟炒股") { tradeSections(vm, data, null) }
         } else EmptyState("📊", "还没有班级", "")
         return
     }
     val rules = data.settings.rules
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     var share by remember { mutableStateOf(false) }
     val readOnly by vm.readOnly.collectAsState()
     // 范围：全部 / 本轮 / 近 10 次 / 按时间（年 季 月 周 日 自定义）
@@ -171,7 +170,7 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
     var examSubject by rememberSaveable { mutableIntStateOf(0) }
     val examReport = if (mode == 1) remember(c, examSubject) { Analytics.examReport(c, subjectsWithExams.getOrNull(examSubject - 1)) } else null
 
-    MiuixPage(
+    LiquidPage(
         title = "统计", largeTitle = "数据分析",
         swipe = Triple(7, order.indexOf(mode).coerceAtLeast(0)) { mode = order[it] },
         actions = {
@@ -180,12 +179,12 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
     ) {
         item(key = "mode") {
             Column(Modifier.padding(horizontal = 12.dp)) {
-                Text("${c.name} · ${c.students.size} 人 · ${c.assignments.size} 次作业 · ${c.exams.size} 场考试", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, bottom = 10.dp))
+                Text("${c.name} · ${c.students.size} 人 · ${c.assignments.size} 次作业 · ${c.exams.size} 场考试", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, bottom = 10.dp))
                 HTabs(listOf("作业", "考试", "关注", "信誉", "股票", "小组", "抄袭"), order.indexOf(mode).coerceAtLeast(0), { mode = order[it] })
             }
         }
         if (report == null && (mode == 0 || mode == 1)) {
-            item(key = "loading") { Text("正在分析…", Modifier.fillMaxWidth().padding(40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = colors.onSurfaceVariantSummary) }
+            item(key = "loading") { Text("正在分析…", Modifier.fillMaxWidth().padding(40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = colors.onSurfaceVariant) }
         } else if (mode == 0 && report != null) {
             item(key = "range") {
                 RangePicker(
@@ -264,7 +263,7 @@ private fun RangePicker(
     top: Int, onTop: (Int) -> Unit, calIdx: Int, onCal: (Int) -> Unit, offset: Int, onOffset: (Int) -> Unit,
     spec: Analytics.Spec, label: String, onCustom: (Long, Long) -> Unit,
 ) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     var pick by remember { mutableIntStateOf(0) } // 1 选开始日 2 选结束日
     Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         HTabs(listOf("全部", "本轮", "近 10 次", "按时间"), top, onTop, height = 36.dp)
@@ -273,7 +272,7 @@ private fun RangePicker(
             if (spec.range == Analytics.Range.CUSTOM) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(com.deepshawn.hwcounter.data.fmtDay(spec.from ?: 0L), onClick = { pick = 1 }, modifier = Modifier.weight(1f), minHeight = 36.dp)
-                    Text("至", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                    Text("至", fontSize = 13.sp, color = colors.onSurfaceVariant)
                     TextButton(com.deepshawn.hwcounter.data.fmtDay(spec.to ?: 0L), onClick = { pick = 2 }, modifier = Modifier.weight(1f), minHeight = 36.dp)
                 }
             } else {
@@ -288,7 +287,7 @@ private fun RangePicker(
                 }
             }
         }
-        Text(label, fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp))
+        Text(label, fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp))
     }
     if (pick != 0) {
         val init = if (pick == 1) spec.from else spec.to
@@ -338,7 +337,7 @@ private fun LazyListScope.homeworkSections(
             }
             Text(
                 "${k.assignments} 次作业 · 应交 ${k.expected} 人次 · 缺交 ${k.missing} · 迟交 ${k.late} · 请假 ${k.leave}" + (if (k.unregistered > 0) " · 未登记 ${k.unregistered}" else "") + (if (p != null) " · 对比${report.window.prevLabel} ${p.assignments} 次" else ""),
-                fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp),
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp),
             )
         }
     }
@@ -354,7 +353,7 @@ private fun LazyListScope.homeworkSections(
         val sl = report.slope * 100
         if (pts.size >= 4) Text(
             "趋势：平均每次${if (sl >= 0) "上升" else "下降"} ${"%.1f".format(kotlin.math.abs(sl))} 个百分点" + if (report.longestPerfectRun >= 2) " · 最长连续 ${report.longestPerfectRun} 次全员交齐" else "",
-            fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
         )
     }
     if (report.buckets.size >= 2) group("按${report.bucketUnit}汇总", key = "buckets") {
@@ -367,7 +366,7 @@ private fun LazyListScope.homeworkSections(
         val best = b.maxBy { it.rate }; val worst = b.minBy { it.rate }
         if (best.rate - worst.rate >= 0.03f) Text(
             "最好：${best.label}（${pctText(best.rate)}）· 最差：${worst.label}（${pctText(worst.rate)}）",
-            fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
         )
     }
     group("每次作业构成", key = "stack") {
@@ -383,7 +382,7 @@ private fun LazyListScope.homeworkSections(
             Donut(ChartStatusOrder.map { statusChartColor(it) to (report.totals[it] ?: 0).toFloat() }, Modifier.size(128.dp), stroke = 18.dp) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(pctText(k.handInRate), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("交齐率", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                    Text("交齐率", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.width(18.dp))
@@ -395,7 +394,7 @@ private fun LazyListScope.homeworkSections(
                         Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(statusChartColor(s)))
                         Spacer(Modifier.width(6.dp))
                         Text("${s.label}  $n", fontSize = 13.sp, modifier = Modifier.width(72.dp))
-                        Text(pctText(n.toFloat() / total), fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+                        Text(pctText(n.toFloat() / total), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -408,7 +407,7 @@ private fun LazyListScope.homeworkSections(
         Histogram(report.rateBins, Modifier.padding(16.dp))
         Text(
             "中位数 ${pctText(report.rateMedian)} · 标准差 ${(report.rateStd * 100).toInt()} 个百分点" + if (report.rateStd >= 0.15f) "（两极分化）" else if (report.rateStd < 0.06f) "（比较整齐）" else "",
-            fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
         )
     }
     if (report.risk.isNotEmpty()) group("缺交风险预警（下一次）", key = "risk") {
@@ -417,16 +416,16 @@ private fun LazyListScope.homeworkSections(
                 Row(Modifier.fillMaxWidth().clickable { onOpenStudent(r.student.id) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(r.student.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                        Text(r.why, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 2)
+                        Text(r.why, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                     }
                     Spacer(Modifier.width(10.dp))
-                    Box(Modifier.width(64.dp).height(6.dp).clip(CircleShape).background(MiuixTheme.colorScheme.secondaryContainer)) {
+                    Box(Modifier.width(64.dp).height(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)) {
                         Box(Modifier.fillMaxWidth(r.prob.toFloat().coerceIn(0.04f, 1f)).height(6.dp).clip(CircleShape).background(if (r.prob >= 0.6) Color(0xFFE5384D) else Color(0xFFE8792C)))
                     }
                     Text(pct(r.prob), Modifier.width(44.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
                 }
             }
-            Text("按最近 8 次加权估算（越近权重越大，迟交算 0.4 次缺交），只作提醒参考。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            Text("按最近 8 次加权估算（越近权重越大，迟交算 0.4 次缺交），只作提醒参考。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
     }
     if (report.streakers.isNotEmpty()) group("连续交齐榜", key = "streak") {
@@ -463,21 +462,21 @@ private fun LazyListScope.homeworkSections(
     if (report.rounds.size > 1) group("各轮对比（以全班重置为分界）", key = "rounds") {
         Column(Modifier.padding(vertical = 8.dp)) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Text("轮次", Modifier.weight(1.6f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                Text("作业", Modifier.weight(0.6f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
-                Text("交齐", Modifier.weight(0.7f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
-                Text("优秀", Modifier.weight(0.7f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
-                Text("考试", Modifier.weight(0.7f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
+                Text("轮次", Modifier.weight(1.6f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("作业", Modifier.weight(0.6f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                Text("交齐", Modifier.weight(0.7f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                Text("优秀", Modifier.weight(0.7f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                Text("考试", Modifier.weight(0.7f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
             }
             val best = report.rounds.filter { it.kpi.assignments > 0 }.maxOfOrNull { it.kpi.handInRate }
             report.rounds.forEach { r ->
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1.6f)) {
                         Text(r.label, fontSize = 14.sp, fontWeight = if (r.end == null) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
-                        r.start?.let { Text("${dateFmt.format(Date(it))} 起" + (r.reset?.target?.let { t -> " · ${t.fmt()} 分" } ?: ""), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary) }
+                        r.start?.let { Text("${dateFmt.format(Date(it))} 起" + (r.reset?.target?.let { t -> " · ${t.fmt()} 分" } ?: ""), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     Text("${r.kpi.assignments}", Modifier.weight(0.6f), fontSize = 13.sp, textAlign = TextAlign.End)
-                    Text(if (r.kpi.assignments == 0) "—" else pctText(r.kpi.handInRate), Modifier.weight(0.7f), fontSize = 13.sp, textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold, color = if (best != null && r.kpi.assignments > 0 && r.kpi.handInRate >= best) Color(0xFF169B68) else MiuixTheme.colorScheme.onSurface)
+                    Text(if (r.kpi.assignments == 0) "—" else pctText(r.kpi.handInRate), Modifier.weight(0.7f), fontSize = 13.sp, textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold, color = if (best != null && r.kpi.assignments > 0 && r.kpi.handInRate >= best) Color(0xFF169B68) else MaterialTheme.colorScheme.onSurface)
                     Text(if (r.kpi.assignments == 0) "—" else pctText(r.kpi.excellentRate), Modifier.weight(0.7f), fontSize = 13.sp, textAlign = TextAlign.End)
                     Text(r.examPct?.let { pct(it) } ?: "—", Modifier.weight(0.7f), fontSize = 13.sp, textAlign = TextAlign.End)
                 }
@@ -491,14 +490,14 @@ private fun LazyListScope.homeworkSections(
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(g.name, fontWeight = FontWeight.Medium, fontSize = 15.sp)
-                        Text(g.leader?.let { "  组长 ${it.name}" } ?: "", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.weight(1f))
-                        Text("${g.avgScore.fmt()} 分", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MiuixTheme.colorScheme.primary)
+                        Text(g.leader?.let { "  组长 ${it.name}" } ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                        Text("${g.avgScore.fmt()} 分", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
                     }
                     Spacer(Modifier.height(6.dp))
                     HBars(listOf(Triple("交齐", g.rate, pctText(g.rate))), labelWidth = 36.dp)
                     Text(
                         "${g.size} 人 · 缺交 ${g.missing} 次" + (if (report.range != Analytics.Range.ALL) " · 积分 ${g.scoreDelta.signed()}" else "") + (g.examPct?.let { " · 考试得分率 ${pct(it)}" } ?: ""),
-                        fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 4.dp),
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp),
                     )
                     if (max <= 0) Unit
                 }
@@ -510,9 +509,9 @@ private fun LazyListScope.homeworkSections(
     }
     val days = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
     val wd = report.weekday.mapIndexedNotNull { i, v -> v?.let { Triple(days[i], it, pctText(it)) } }
-    if (wd.size >= 2) group("星期分布（平均交齐率）", key = "weekday") { HBars(wd, Modifier.padding(16.dp), color = MiuixTheme.colorScheme.primary.copy(alpha = 0.85f)) }
+    if (wd.size >= 2) group("星期分布（平均交齐率）", key = "weekday") { HBars(wd, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)) }
     group("需要关注", key = "attention") {
-        if (report.attention.isEmpty()) Text("这段时间没有缺交，太棒了！", Modifier.padding(16.dp), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        if (report.attention.isEmpty()) Text("这段时间没有缺交，太棒了！", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         report.attention.forEach { s ->
             SuperArrow(
                 title = s.student.name,
@@ -523,10 +522,10 @@ private fun LazyListScope.homeworkSections(
         }
     }
     group("全勤之星 ${report.perfectAttendance.size} 人（无缺交、无迟交）", key = "stars") {
-        if (report.perfectAttendance.isEmpty()) Text("暂时还没有，继续加油！", Modifier.padding(16.dp), color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        if (report.perfectAttendance.isEmpty()) Text("暂时还没有，继续加油！", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         else FlowRow(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             report.perfectAttendance.forEach { s ->
-                Text(s.student.name, fontSize = 13.sp, modifier = Modifier.clip(CircleShape).background(MiuixTheme.colorScheme.secondaryContainer).padding(horizontal = 10.dp, vertical = 4.dp))
+                Text(s.student.name, fontSize = 13.sp, modifier = Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 10.dp, vertical = 4.dp))
             }
         }
     }
@@ -538,8 +537,8 @@ private fun LazyListScope.homeworkSections(
     }
     group("分析报告", key = "report") {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("把本页全部分析（含考试、进步与退步）整理成文字、PDF 或多表 Excel，一键分享。", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-            TextButton("生成分析报告", onClick = onReport, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
+            Text("把本页全部分析（含考试、进步与退步）整理成文字、PDF 或多表 Excel，一键分享。", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton("生成分析报告", onClick = onReport, modifier = Modifier.fillMaxWidth(), primary = true)
         }
     }
 }
@@ -547,7 +546,7 @@ private fun LazyListScope.homeworkSections(
 /** 进步之星 / 退步关注：以往（重置前）vs 重置后，可直接给这些同学加减分 */
 @Composable
 private fun ProgressCard(pg: Analytics.Progress, onOpen: (String) -> Unit, onScore: ((List<String>, String) -> Unit)?, onBatch: ((List<String>, String) -> Unit)?) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val list = if (tab == 0) pg.stars else pg.watch
     val good = Color(0xFF169B68); val bad = Color(0xFFE5384D)
@@ -556,10 +555,10 @@ private fun ProgressCard(pg: Analytics.Progress, onOpen: (String) -> Unit, onSco
         HCard(Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp).fillMaxWidth()) {
             Column(Modifier.padding(vertical = 12.dp)) {
                 HTabs(listOf("进步之星 ${pg.stars.size}", "退步关注 ${pg.watch.size}"), tab, { tab = it }, Modifier.padding(horizontal = 12.dp), height = 36.dp)
-                Text(pg.basis, fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                Text(pg.basis, fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 if (list.isEmpty()) Text(
                     if (tab == 0) "暂时没有明显进步的同学（综合指数提高 5 分以上才算）。" else "没有明显退步的同学，很好！",
-                    fontSize = 14.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    fontSize = 14.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 list.forEach { sp ->
                     Row(Modifier.fillMaxWidth().clickable { onOpen(sp.student.id) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -573,7 +572,7 @@ private fun ProgressCard(pg: Analytics.Progress, onOpen: (String) -> Unit, onSco
                                 Text(if (v >= 0) "+$v" else "$v", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (v >= 0) good else bad,
                                     modifier = Modifier.clip(CircleShape).background((if (v >= 0) good else bad).copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp))
                             }
-                            Text(sp.reasons.take(2).joinToString(" · ").ifBlank { "综合表现变化" }, fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(sp.reasons.take(2).joinToString(" · ").ifBlank { "综合表现变化" }, fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         if (onScore != null) TextButton(
                             if (tab == 0) "加分" else "加减分", onClick = { onScore(listOf(sp.student.id), if (tab == 0) "进步之星" else "退步提醒") },
@@ -585,9 +584,9 @@ private fun ProgressCard(pg: Analytics.Progress, onOpen: (String) -> Unit, onSco
                     if (tab == 0) "给 ${list.size} 位进步之星加分" else "给 ${list.size} 人批量加减分",
                     onClick = { onBatch(list.map { it.student.id }, if (tab == 0) "进步之星" else "退步提醒") },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth(),
-                    colors = if (tab == 0) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+                    primary = tab == 0,
                 )
-                Text("综合指数 = 交齐率变化×45% + 按时率×20% + 优秀率×15% + 考试得分率×20%（以百分点计）。", fontSize = 11.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                Text("综合指数 = 交齐率变化×45% + 按时率×20% + 优秀率×15% + 考试得分率×20%（以百分点计）。", fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             }
         }
     }
@@ -597,7 +596,7 @@ private fun ProgressCard(pg: Analytics.Progress, onOpen: (String) -> Unit, onSco
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TierCard(tiers: List<Analytics.Tier>, onOpen: (String) -> Unit) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val total = tiers.sumOf { it.students.size }.coerceAtLeast(1)
     var open by rememberSaveable { mutableIntStateOf(-1) }
     val tierColors = listOf(Color(0xFF169B68), Color(0xFF3482FF), Color(0xFFE8792C), Color(0xFFE5384D))
@@ -614,14 +613,14 @@ private fun TierCard(tiers: List<Analytics.Tier>, onOpen: (String) -> Unit) {
                             Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(tierColors[i]))
                             Spacer(Modifier.width(8.dp))
                             Text(t.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            Text("  ${t.desc}", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.weight(1f), maxLines = 1)
+                            Text("  ${t.desc}", fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f), maxLines = 1)
                             Text("${t.students.size} 人 · ${pctText(t.students.size.toFloat() / total)}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                         if (t.students.isNotEmpty()) {
                             val shown = if (open == i) t.students else t.students.take(8)
                             FlowRow(Modifier.padding(top = 6.dp, start = 18.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 shown.forEach { s -> Text(s.student.name, fontSize = 12.sp, modifier = Modifier.clip(CircleShape).background(tierColors[i].copy(alpha = 0.12f)).clickable { onOpen(s.student.id) }.padding(horizontal = 9.dp, vertical = 3.dp)) }
-                                if (t.students.size > shown.size) Text("+${t.students.size - shown.size}", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp))
+                                if (t.students.size > shown.size) Text("+${t.students.size - shown.size}", fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp))
                             }
                         }
                     }
@@ -634,7 +633,7 @@ private fun TierCard(tiers: List<Analytics.Tier>, onOpen: (String) -> Unit) {
 /** 积分来源（作业 / 手动加分 / 手动扣分 / 考试）与常见加减分原因 */
 @Composable
 private fun SourcesCard(r: Analytics.Report) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val src = r.sources
     val items = listOf(
         Triple("作业自动", src.homework, Color(0xFF3482FF)), Triple("手动加分", src.manualPlus, Color(0xFF169B68)),
@@ -648,7 +647,7 @@ private fun SourcesCard(r: Analytics.Report) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items.forEach { (label, v, col) ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, Modifier.width(64.dp), fontSize = 13.sp, color = colors.onSurfaceSecondary)
+                        Text(label, Modifier.width(64.dp), fontSize = 13.sp, color = colors.onSurface)
                         Box(Modifier.weight(1f).height(10.dp).clip(CircleShape).background(colors.secondaryContainer)) {
                             Box(Modifier.fillMaxWidth((kotlin.math.abs(v) / max).toFloat().coerceIn(0.01f, 1f)).height(10.dp).clip(CircleShape).background(col))
                         }
@@ -657,11 +656,11 @@ private fun SourcesCard(r: Analytics.Report) {
                 }
                 if (r.reasons.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    Text("加减分原因（${src.manualCount} 条）", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                    Text("加减分原因（${src.manualCount} 条）", fontSize = 13.sp, color = colors.onSurfaceVariant)
                     r.reasons.take(6).forEach { x ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(x.reason, Modifier.weight(1f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${x.count} 次 · ${x.people} 人", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                            Text("${x.count} 次 · ${x.people} 人", fontSize = 12.sp, color = colors.onSurfaceVariant)
                             Text(x.total.signed(), Modifier.width(52.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, color = if (x.total >= 0) Color(0xFF169B68) else Color(0xFFE5384D))
                         }
                     }
@@ -674,8 +673,8 @@ private fun SourcesCard(r: Analytics.Report) {
 @Composable
 private fun Movers(title: String, list: List<Analytics.StudentInsight>, color: Color, modifier: Modifier, onOpen: (String) -> Unit) {
     Column(modifier) {
-        Text(title, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(bottom = 6.dp))
-        if (list.isEmpty()) Text("—", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+        Text(title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
+        if (list.isEmpty()) Text("—", color = MaterialTheme.colorScheme.onSurfaceVariant)
         list.forEach { s ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onOpen(s.student.id) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(s.student.name, Modifier.weight(1f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -688,7 +687,7 @@ private fun Movers(title: String, list: List<Analytics.StudentInsight>, color: C
 /** 学生明细：可按交齐率 / 缺交 / 积分 / 变化排序，默认显示 10 人 */
 @Composable
 private fun StudentTable(report: Analytics.Report, onOpen: (String) -> Unit) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     var sort by rememberSaveable { mutableIntStateOf(0) }
     var all by rememberSaveable { mutableStateOf(false) }
     val rows = remember(report, sort) {
@@ -706,10 +705,10 @@ private fun StudentTable(report: Analytics.Report, onOpen: (String) -> Unit) {
                 HTabs(listOf("交齐率", "缺交", "积分", "变化"), sort, { sort = it }, Modifier.padding(horizontal = 12.dp), height = 34.dp)
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text("学生", Modifier.weight(1.3f), fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
-                    Text("交齐率", Modifier.weight(1.5f), fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
-                    Text("缺/迟", Modifier.weight(0.7f), fontSize = 11.sp, color = colors.onSurfaceVariantSummary, textAlign = TextAlign.Center)
-                    Text("积分", Modifier.weight(0.9f), fontSize = 11.sp, color = colors.onSurfaceVariantSummary, textAlign = TextAlign.End)
+                    Text("学生", Modifier.weight(1.3f), fontSize = 11.sp, color = colors.onSurfaceVariant)
+                    Text("交齐率", Modifier.weight(1.5f), fontSize = 11.sp, color = colors.onSurfaceVariant)
+                    Text("缺/迟", Modifier.weight(0.7f), fontSize = 11.sp, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+                    Text("积分", Modifier.weight(0.9f), fontSize = 11.sp, color = colors.onSurfaceVariant, textAlign = TextAlign.End)
                 }
                 (if (all) rows else rows.take(10)).forEach { s ->
                     Row(Modifier.fillMaxWidth().clickable { onOpen(s.student.id) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -718,9 +717,9 @@ private fun StudentTable(report: Analytics.Report, onOpen: (String) -> Unit) {
                             Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(colors.secondaryContainer)) {
                                 Box(Modifier.fillMaxWidth(s.rate.coerceIn(0.02f, 1f)).height(6.dp).clip(CircleShape).background(if (s.rate < 0.7f) Color(0xFFE5384D) else if (s.rate < 0.9f) Color(0xFFE8792C) else Color(0xFF169B68)))
                             }
-                            Text(pctText(s.rate), Modifier.width(40.dp), fontSize = 12.sp, textAlign = TextAlign.End, color = colors.onSurfaceSecondary)
+                            Text(pctText(s.rate), Modifier.width(40.dp), fontSize = 12.sp, textAlign = TextAlign.End, color = colors.onSurface)
                         }
-                        Text("${s.missing}/${s.late}", Modifier.weight(0.7f), fontSize = 13.sp, textAlign = TextAlign.Center, color = if (s.missing > 0) Color(0xFFE5384D) else colors.onSurfaceSecondary)
+                        Text("${s.missing}/${s.late}", Modifier.weight(0.7f), fontSize = 13.sp, textAlign = TextAlign.Center, color = if (s.missing > 0) Color(0xFFE5384D) else colors.onSurface)
                         Column(Modifier.weight(0.9f), horizontalAlignment = Alignment.End) {
                             Text(s.score.fmt(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             if (report.range != Analytics.Range.ALL && kotlin.math.abs(s.scoreDelta) > 1e-9) Text(s.scoreDelta.signed(), fontSize = 10.sp, color = if (s.scoreDelta > 0) Color(0xFF169B68) else Color(0xFFE5384D))
@@ -746,7 +745,7 @@ private fun LazyListScope.examSections(
     if (r.exams.isEmpty()) {
         item {
             EmptyState("📝", "还没有考试成绩", "考试成绩和作业分开统计：导入成绩表或新建考试后，这里会出现均分走势、名次进退和薄弱学生") {
-                TextButton("去录入考试", onClick = onManage, colors = ButtonDefaults.textButtonColorsPrimary())
+                TextButton("去录入考试", onClick = onManage, primary = true)
             }
         }
         return
@@ -773,7 +772,7 @@ private fun LazyListScope.examSections(
                     KpiTile("区分度", "%.2f".format(q.discrimination), null, Modifier.weight(1f))
                 }
             }
-            Text("最近一场：${last.title} · 平均 ${ls.avg.fmt()} / ${last.fullScore.fmt()} · 标准差 ${ls.std.fmt()}" + (r.quality.lastOrNull()?.let { " · 区分度${Analytics.discriminationText(it.discrimination)}" } ?: "") + if (r.exams.size > 1) " · 对比上一场" else "", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp))
+            Text("最近一场：${last.title} · 平均 ${ls.avg.fmt()} / ${last.fullScore.fmt()} · 标准差 ${ls.std.fmt()}" + (r.quality.lastOrNull()?.let { " · 区分度${Analytics.discriminationText(it.discrimination)}" } ?: "") + if (r.exams.size > 1) " · 对比上一场" else "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp))
         }
     }
     if (r.stars.isNotEmpty() || r.watch.isNotEmpty()) item(key = "eprogress") { ExamProgressCard(r, onOpenStudent, onScore, onBatch) }
@@ -796,27 +795,27 @@ private fun LazyListScope.examSections(
                 r.levels.forEachIndexed { i, (_, n) -> if (n > 0) Box(Modifier.weight(n.toFloat()).height(12.dp).background(colorsL[i])) }
             }
             ChartLegend(r.levels.mapIndexed { i, (l, n) -> colorsL[i] to "$l $n 人（${pctText(n.toFloat() / total)}）" })
-            Text("优秀 ≥85%，良好 75–85%，及格 60–75%，不及格 <60%", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Text("优秀 ≥85%，良好 75–85%，及格 60–75%，不及格 <60%", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     r.flow?.let { f -> group("层级流动：${f.from.title} → ${f.to.title}", key = "eflow") { FlowTable(f) } }
     if (r.quality.size >= 2) group("各场难度与区分度", key = "equality") {
         Column(Modifier.padding(vertical = 8.dp)) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Text("考试", Modifier.weight(1.6f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                Text("平均得分率", Modifier.weight(1f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
-                Text("难度", Modifier.weight(0.6f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
-                Text("区分度", Modifier.weight(0.9f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
+                Text("考试", Modifier.weight(1.6f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("平均得分率", Modifier.weight(1f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                Text("难度", Modifier.weight(0.6f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                Text("区分度", Modifier.weight(0.9f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
             }
             r.quality.asReversed().forEach { q ->
                 Row(Modifier.fillMaxWidth().clickable { onOpenExam(q.exam.id) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${q.exam.subject} ${q.exam.title}".trim(), Modifier.weight(1.6f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(pct(q.difficulty), Modifier.weight(1f), fontSize = 13.sp, textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold)
-                    Text(Analytics.difficultyText(q.difficulty), Modifier.weight(0.6f), fontSize = 12.sp, textAlign = TextAlign.End, color = MiuixTheme.colorScheme.onSurfaceSecondary)
-                    Text("%.2f ".format(q.discrimination) + Analytics.discriminationText(q.discrimination), Modifier.weight(0.9f), fontSize = 12.sp, textAlign = TextAlign.End, color = if (q.discrimination < 0.2) Color(0xFFE8792C) else MiuixTheme.colorScheme.onSurfaceSecondary)
+                    Text(Analytics.difficultyText(q.difficulty), Modifier.weight(0.6f), fontSize = 12.sp, textAlign = TextAlign.End, color = MaterialTheme.colorScheme.onSurface)
+                    Text("%.2f ".format(q.discrimination) + Analytics.discriminationText(q.discrimination), Modifier.weight(0.9f), fontSize = 12.sp, textAlign = TextAlign.End, color = if (q.discrimination < 0.2) Color(0xFFE8792C) else MaterialTheme.colorScheme.onSurface)
                 }
             }
-            Text("区分度 = 前 27% 与后 27% 学生的得分率之差：≥0.4 很好，0.3–0.4 良好，0.2–0.3 一般，<0.2 偏低。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+            Text("区分度 = 前 27% 与后 27% 学生的得分率之差：≥0.4 很好，0.3–0.4 良好，0.2–0.3 一般，<0.2 偏低。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
     }
     if (r.nearPass.isNotEmpty() || r.nearExcellent.isNotEmpty()) group("临界生（重点提升对象）", key = "enear") {
@@ -830,7 +829,7 @@ private fun LazyListScope.examSections(
             if (r.rising.isNotEmpty()) NameChips("连续三场上升", r.rising.map { it.student to pct(it.avgPct ?: 0.0) }, Color(0xFF169B68), onOpenStudent)
             if (r.falling.isNotEmpty()) NameChips("连续三场下滑", r.falling.map { it.student to pct(it.avgPct ?: 0.0) }, Color(0xFFE5384D), onOpenStudent)
             if (r.steady.isNotEmpty()) NameChips("成绩稳定（波动 < 5 个百分点）", r.steady.map { it.student to pct(it.avgPct ?: 0.0) }, Color(0xFF7A5CFF), onOpenStudent)
-            Text("按每场相对班级平均的位置判断，不受各场难度影响。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+            Text("按每场相对班级平均的位置判断，不受各场难度影响。", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (r.diligentLow.isNotEmpty() || r.skipButGood.isNotEmpty()) group("作业与考试对照", key = "ehw") {
@@ -857,13 +856,13 @@ private fun LazyListScope.examSections(
     if (r.improvers.isNotEmpty() || r.decliners.isNotEmpty()) group("名次进退（与上一场同科考试比）", key = "erank") {
         Row(Modifier.padding(16.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("进步", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(bottom = 6.dp))
+                Text("进步", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
                 r.improvers.forEach { s -> RankRow(s.student.name, "↑${s.rankChange}", Color(0xFF169B68)) { onOpenStudent(s.student.id) } }
                 if (r.improvers.isEmpty()) Text("—")
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text("退步", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(bottom = 6.dp))
+                Text("退步", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
                 r.decliners.forEach { s -> RankRow(s.student.name, "↓${-(s.rankChange ?: 0)}", Color(0xFFE5384D)) { onOpenStudent(s.student.id) } }
                 if (r.decliners.isEmpty()) Text("—")
             }
@@ -872,18 +871,18 @@ private fun LazyListScope.examSections(
     group("学生考试明细（平均得分率从高到低）", key = "estudents") {
         Column(Modifier.padding(vertical = 8.dp)) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Text("学生", Modifier.weight(1.2f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
-                Text("平均", Modifier.weight(0.8f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
-                Text("最高/最低", Modifier.weight(1.2f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
-                Text("稳定性", Modifier.weight(0.8f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
-                Text("名次", Modifier.weight(0.7f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
+                Text("学生", Modifier.weight(1.2f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("平均", Modifier.weight(0.8f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                Text("最高/最低", Modifier.weight(1.2f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                Text("稳定性", Modifier.weight(0.8f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
+                Text("名次", Modifier.weight(0.7f), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End)
             }
             r.students.filter { it.avgPct != null }.sortedByDescending { it.avgPct }.forEach { s ->
                 Row(Modifier.fillMaxWidth().clickable { onOpenStudent(s.student.id) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(s.student.name, Modifier.weight(1.2f), fontSize = 14.sp, maxLines = 1)
-                    Text(pct(s.avgPct!!), Modifier.weight(0.8f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, color = if (s.avgPct < 0.6) Color(0xFFE5384D) else MiuixTheme.colorScheme.onSurface)
-                    Text("${pct(s.bestPct ?: 0.0)}/${pct(s.worstPct ?: 0.0)}", Modifier.weight(1.2f), fontSize = 12.sp, textAlign = TextAlign.End, color = MiuixTheme.colorScheme.onSurfaceSecondary)
-                    Text(s.stdPct?.let { if (it < 0.06) "稳定" else if (it < 0.12) "一般" else "波动大" } ?: "—", Modifier.weight(0.8f), fontSize = 12.sp, textAlign = TextAlign.End, color = MiuixTheme.colorScheme.onSurfaceSecondary)
+                    Text(pct(s.avgPct!!), Modifier.weight(0.8f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, color = if (s.avgPct < 0.6) Color(0xFFE5384D) else MaterialTheme.colorScheme.onSurface)
+                    Text("${pct(s.bestPct ?: 0.0)}/${pct(s.worstPct ?: 0.0)}", Modifier.weight(1.2f), fontSize = 12.sp, textAlign = TextAlign.End, color = MaterialTheme.colorScheme.onSurface)
+                    Text(s.stdPct?.let { if (it < 0.06) "稳定" else if (it < 0.12) "一般" else "波动大" } ?: "—", Modifier.weight(0.8f), fontSize = 12.sp, textAlign = TextAlign.End, color = MaterialTheme.colorScheme.onSurface)
                     Text(s.lastRank?.toString() ?: "—", Modifier.weight(0.7f), fontSize = 13.sp, textAlign = TextAlign.End)
                 }
             }
@@ -895,7 +894,7 @@ private fun LazyListScope.examSections(
 /** 考试进步之星 / 退步关注：最近一场相对班级平均的位置 vs 之前各场 */
 @Composable
 private fun ExamProgressCard(r: Analytics.ExamReport, onOpen: (String) -> Unit, onScore: ((List<String>, String) -> Unit)?, onBatch: ((List<String>, String) -> Unit)?) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val list = if (tab == 0) r.stars else r.watch
     val good = Color(0xFF169B68); val bad = Color(0xFFE5384D)
@@ -904,8 +903,8 @@ private fun ExamProgressCard(r: Analytics.ExamReport, onOpen: (String) -> Unit, 
         HCard(Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp).fillMaxWidth()) {
             Column(Modifier.padding(vertical = 12.dp)) {
                 HTabs(listOf("进步之星 ${r.stars.size}", "退步关注 ${r.watch.size}"), tab, { tab = it }, Modifier.padding(horizontal = 12.dp), height = 36.dp)
-                Text("比较最近一场与之前各场“比班级平均高/低多少”，消除各场难度不同的影响。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                if (list.isEmpty()) Text(if (tab == 0) "暂时没有明显进步的同学（相对位置提高 5 个百分点以上）。" else "没有明显退步的同学。", fontSize = 14.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                Text("比较最近一场与之前各场“比班级平均高/低多少”，消除各场难度不同的影响。", fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                if (list.isEmpty()) Text(if (tab == 0) "暂时没有明显进步的同学（相对位置提高 5 个百分点以上）。" else "没有明显退步的同学。", fontSize = 14.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 list.forEach { p ->
                     Row(Modifier.fillMaxWidth().clickable { onOpen(p.student.id) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(p.student.name, size = 36.dp)
@@ -919,7 +918,7 @@ private fun ExamProgressCard(r: Analytics.ExamReport, onOpen: (String) -> Unit, 
                                     modifier = Modifier.clip(CircleShape).background((if (v >= 0) good else bad).copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp))
                             }
                             fun rel(x: Double) = (x * 100).toInt().let { if (it >= 0) "高于平均 $it" else "低于平均 ${-it}" }
-                            Text("「${p.last.title}」${pct(p.lastPct)}，${rel(p.after)}（之前${rel(p.before)}）", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("「${p.last.title}」${pct(p.lastPct)}，${rel(p.after)}（之前${rel(p.before)}）", fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         if (onScore != null) TextButton(
                             if (tab == 0) "加分" else "加减分", onClick = { onScore(listOf(p.student.id), if (tab == 0) "考试进步" else "考试退步提醒") },
@@ -931,7 +930,7 @@ private fun ExamProgressCard(r: Analytics.ExamReport, onOpen: (String) -> Unit, 
                     if (tab == 0) "给 ${list.size} 位考试进步之星加分" else "给 ${list.size} 人批量加减分",
                     onClick = { onBatch(list.map { it.student.id }, if (tab == 0) "考试进步" else "考试退步提醒") },
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth(),
-                    colors = if (tab == 0) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+                    primary = tab == 0,
                 )
             }
         }
@@ -941,11 +940,11 @@ private fun ExamProgressCard(r: Analytics.ExamReport, onOpen: (String) -> Unit, 
 /** 层级流动表：行 = 上一场层级，列 = 这一场层级 */
 @Composable
 private fun FlowTable(f: Analytics.Flow) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     Column(Modifier.padding(16.dp)) {
         Row {
-            Text("上场 → 本场", Modifier.weight(1.2f), fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
-            f.labels.forEach { Text(it, Modifier.weight(1f), fontSize = 12.sp, color = colors.onSurfaceVariantSummary, textAlign = TextAlign.Center) }
+            Text("上场 → 本场", Modifier.weight(1.2f), fontSize = 11.sp, color = colors.onSurfaceVariant)
+            f.labels.forEach { Text(it, Modifier.weight(1f), fontSize = 12.sp, color = colors.onSurfaceVariant, textAlign = TextAlign.Center) }
         }
         val max = f.matrix.flatten().maxOrNull()?.coerceAtLeast(1) ?: 1
         f.matrix.forEachIndexed { i, row ->
@@ -954,12 +953,12 @@ private fun FlowTable(f: Analytics.Flow) {
                 row.forEachIndexed { j, n ->
                     val tint = when { j < i -> Color(0xFF169B68); j > i -> Color(0xFFE5384D); else -> colors.primary }
                     Box(Modifier.weight(1f).padding(2.dp).height(32.dp).clip(RoundedCornerShape(8.dp)).background(if (n == 0) colors.secondaryContainer.copy(alpha = 0.5f) else tint.copy(alpha = 0.12f + 0.5f * n / max)), contentAlignment = Alignment.Center) {
-                        Text(if (n == 0) "" else "$n", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (n == 0) colors.onSurfaceVariantSummary else colors.onSurface)
+                        Text(if (n == 0) "" else "$n", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (n == 0) colors.onSurfaceVariant else colors.onSurface)
                     }
                 }
             }
         }
-        Text("升档 ${f.up} 人 · 降档 ${f.down} 人 · 不变 ${f.same} 人（绿色为升档，红色为降档）", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 8.dp))
+        Text("升档 ${f.up} 人 · 降档 ${f.down} 人 · 不变 ${f.same} 人（绿色为升档，红色为降档）", fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
@@ -968,10 +967,10 @@ private fun FlowTable(f: Analytics.Flow) {
 @Composable
 fun NameChips(title: String, items: List<Pair<com.deepshawn.hwcounter.data.Student, String>>, color: Color, onOpen: (String) -> Unit) {
     Column {
-        Text(title, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(bottom = 6.dp))
+        Text(title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items.forEach { (s, tag) ->
-                Text("${s.name} · $tag", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurface, modifier = Modifier.clip(CircleShape).background(color.copy(alpha = 0.13f)).clickable { onOpen(s.id) }.padding(horizontal = 10.dp, vertical = 4.dp))
+                Text("${s.name} · $tag", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.clip(CircleShape).background(color.copy(alpha = 0.13f)).clickable { onOpen(s.id) }.padding(horizontal = 10.dp, vertical = 4.dp))
             }
         }
     }
@@ -991,7 +990,7 @@ private fun RankRow(name: String, tag: String, color: Color, onClick: () -> Unit
  */
 @Composable
 private fun Heatmap(c: com.deepshawn.hwcounter.data.SchoolClass, report: Analytics.Report, onOpen: (String) -> Unit) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     var sort by rememberSaveable { mutableIntStateOf(0) }
     val cols = report.points.map { it.assignment }
     val insight = remember(report) { report.students.associateBy { it.student.id } }
@@ -1051,7 +1050,7 @@ private fun Heatmap(c: com.deepshawn.hwcounter.data.SchoolClass, report: Analyti
                 ChartLegend(ChartStatusOrder.map { statusChartColor(it).copy(alpha = if (it == HwStatus.NONE) 0.3f else 1f) to it.label })
                 Text(
                     "左右滑动查看更早的作业，点任意一列进入该次作业" + if (boundary > 0) " · 蓝色竖线：全班积分重置" else "",
-                    fontSize = 11.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp),
+                    fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
                 )
             }
         }

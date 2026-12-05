@@ -79,7 +79,7 @@ import com.deepshawn.hwcounter.ui.components.Avatar
 import com.deepshawn.hwcounter.ui.components.EmptyState
 import com.deepshawn.hwcounter.ui.components.HyperDialog
 import com.deepshawn.hwcounter.ui.components.LocalBottomInset
-import com.deepshawn.hwcounter.ui.components.MiuixPage
+import com.deepshawn.hwcounter.ui.components.LiquidPage
 import com.deepshawn.hwcounter.ui.components.NumberDialog
 import com.deepshawn.hwcounter.ui.components.SheetAction
 import com.deepshawn.hwcounter.ui.components.glass
@@ -89,15 +89,14 @@ import com.deepshawn.hwcounter.ui.components.statusColor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.deepshawn.hwcounter.ui.liquid.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import com.deepshawn.hwcounter.ui.liquid.MiuixIconButton as IconButton
-import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.material3.Icon
+import com.deepshawn.hwcounter.ui.liquid.IconButton
+import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import com.deepshawn.hwcounter.ui.liquid.TextField
 import com.deepshawn.hwcounter.ui.liquid.SuperBottomSheet
-import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.material3.MaterialTheme
 
 @Composable
 fun ScoresScreen(vm: AppViewModel, data: AppData) {
@@ -105,7 +104,7 @@ fun ScoresScreen(vm: AppViewModel, data: AppData) {
     val c = vm.currentClass(data) ?: run { EmptyState("🏆", "还没有班级", ""); return }
     val rules = data.settings.rules
     val readOnly by vm.readOnly.collectAsState()
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     var mode by rememberSaveable { mutableIntStateOf(0) }
     val ctx = LocalContext.current
     val preferences = remember(ctx) { ctx.getSharedPreferences("display", android.content.Context.MODE_PRIVATE) }
@@ -135,7 +134,7 @@ fun ScoresScreen(vm: AppViewModel, data: AppData) {
     val selectedIds = c.students.filter { it.id in selected }.map { it.id }
     fun exitSelect() { selecting = false; selected = emptySet() }
 
-    MiuixPage(
+    LiquidPage(
         title = "积分",
         swipe = if (selecting) null else Triple(3, mode) { mode = it },
         largeTitle = "积分榜",
@@ -144,7 +143,7 @@ fun ScoresScreen(vm: AppViewModel, data: AppData) {
             if (!readOnly && mode == 0 && c.students.isNotEmpty()) TextButton(
                 if (selecting) "完成" else "多选", onClick = { if (selecting) exitSelect() else selecting = true },
                 minHeight = 34.dp, insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                colors = if (selecting) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
+                primary = selecting,
             )
             IconButton(onClick = { menu = true }, modifier = Modifier.padding(start = 4.dp, end = 16.dp)) {
                 Icon(Icons.Filled.MoreVert, "更多", tint = colors.onSurface)
@@ -172,7 +171,7 @@ fun ScoresScreen(vm: AppViewModel, data: AppData) {
                 c.autoReset?.takeIf { it.enabled }?.let { ar ->
                     Text(
                         "每月 ${ar.day} 号自动重置为 ${ar.target.fmt()} 分 · 下次 ${fmtDay(ar.next())}",
-                        fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).combinedClickable(onClick = { if (!readOnly) editAuto = true }),
+                        fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).combinedClickable(onClick = { if (!readOnly) editAuto = true }),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
@@ -192,7 +191,7 @@ fun ScoresScreen(vm: AppViewModel, data: AppData) {
                         readOnly -> "长按查看个人详情"
                         else -> "点学生加减分 · 长按查看详情"
                     },
-                    fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 4.dp),
+                    fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
         }
@@ -310,7 +309,7 @@ fun ScoresScreen(vm: AppViewModel, data: AppData) {
 /** 每月定期重置设置 */
 @Composable
 private fun AutoResetDialog(show: Boolean, current: com.deepshawn.hwcounter.data.AutoReset?, initial: Double, onDismiss: () -> Unit, onSave: (com.deepshawn.hwcounter.data.AutoReset) -> Unit) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     var on by remember(show) { mutableStateOf(current?.enabled ?: true) }
     var text by remember(show) { mutableStateOf((current?.target ?: initial).fmt()) }
     var day by remember(show) { mutableIntStateOf(current?.day ?: 1) }
@@ -329,7 +328,7 @@ private fun AutoResetDialog(show: Boolean, current: com.deepshawn.hwcounter.data
         com.deepshawn.hwcounter.ui.components.HTabs(listOf("开启", "关闭"), if (on) 0 else 1, { on = it == 0 })
         if (on) {
             Spacer(Modifier.height(12.dp))
-            Text("每月几号", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+            Text("每月几号", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton("−", onClick = { day = if (day <= 1) 28 else day - 1 }, minWidth = 48.dp)
                 Text("$day 号", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -373,7 +372,7 @@ private fun RechargeDialog(
     val at: Long? = if (when_ == 2) day else null
     val aid: String? = if (when_ == 1) assignmentId else null
     val after = remember(value, at, aid, targets) { if (value == null || !show) emptyMap() else preview(targets.map { it.id }, value, at, aid) }
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val shortFmt = remember { SimpleDateFormat("M月d日", Locale.CHINA) }
     HyperDialog(
         show = show, title = "积分重置 · ${targets.size} 人", onDismiss = onDismiss,
@@ -385,13 +384,13 @@ private fun RechargeDialog(
         Spacer(Modifier.height(8.dp))
         TextField(note, { note = it }, label = "备注（可选，如：期中重新计分）", singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(12.dp))
-        Text("从什么时候起重新计分", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+        Text("从什么时候起重新计分", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         com.deepshawn.hwcounter.ui.components.HTabs(listOf("立即", "从某次作业起", "从某一天起"), when_, { when_ = it })
         Spacer(Modifier.height(8.dp))
         when (when_) {
-            0 -> Text("现在起：之后布置的作业和之后的加减分在重置分数上累计。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
-            1 -> if (assignments.isEmpty()) Text("还没有作业", fontSize = 12.sp, color = colors.onSurfaceVariantSummary) else {
-                Text("所选作业（含）及之后的作业、以及这次作业布置之后的加减分计入；之前的不计入。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+            0 -> Text("现在起：之后布置的作业和之后的加减分在重置分数上累计。", fontSize = 12.sp, color = colors.onSurfaceVariant)
+            1 -> if (assignments.isEmpty()) Text("还没有作业", fontSize = 12.sp, color = colors.onSurfaceVariant) else {
+                Text("所选作业（含）及之后的作业、以及这次作业布置之后的加减分计入；之前的不计入。", fontSize = 12.sp, color = colors.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
                 Column(Modifier.fillMaxWidth().heightIn(max = 168.dp).clip(RoundedCornerShape(14.dp)).background(colors.secondaryContainer).verticalScroll(rememberScrollState())) {
                     assignments.forEach { a ->
@@ -401,7 +400,7 @@ private fun RechargeDialog(
                                 .combinedClickable(onClick = { assignmentId = a.id }).padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(shortFmt.format(Date(a.createdAt)), fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.width(56.dp))
+                            Text(shortFmt.format(Date(a.createdAt)), fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.width(56.dp))
                             Text("${a.subject} ${a.title}".trim(), fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal)
                             if (sel) Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint = colors.primary)
                         }
@@ -409,7 +408,7 @@ private fun RechargeDialog(
                 }
             }
             else -> {
-                Text("这一天 0 点起布置的作业和加减分计入；之前的不计入。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                Text("这一天 0 点起布置的作业和加减分计入；之前的不计入。", fontSize = 12.sp, color = colors.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton("‹", onClick = { day = startOfDay(day - 12 * 3600_000L) }, minWidth = 44.dp)
@@ -423,13 +422,13 @@ private fun RechargeDialog(
             Modifier.fillMaxWidth().heightIn(max = 160.dp).clip(RoundedCornerShape(14.dp)).background(colors.secondaryContainer)
                 .verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            Text("当前 → 重置后", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
+            Text("当前 → 重置后", fontSize = 11.sp, color = colors.onSurfaceVariant)
             targets.forEach { s ->
                 val before = scores[s.id] ?: initial
                 Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${s.no} ${s.name}", Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(before.fmt(), fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
-                    Text("  →  ", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                    Text(before.fmt(), fontSize = 13.sp, color = colors.onSurfaceVariant)
+                    Text("  →  ", fontSize = 13.sp, color = colors.onSurfaceVariant)
                     Text(after[s.id]?.fmt() ?: "—", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
                 }
             }
@@ -453,12 +452,12 @@ private fun RechargeDialog(
 
 @Composable
 private fun RechargeHistorySheet(show: Boolean, recharges: List<ScoreRecharge>, students: List<Student>, readOnly: Boolean, onDismiss: () -> Unit, onUndo: (ScoreRecharge) -> Unit) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val names = remember(students) { students.associate { it.id to it.name } }
     var confirm by remember { mutableStateOf<ScoreRecharge?>(null) }
     SuperBottomSheet(show = show, title = "积分重置记录", onDismissRequest = onDismiss) {
         Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (recharges.isEmpty()) Text("暂无重置记录", color = colors.onSurfaceVariantSummary)
+            if (recharges.isEmpty()) Text("暂无重置记录", color = colors.onSurfaceVariant)
             recharges.sortedWith(compareByDescending<ScoreRecharge> { it.start }.thenByDescending { it.time }).forEach { r ->
                 Card {
                     Column(Modifier.padding(16.dp)) {
@@ -468,11 +467,11 @@ private fun RechargeHistorySheet(show: Boolean, recharges: List<ScoreRecharge>, 
                             Spacer(Modifier.weight(1f))
                             Text("${r.studentIds.size} 人", color = colors.primary, fontWeight = FontWeight.SemiBold)
                         }
-                        Text(r.startLabel(::fmtDay) + " · 操作于 " + fmtStamp(r.time) + if (r.note.isNotBlank()) " · ${r.note}" else "", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                        Text(r.startLabel(::fmtDay) + " · 操作于 " + fmtStamp(r.time) + if (r.note.isNotBlank()) " · ${r.note}" else "", fontSize = 12.sp, color = colors.onSurfaceVariant)
                         Spacer(Modifier.height(6.dp))
                         Text(
                             r.studentIds.take(30).joinToString("、") { "${names[it] ?: "已删除"}（原${(r.before[it] ?: 0.0).fmt()}）" } + if (r.studentIds.size > 30) " 等 ${r.studentIds.size} 人" else "",
-                            fontSize = 13.sp, color = colors.onSurfaceSecondary,
+                            fontSize = 13.sp, color = colors.onSurface,
                         )
                         if (!readOnly) TextButton("撤销这次重置", onClick = { confirm = r }, modifier = Modifier.padding(top = 8.dp))
                     }
@@ -491,7 +490,7 @@ private fun RechargeHistorySheet(show: Boolean, recharges: List<ScoreRecharge>, 
 /** 顶部概览：平均 / 最高 / 最低 / 重置次数 + 前三名 */
 @Composable
 private fun ScoreHero(stats: List<StudentStat>, base: Double, rules: com.deepshawn.hwcounter.data.ScoreRules, recharges: Int, onClick: (String) -> Unit) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val avg = if (stats.isEmpty()) 0.0 else stats.sumOf { it.score } / stats.size
     com.deepshawn.hwcounter.ui.components.HCard {
         Row(Modifier.padding(top = 16.dp, bottom = 4.dp)) {
@@ -502,11 +501,11 @@ private fun ScoreHero(stats: List<StudentStat>, base: Double, rules: com.deepsha
         }
         Text(
             "基准 ${base.fmt()} · 优秀 ${rules.excellent.signed()} · 迟交 ${rules.late.signed()} · " + (if (rules.escalation.enabled) "未交${rules.escalation.modeLabel}" else "未交 ${rules.missing.signed()}"),
-            color = colors.onSurfaceVariantSummary, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            color = colors.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         if (stats.size >= 3) {
-            Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(0.5.dp).background(colors.dividerLine))
+            Box(Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(0.5.dp).background(colors.outlineVariant))
             Podium(stats.take(3), onClick)
         }
     }
@@ -515,15 +514,15 @@ private fun ScoreHero(stats: List<StudentStat>, base: Double, rules: com.deepsha
 @Composable
 private fun HeroNumber(label: String, value: String, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(com.deepshawn.hwcounter.ui.components.animatedText(value), color = MiuixTheme.colorScheme.onSurface, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(label, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, fontSize = 12.sp)
+        Text(com.deepshawn.hwcounter.ui.components.animatedText(value), color = MaterialTheme.colorScheme.onSurface, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
     }
 }
 
 /** 前三名：第一名居中稍大，带奖牌 */
 @Composable
 private fun Podium(top: List<StudentStat>, onClick: (String) -> Unit) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val medals = listOf(Color(0xFFE8A400), Color(0xFF9AA4B2), Color(0xFFC07A3A))
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
         listOf(1, 0, 2).forEach { idx ->
@@ -547,7 +546,7 @@ private fun Podium(top: List<StudentStat>, onClick: (String) -> Unit) {
 /** 多选时的悬浮操作栏（液态玻璃） */
 @Composable
 private fun SelectionBar(count: Int, modifier: Modifier, onAll: () -> Unit, onClear: () -> Unit, onCancel: () -> Unit, onScore: () -> Unit, onRecharge: () -> Unit) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     Column(
         modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp).widthIn(max = 560.dp).fillMaxWidth()
             .glass(RoundedCornerShape(26.dp))
@@ -563,7 +562,7 @@ private fun SelectionBar(count: Int, modifier: Modifier, onAll: () -> Unit, onCl
             TextButton("取消", onClick = onCancel, minHeight = 34.dp, insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 6.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextButton("批量加减分", onClick = onScore, enabled = count > 0, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
+            TextButton("批量加减分", onClick = onScore, enabled = count > 0, modifier = Modifier.weight(1f), primary = true)
             TextButton("积分重置", onClick = onRecharge, enabled = count > 0, modifier = Modifier.weight(1f))
         }
     }
@@ -574,7 +573,7 @@ private fun RankRow(
     modifier: Modifier, rank: Int, st: StudentStat, selecting: Boolean, sel: Boolean, valueText: String, sub: String,
     warn: Boolean = false, onClick: () -> Unit, onLong: () -> Unit,
 ) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     Row(
         modifier
             .background(if (sel) colors.primary.copy(alpha = 0.10f) else Color.Transparent)
@@ -588,14 +587,14 @@ private fun RankRow(
                     Modifier.size(22.dp).clip(CircleShape).background(if (sel) colors.primary else colors.secondaryContainer),
                     contentAlignment = Alignment.Center,
                 ) { if (sel) Icon(Icons.Filled.Check, null, Modifier.size(14.dp), tint = Color.White) }
-            } else Text("$rank", fontWeight = FontWeight.Bold, color = if (rank <= 3) Color(0xFFFF9F0A) else colors.onSurfaceVariantSummary)
+            } else Text("$rank", fontWeight = FontWeight.Bold, color = if (rank <= 3) Color(0xFFFF9F0A) else colors.onSurfaceVariant)
         }
         Spacer(Modifier.width(8.dp))
         Avatar(st.student.name, size = 38.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(st.student.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-            Text(sub, fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(com.deepshawn.hwcounter.ui.components.animatedText(valueText), fontWeight = FontWeight.Bold, fontSize = 20.sp, color = if (warn) statusColor(HwStatus.MISSING) else colors.primary)
     }
@@ -603,18 +602,18 @@ private fun RankRow(
 
 @Composable
 private fun GroupRow(rank: Int, name: String, list: List<StudentStat>, avg: Double, onClick: () -> Unit) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     com.deepshawn.hwcounter.ui.components.HCard(Modifier.padding(horizontal = 12.dp, vertical = 5.dp), onClick = onClick) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(36.dp)) { if (rank <= 3) com.deepshawn.hwcounter.ui.components.LineIcon("🏅", listOf(Color(0xFFE8A400), Color(0xFF9AA4B2), Color(0xFFC07A3A))[rank - 1], size = 22.dp) else Text("$rank", fontSize = 22.sp) }
                 Column(Modifier.weight(1f)) {
                     Text(name, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                    Text("${list.size} 人 · 缺交 ${list.sumOf { it.missing }} 次 · 点击给全组加减分", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                    Text("${list.size} 人 · 缺交 ${list.sumOf { it.missing }} 次 · 点击给全组加减分", fontSize = 12.sp, color = colors.onSurfaceVariant)
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(avg.fmt(), fontWeight = FontWeight.Bold, fontSize = 22.sp, color = colors.primary)
-                    Text("平均分", fontSize = 10.sp, color = colors.onSurfaceVariantSummary)
+                    Text("平均分", fontSize = 10.sp, color = colors.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -635,11 +634,11 @@ private val mdFmt = SimpleDateFormat("M月d日", Locale.CHINA)
 
 @Composable
 private fun OutlinePill(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     Text(
-        text, Modifier.clip(CircleShape).border(1.dp, colors.onSurfaceVariantSummary.copy(alpha = if (enabled) 0.6f else 0.25f), CircleShape)
+        text, Modifier.clip(CircleShape).border(1.dp, colors.onSurfaceVariant.copy(alpha = if (enabled) 0.6f else 0.25f), CircleShape)
             .combinedClickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 9.dp),
-        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) colors.onSurface else colors.onSurfaceVariantSummary,
+        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) colors.onSurface else colors.onSurfaceVariant,
     )
 }
 
@@ -656,7 +655,7 @@ fun ResetScreen(vm: AppViewModel, data: AppData) {
     val c = vm.currentClass(data) ?: return
     val rules = data.settings.rules
     val readOnly by vm.readOnly.collectAsState()
-    val colors = MiuixTheme.colorScheme
+    val colors = MaterialTheme.colorScheme
     val now = remember(c) { System.currentTimeMillis() }
     val ar = c.autoReset?.takeIf { it.enabled }
     val lastReset = remember(c) { com.deepshawn.hwcounter.data.Analytics.classResets(c).lastOrNull() }
@@ -673,7 +672,7 @@ fun ResetScreen(vm: AppViewModel, data: AppData) {
     var byAssignment by remember { mutableStateOf(false) }
     val target = ar?.target ?: rules.initial
 
-    MiuixPage(title = "积分重置", largeTitle = "积分重置", onBack = { kit.nav.pop() }) {
+    LiquidPage(title = "积分重置", largeTitle = "积分重置", onBack = { kit.nav.pop() }) {
         item(key = "rs-head") {
             Text(
                 if (ar != null && next != null) (if (left == 0) "注意：今天 0 点起已到每月重置日" else "注意：按每月定期重置，全班积分将在 $left 天后重置") + "（${mdFmt.format(Date(next))} ${weekName(next)} 0:00，重置为 ${ar.target.fmt()} 分）。"
@@ -686,7 +685,7 @@ fun ResetScreen(vm: AppViewModel, data: AppData) {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("本轮积分", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Text(if (frac != null) "已过 ${(frac * 100).roundToInt()}%" else "已进行 $elapsed 天", fontSize = 16.sp, color = colors.onSurfaceVariantSummary)
+                        Text(if (frac != null) "已过 ${(frac * 100).roundToInt()}%" else "已进行 $elapsed 天", fontSize = 16.sp, color = colors.onSurfaceVariant)
                     }
                     Spacer(Modifier.height(14.dp))
                     UsageBar(frac ?: 1f, if (frac == null) colors.primary.copy(alpha = 0.5f) else if (frac >= 0.85f) red else colors.primary)
@@ -694,7 +693,7 @@ fun ResetScreen(vm: AppViewModel, data: AppData) {
                     Text(
                         "从 ${mdFmt.format(Date(start))} 起" + (lastReset?.let { "（重置为 ${it.target.fmt()} 分）" } ?: "") +
                             if (next != null) " · 将于 ${weekName(next)} ${mdFmt.format(Date(next))} 0:00 重置" else " · 未开启自动重置",
-                        fontSize = 13.sp, color = colors.onSurfaceVariantSummary,
+                        fontSize = 13.sp, color = colors.onSurfaceVariant,
                     )
                 }
             }
@@ -705,11 +704,11 @@ fun ResetScreen(vm: AppViewModel, data: AppData) {
                 Row(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("每月定期重置", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                        Text(ar?.let { "已开启：每月 ${it.day} 号重置为 ${it.target.fmt()} 分" } ?: "未开启：每月指定日期自动重置全班积分", fontSize = 14.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 4.dp))
+                        Text(ar?.let { "已开启：每月 ${it.day} 号重置为 ${it.target.fmt()} 分" } ?: "未开启：每月指定日期自动重置全班积分", fontSize = 14.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                         if (ar != null && next != null) {
                             Spacer(Modifier.height(10.dp))
                             UsageBar(1f - (left ?: 0) / 31f, colors.primary)
-                            Text("还剩 $left 天", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp))
+                            Text("还剩 $left 天", fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                         }
                     }
                     if (!readOnly) { Spacer(Modifier.width(12.dp)); OutlinePill(if (ar != null) "设置" else "开启") { editAuto = true } }
@@ -724,18 +723,18 @@ fun ResetScreen(vm: AppViewModel, data: AppData) {
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("从今天开始重置", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                                Text(" ⓘ", fontSize = 17.sp, color = colors.onSurfaceVariantSummary)
+                                Text(" ⓘ", fontSize = 17.sp, color = colors.onSurfaceVariant)
                             }
-                            Text("今天 0 点起重新计分，全班重置为 ${target.fmt()} 分", fontSize = 14.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 4.dp))
+                            Text("今天 0 点起重新计分，全班重置为 ${target.fmt()} 分", fontSize = 14.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                         }
                         Spacer(Modifier.width(12.dp))
                         OutlinePill("立即重置", enabled = !readOnly && c.students.isNotEmpty()) { resetNow = true }
                     }
-                    Box(Modifier.padding(start = 20.dp).fillMaxWidth().height(0.6.dp).background(colors.dividerLine))
+                    Box(Modifier.padding(start = 20.dp).fillMaxWidth().height(0.6.dp).background(colors.outlineVariant))
                     Row(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("按某次作业重置", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                            Text("从选定的作业（含）起重新计分，也可选某一天起", fontSize = 14.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 4.dp))
+                            Text("从选定的作业（含）起重新计分，也可选某一天起", fontSize = 14.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                         }
                         Spacer(Modifier.width(12.dp))
                         OutlinePill("选择作业", enabled = !readOnly && c.students.isNotEmpty()) { byAssignment = true }
@@ -744,21 +743,21 @@ fun ResetScreen(vm: AppViewModel, data: AppData) {
             }
         }
         item(key = "rs-hint") {
-            Text("只重置积分并留下重置记录：作业状态、加减分、未交次数和备注全部保留，可随时撤销。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            Text("只重置积分并留下重置记录：作业状态、加减分、未交次数和备注全部保留，可随时撤销。", fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         }
         item(key = "rs-hist-title") { SmallTitle("重置记录") }
         item(key = "rs-hist") {
             val recent = c.recharges.sortedWith(compareByDescending<ScoreRecharge> { it.start }.thenByDescending { it.time }).take(4)
             HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                 Column(Modifier.padding(vertical = 6.dp)) {
-                    if (recent.isEmpty()) Text("还没有重置记录", Modifier.padding(20.dp), color = colors.onSurfaceVariantSummary)
+                    if (recent.isEmpty()) Text("还没有重置记录", Modifier.padding(20.dp), color = colors.onSurfaceVariant)
                     recent.forEach { r ->
                         Row(Modifier.fillMaxWidth().combinedClickable(onClick = { history = true }).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("重置为 ${r.target.fmt()} 分" + if (r.isAuto()) " · 每月定期" else "", fontWeight = FontWeight.Medium)
-                                Text(r.startLabel(::fmtDay) + " · ${r.studentIds.size} 人" + if (r.note.isNotBlank()) " · ${r.note}" else "", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                                Text(r.startLabel(::fmtDay) + " · ${r.studentIds.size} 人" + if (r.note.isNotBlank()) " · ${r.note}" else "", fontSize = 12.sp, color = colors.onSurfaceVariant)
                             }
-                            Text(fmtStamp(r.time), fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                            Text(fmtStamp(r.time), fontSize = 12.sp, color = colors.onSurfaceVariant)
                         }
                     }
                     if (c.recharges.isNotEmpty()) Text("查看全部 ${c.recharges.size} 次 / 撤销 ›", Modifier.fillMaxWidth().combinedClickable(onClick = { history = true }).padding(horizontal = 20.dp, vertical = 12.dp), color = colors.primary, fontWeight = FontWeight.SemiBold)
