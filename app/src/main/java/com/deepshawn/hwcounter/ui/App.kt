@@ -79,8 +79,18 @@ import com.deepshawn.hwcounter.data.AppViewModel
 import com.deepshawn.hwcounter.data.Settings
 import com.deepshawn.hwcounter.ui.components.Confetti
 import com.deepshawn.hwcounter.ui.liquid.TextButton
-import com.deepshawn.hwcounter.ui.liquid.LgTab
-import com.deepshawn.hwcounter.ui.liquid.LgTabBar
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.People
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.MaterialTheme
 import com.deepshawn.hwcounter.ui.screens.AssignmentScreen
 import com.deepshawn.hwcounter.ui.screens.HomeScreen
@@ -254,10 +264,11 @@ fun App(vm: AppViewModel, data: AppData) {
     val ui = com.deepshawn.hwcounter.ui.theme.LocalUiPrefs.current
     val backdrop = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
     val glassBg = com.kyant.backdrop.backdrops.rememberLayerBackdrop()
-    val capturePage = ui.glassOn && topLevel
+    val capturePage = ui.glassOn && (topLevel || !ui.native)
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // 底栏页面：内容从玻璃底栏下穿过，需要留出底栏高度；二级页面：整体避开系统导航条
-    val bottomInset = (if (topLevel) 72.dp + navBottom else 16.dp) + (if (readOnly) 44.dp else 0.dp)
+    val navSpace = if (ui.native) 72.dp else 92.dp
+    val bottomInset = (if (topLevel) navSpace + navBottom else 16.dp) + (if (readOnly) 44.dp else 0.dp)
     val surface = MaterialTheme.colorScheme.surface
 
     CompositionLocalProvider(LocalKit provides kit) {
@@ -343,12 +354,49 @@ fun App(vm: AppViewModel, data: AppData) {
 /** 液态玻璃底部导航：悬浮胶囊，选中项的淡色胶囊会滑动；按住底栏左右拖动即可切换页面 */
 @Composable
 private fun GlassTabBar(tabs: List<Tab>, current: Route, onSelect: (Tab) -> Unit) {
+    if (com.deepshawn.hwcounter.ui.liquid.liquidOn()) {
+        // 原生 LiquidUI 样式：标签栏
+        val sel = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0)
+        val items = androidx.compose.runtime.remember(tabs) { tabs.map { com.deepshawn.hwcounter.ui.liquid.LgTab(it.label, it.iconSel) } }
+        com.deepshawn.hwcounter.ui.liquid.LgTabBar(
+            items, sel, { i -> tabs.getOrNull(i)?.let(onSelect) },
+            Modifier.padding(horizontal = 18.dp).widthIn(max = 520.dp).fillMaxWidth(),
+        )
+        return
+    }
+    val colors = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp)
     val selected = tabs.indexOfFirst { it.route == current }.coerceAtLeast(0)
-    val items = remember(tabs) { tabs.map { LgTab(it.label, it.icon) } }
-    LgTabBar(
-        items, selected, { i -> tabs.getOrNull(i)?.let(onSelect) },
-        Modifier.padding(horizontal = 18.dp).widthIn(max = 520.dp).fillMaxWidth(),
-    )
+    com.deepshawn.hwcounter.ui.components.SlidingSegments(
+        tabs.size, selected, { i -> tabs.getOrNull(i)?.let(onSelect) },
+        Modifier.padding(horizontal = 18.dp).widthIn(max = 520.dp).fillMaxWidth().height(68.dp)
+            .glass(shape = shape, refraction = 22.dp)
+            .padding(6.dp),
+        thumb = { m -> androidx.compose.foundation.layout.Box(m.clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).background(colors.primary.copy(alpha = 0.14f))) },
+    ) { st ->
+        androidx.compose.foundation.layout.Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEachIndexed { i, t ->
+                val sel = i == st.hot
+                val fg = if (sel) colors.primary else colors.onSurfaceVariantSummary
+                androidx.compose.foundation.layout.Column(
+                    Modifier.weight(1f).fillMaxSize()
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                        ) { onSelect(t) }
+                        .semantics { this.selected = i == selected; this.role = androidx.compose.ui.semantics.Role.Tab },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                ) {
+                    val bump by androidx.compose.animation.core.animateFloatAsState(if (sel) 1.12f else 1f, com.deepshawn.hwcounter.ui.components.Springs.bouncy, label = "tabIcon")
+                    val tint by androidx.compose.animation.animateColorAsState(fg, label = "tabTint")
+                    Icon(if (sel) t.iconSel else t.icon, t.label, tint = tint, modifier = Modifier.size(24.dp).graphicsLayer { scaleX = bump; scaleY = bump })
+                    Text(t.label, color = fg, fontSize = 11.sp, fontWeight = if (sel) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -406,14 +454,14 @@ private fun RouteContent(route: Route, vm: AppViewModel, data: AppData) {
     }
 }
 
-private data class Tab(val route: Route, val label: String, val icon: ImageVector)
+private data class Tab(val route: Route, val label: String, val icon: ImageVector, val iconSel: ImageVector)
 
 private val tabs = listOf(
-    Tab(Route.Home, "首页", Icons.Filled.Home),
-    Tab(Route.Students, "名单", Icons.Filled.People),
-    Tab(Route.Scores, "积分", Icons.Filled.EmojiEvents),
-    Tab(Route.Stats, "统计", Icons.Filled.Insights),
-    Tab(Route.Settings, "设置", Icons.Filled.Settings),
+    Tab(Route.Home, "首页", Icons.Outlined.Home, Icons.Filled.Home),
+    Tab(Route.Students, "名单", Icons.Outlined.People, Icons.Filled.People),
+    Tab(Route.Scores, "积分", Icons.Outlined.EmojiEvents, Icons.Filled.EmojiEvents),
+    Tab(Route.Stats, "统计", Icons.Outlined.Insights, Icons.Filled.Insights),
+    Tab(Route.Settings, "设置", Icons.Outlined.Settings, Icons.Filled.Settings),
 )
 
 /** 拍照 / 相册多选 */

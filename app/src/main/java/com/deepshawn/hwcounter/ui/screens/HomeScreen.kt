@@ -166,20 +166,20 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
 
     var classSheet by remember { mutableStateOf(false) }
     var rowMenu by remember { mutableStateOf<Assignment?>(null) }
-    val colors = MaterialTheme.colorScheme
+    val colors = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
     val stats = remember(c, data.settings.rules) { c.studentStats(data.settings.rules) }
-    com.deepshawn.hwcounter.ui.components.LiquidPage(
+    com.deepshawn.hwcounter.ui.components.MiuixPage(
         title = c.name,
         actions = {
-            com.deepshawn.hwcounter.ui.liquid.IconButton(onClick = { classSheet = true }, modifier = Modifier.padding(end = 16.dp)) {
-                androidx.compose.material3.Icon(Icons.Filled.SwapHoriz, "切换班级", tint = colors.onSurface)
+            com.deepshawn.hwcounter.ui.liquid.MiuixIconButton(onClick = { classSheet = true }, modifier = Modifier.padding(end = 16.dp)) {
+                top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.SwapHoriz, "切换班级", tint = colors.onSurface)
             }
         },
     ) {
         item(key = "sub") {
-            androidx.compose.material3.Text(
+            top.yukonga.miuix.kmp.basic.Text(
                 greeting() + " · " + SimpleDateFormat("M月d日 EEEE", Locale.CHINA).format(Date()) + " · ${c.students.size} 名学生",
-                fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 28.dp, end = 28.dp, bottom = 10.dp),
+                fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 28.dp, end = 28.dp, bottom = 10.dp),
             )
         }
         item(key = "today") {
@@ -191,12 +191,12 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
                     val sm = c.summary(hero)
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         ProgressRing(sm.rate, size = 72.dp, stroke = 7.dp, track = colors.secondaryContainer, colors = listOf(colors.primary, colors.primary)) {
-                            androidx.compose.material3.Text("${(sm.rate * 100).toInt()}%", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            top.yukonga.miuix.kmp.basic.Text("${(sm.rate * 100).toInt()}%", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                         }
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
-                            androidx.compose.material3.Text(if (isToday(hero.createdAt)) "今日作业" else "最近作业", fontSize = 12.sp, color = colors.onSurfaceVariant)
-                            androidx.compose.material3.Text("${hero.subject} · ${hero.title}".trimStart(' ', '·'), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            top.yukonga.miuix.kmp.basic.Text(if (isToday(hero.createdAt)) "今日作业" else "最近作业", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                            top.yukonga.miuix.kmp.basic.Text("${hero.subject} · ${hero.title}".trimStart(' ', '·'), fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 CountDot(statusColor(HwStatus.SUBMITTED), "已交", sm.handedIn)
@@ -204,10 +204,10 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
                                 CountDot(statusColor(HwStatus.LEAVE), "请假", sm.c(HwStatus.LEAVE))
                             }
                         }
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.tertiary)
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = colors.onSurfaceVariantActions)
                     }
                 } else Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.Text("还没有作业，点这里新建第一次作业", Modifier.weight(1f), color = colors.onSurfaceVariant)
+                    top.yukonga.miuix.kmp.basic.Text("还没有作业，点这里新建第一次作业", Modifier.weight(1f), color = colors.onSurfaceVariantSummary)
                     Icon(Icons.Filled.Add, null, tint = colors.primary)
                 }
             }
@@ -239,7 +239,7 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
                                         Icon(icon, null, tint = pair.first, modifier = Modifier.size(24.dp))
                                     }
                                     Spacer(Modifier.height(6.dp))
-                                    androidx.compose.material3.Text(label, fontSize = 12.sp, maxLines = 1, color = colors.onSurface)
+                                    top.yukonga.miuix.kmp.basic.Text(label, fontSize = 12.sp, maxLines = 1, color = colors.onSurface)
                                 }
                             }
                         }
@@ -256,9 +256,9 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
             com.deepshawn.hwcounter.ui.components.HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                 Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Overview("近 7 次交齐率", "${(avg * 100).toInt()}%", Modifier.weight(1f)) { kit.nav.tab(Route.Stats) }
-                    Box(Modifier.width(0.5.dp).height(32.dp).background(colors.outlineVariant))
+                    Box(Modifier.width(0.5.dp).height(32.dp).background(colors.dividerLine))
                     Overview("全勤之星", "$perfect 人", Modifier.weight(1f)) { kit.nav.tab(Route.Stats) }
-                    Box(Modifier.width(0.5.dp).height(32.dp).background(colors.outlineVariant))
+                    Box(Modifier.width(0.5.dp).height(32.dp).background(colors.dividerLine))
                     Overview("累计未交", "$missTotal 次", Modifier.weight(1f)) { kit.nav.tab(Route.Scores) }
                 }
             }
@@ -493,22 +493,22 @@ private fun CountDot(color: Color, label: String, n: Int) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(color))
         Spacer(Modifier.width(5.dp))
-        androidx.compose.material3.Text("$label $n", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
+        top.yukonga.miuix.kmp.basic.Text("$label $n", fontSize = 13.sp, color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceSecondary)
     }
 }
 
 @Composable
 private fun Overview(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
     Column(modifier.pressScale().clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        androidx.compose.material3.Text(com.deepshawn.hwcounter.ui.components.animatedText(value), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-        androidx.compose.material3.Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        top.yukonga.miuix.kmp.basic.Text(com.deepshawn.hwcounter.ui.components.animatedText(value), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+        top.yukonga.miuix.kmp.basic.Text(label, fontSize = 12.sp, color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 }
 
 /** 紧凑的作业行：科目徽标 · 标题/日期 · 状态细条 · 交齐数 */
 @Composable
 private fun CompactAssignmentRow(c: SchoolClass, a: Assignment, modifier: Modifier, onClick: () -> Unit, onLong: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val colors = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
     val sm = c.summary(a)
     val sc = subjectColor(a.subject)
     val dateFmt = remember { SimpleDateFormat("M月d日", Locale.CHINA) }
@@ -517,23 +517,23 @@ private fun CompactAssignmentRow(c: SchoolClass, a: Assignment, modifier: Modifi
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(sc.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.Text(a.subject.take(1).ifEmpty { "作" }, color = sc, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            top.yukonga.miuix.kmp.basic.Text(a.subject.take(1).ifEmpty { "作" }, color = sc, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (a.pinned) Icon(Icons.Filled.PushPin, null, Modifier.size(13.dp).padding(end = 2.dp), tint = colors.primary)
-                androidx.compose.material3.Text(a.title, fontWeight = FontWeight.Medium, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
+                top.yukonga.miuix.kmp.basic.Text(a.title, fontWeight = FontWeight.Medium, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, false))
                 if (isToday(a.createdAt)) {
                     Spacer(Modifier.width(6.dp))
-                    androidx.compose.material3.Text("今天", fontSize = 10.sp, color = colors.primary, modifier = Modifier.clip(CircleShape).background(colors.primary.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp))
+                    top.yukonga.miuix.kmp.basic.Text("今天", fontSize = 10.sp, color = colors.primary, modifier = Modifier.clip(CircleShape).background(colors.primary.copy(alpha = 0.12f)).padding(horizontal = 6.dp, vertical = 1.dp))
                 }
             }
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.Text(
+                top.yukonga.miuix.kmp.basic.Text(
                     listOf(a.subject, dateFmt.format(Date(a.createdAt))).filter { it.isNotBlank() }.joinToString(" · ") + (a.countedBooks?.let { " · 实数${it}本" } ?: ""),
-                    fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 1,
+                    fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1,
                 )
                 Spacer(Modifier.width(10.dp))
                 StackedBar(
@@ -544,8 +544,8 @@ private fun CompactAssignmentRow(c: SchoolClass, a: Assignment, modifier: Modifi
         }
         Spacer(Modifier.width(12.dp))
         Column(horizontalAlignment = Alignment.End) {
-            androidx.compose.material3.Text("${sm.handedIn}/${sm.expected}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            androidx.compose.material3.Text("${(sm.rate * 100).toInt()}%", fontSize = 12.sp, color = if (sm.rate >= 1f) statusColor(HwStatus.SUBMITTED) else colors.onSurfaceVariant)
+            top.yukonga.miuix.kmp.basic.Text("${sm.handedIn}/${sm.expected}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            top.yukonga.miuix.kmp.basic.Text("${(sm.rate * 100).toInt()}%", fontSize = 12.sp, color = if (sm.rate >= 1f) statusColor(HwStatus.SUBMITTED) else colors.onSurfaceVariantSummary)
         }
     }
 }

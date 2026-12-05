@@ -43,12 +43,12 @@ internal fun LgSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     embedded: Boolean = false,
+    interaction: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val c = lg()
     val prefs = LocalUiPrefs.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val travel = with(LocalDensity.current) { SwitchTravel.dp.toPx() }
-    val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val focused by interaction.collectIsFocusedAsState()
     val latestChecked by rememberUpdatedState(checked)

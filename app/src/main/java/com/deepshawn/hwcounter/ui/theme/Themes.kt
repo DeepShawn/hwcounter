@@ -1,8 +1,8 @@
 package com.deepshawn.hwcounter.ui.theme
 
 import android.os.Build
-import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -10,9 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,18 +17,15 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deepshawn.hwcounter.data.HwStatus
+import com.deepshawn.hwcounter.ui.liquid.LiquidIndication
 import com.deepshawn.hwcounter.ui.liquid.LocalLiquidColors
 import com.deepshawn.hwcounter.ui.liquid.lgColors
-import com.deepshawn.hwcounter.ui.liquid.LgColors
-import com.deepshawn.hwcounter.ui.liquid.LiquidIndication
+import com.deepshawn.hwcounter.ui.liquid.withLiquid
 
 @Immutable
 data class AppPalette(
@@ -48,7 +42,7 @@ data class AppPalette(
 )
 
 val Palettes = listOf(
-    AppPalette("hyper", "液态蓝", "💧", Color(0xFF3482FF), Color(0xFF00B4FF), Color(0xFFFF9F0A), Color(0xFFF7F7F7), Color(0xFF000000), listOf(Color(0xFF3482FF), Color(0xFF6E5BFF))),
+    AppPalette("hyper", "澎湃蓝", "💧", Color(0xFF3482FF), Color(0xFF00B4FF), Color(0xFFFF9F0A), Color(0xFFF7F7F7), Color(0xFF000000), listOf(Color(0xFF3482FF), Color(0xFF6E5BFF))),
     AppPalette("mint", "薄荷清新", "🌿", Color(0xFF0FA38A), Color(0xFF3D8BFD), Color(0xFFFFB74D), Color(0xFFF4FBF8), Color(0xFF0F1715), listOf(Color(0xFF12C2A0), Color(0xFF2F8FEA))),
     AppPalette("academy", "学院蓝", "🎓", Color(0xFF2F5BEA), Color(0xFF00A6D6), Color(0xFFFF8A65), Color(0xFFF5F7FF), Color(0xFF0E1220), listOf(Color(0xFF3A6BFF), Color(0xFF6A3DF0))),
     AppPalette("sakura", "樱花粉", "🌸", Color(0xFFE2557B), Color(0xFFB370E0), Color(0xFFFFB300), Color(0xFFFFF6F8), Color(0xFF1C1215), listOf(Color(0xFFFF7EA5), Color(0xFFB57BFF))),
@@ -94,25 +88,25 @@ object StatusColors {
     fun container(s: HwStatus, dark: Boolean): Color = of(s, dark).copy(alpha = if (dark) 0.22f else 0.14f)
 }
 
-private fun liquidScheme(c: LgColors): ColorScheme {
-    val base = if (c.dark) darkColorScheme() else lightColorScheme()
+/** miuix 颜色 → Material3 颜色：未重写的旧页面（Material 组件）也跟随 HyperOS 配色 */
+private fun bridge(m: top.yukonga.miuix.kmp.theme.Colors, dark: Boolean): ColorScheme {
+    val base = if (dark) darkColorScheme() else lightColorScheme()
     return base.copy(
-        primary = c.fill, onPrimary = Color.White,
-        primaryContainer = c.selection, onPrimaryContainer = c.ink,
-        secondary = c.ink, onSecondary = Color.White,
-        secondaryContainer = c.line, onSecondaryContainer = c.foreground,
-        tertiary = c.ink, tertiaryContainer = c.selection, onTertiaryContainer = c.ink,
-        background = c.page, onBackground = c.foreground,
-        surface = c.page, onSurface = c.foreground,
-        surfaceVariant = c.line, onSurfaceVariant = c.muted,
-        surfaceContainerLowest = c.panel, surfaceContainerLow = c.panel, surfaceContainer = c.panel,
-        surfaceContainerHigh = c.line, surfaceContainerHighest = lerp(c.panel, c.line, 0.4f),
-        inverseSurface = c.foreground, inverseOnSurface = c.page,
-        outline = c.edge, outlineVariant = c.line,
-        error = c.destructive, onError = Color.White,
-        errorContainer = c.destructive.copy(alpha = 0.14f).compositeOver(c.panel),
-        onErrorContainer = c.foreground,
-        scrim = Color.Black.copy(alpha = if (c.dark) 0.56f else 0.32f),
+        primary = m.primary, onPrimary = m.onPrimary,
+        primaryContainer = m.tertiaryContainer, onPrimaryContainer = m.onTertiaryContainer,
+        secondary = m.primary.mix(if (dark) Color.White else Color.Black, 0.15f), onSecondary = m.onPrimary,
+        secondaryContainer = m.secondaryContainer, onSecondaryContainer = m.onSecondaryVariant,
+        tertiary = m.primaryVariant, tertiaryContainer = m.tertiaryContainerVariant, onTertiaryContainer = m.onTertiaryContainer,
+        background = m.surface, onBackground = m.onSurface,
+        surface = m.surface, onSurface = m.onSurface,
+        surfaceVariant = m.secondaryContainer, onSurfaceVariant = m.onSurfaceVariantSummary,
+        surfaceContainerLowest = m.surfaceContainer, surfaceContainerLow = m.surfaceContainer,
+        surfaceContainer = m.surfaceContainer, surfaceContainerHigh = m.secondaryContainer,
+        surfaceContainerHighest = m.surfaceContainerHigh,
+        inverseSurface = m.onSurface, inverseOnSurface = m.surface,
+        outline = m.outline, outlineVariant = m.dividerLine,
+        error = m.error, onError = m.onError, errorContainer = m.errorContainer, onErrorContainer = m.onErrorContainer,
+        scrim = m.windowDimming,
     )
 }
 
@@ -132,22 +126,20 @@ fun HwTheme(
         2 -> true
         else -> isSystemInDarkTheme()
     }
-    val context = LocalContext.current
-    val accent = when {
-        p.key == "hyper" -> null
-        p.key == "dynamic" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context).primary else dynamicLightColorScheme(context).primary
-        dark -> p.primary.mix(Color.White, 0.24f)
-        else -> p.primary
-    }
-    val liquid = remember(dark, accent) { lgColors(dark, accent) }
-    val scheme = remember(liquid) { liquidScheme(liquid) }
-    val gradient = if (p.key == "dynamic" || p.key == "hyper") {
-        listOf(liquid.fill, liquid.fill.mix(Color(0xFF7A5CFF), 0.45f))
-    } else p.gradient
-    val indication = remember(liquid, ui.motion) {
-        val overlay = if (dark) Color.White.copy(alpha = 0.13f) else liquid.ink.copy(alpha = 0.11f)
-        LiquidIndication(overlay, liquid.ink, ui.motion)
+    // 澎湃蓝 = miuix 原生配色；动态取色 = 系统壁纸取色（Android 12+）；其余主题用主色生成 Monet 色板
+    val controller = remember(p.key, dark) {
+        when {
+            p.key == "hyper" -> top.yukonga.miuix.kmp.theme.ThemeController(
+                if (dark) top.yukonga.miuix.kmp.theme.ColorSchemeMode.Dark else top.yukonga.miuix.kmp.theme.ColorSchemeMode.Light,
+            )
+            p.key == "dynamic" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> top.yukonga.miuix.kmp.theme.ThemeController(
+                if (dark) top.yukonga.miuix.kmp.theme.ColorSchemeMode.MonetDark else top.yukonga.miuix.kmp.theme.ColorSchemeMode.MonetLight,
+            )
+            else -> top.yukonga.miuix.kmp.theme.ThemeController(
+                if (dark) top.yukonga.miuix.kmp.theme.ColorSchemeMode.MonetDark else top.yukonga.miuix.kmp.theme.ColorSchemeMode.MonetLight,
+                keyColor = p.primary,
+            )
+        }
     }
     val corner = when (shapeStyle) { 0 -> 8; 2 -> 28; else -> 18 }
     val shapes = Shapes(
@@ -166,15 +158,39 @@ fun HwTheme(
         titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
         labelLarge = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp),
     )
-    MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography) {
+    top.yukonga.miuix.kmp.theme.MiuixTheme(controller = controller, smoothRounding = !ui.lowPerf) {
+        val baseColors = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+        val accent = if (p.key == "hyper") null else baseColors.primary
+        val liquid = remember(dark, accent) { lgColors(dark, accent) }
+        val m = if (ui.native) baseColors.withLiquid(liquid) else baseColors
+        val overscroll = when {
+            ui.lowPerf -> null
+            ui.native -> systemOverscroll
+            else -> LocalOverscrollFactory.current
+        }
+        val scheme = bridge(m, dark)
+        val gradient = if (p.key == "dynamic" || p.key == "hyper") listOf(m.primary, m.primary.mix(Color(0xFF7A5CFF), 0.45f)) else p.gradient
         CompositionLocalProvider(
             LocalExtra provides Extra(p, gradient, dark, compact, corner),
             LocalUiPrefs provides ui,
             LocalLiquidColors provides liquid,
-            LocalContentColor provides scheme.onSurface,
-            LocalIndication provides indication,
-            LocalOverscrollFactory provides if (ui.lowPerf) null else systemOverscroll,
-            content = content,
-        )
+        ) {
+            MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography) {
+                val materialIndication = LocalIndication.current
+                val liquidIndication = remember(liquid, ui.motion) {
+                    val tint = if (dark) Color.White.copy(alpha = 0.13f) else liquid.ink.copy(alpha = 0.11f)
+                    LiquidIndication(tint, liquid.ink, ui.motion)
+                }
+                // Keep one composition for both styles so navigation and saved screen state survive a switch.
+                top.yukonga.miuix.kmp.theme.MiuixTheme(colors = m, smoothRounding = !ui.native && !ui.lowPerf) {
+                    CompositionLocalProvider(
+                        androidx.compose.material3.LocalContentColor provides scheme.onSurface,
+                        LocalOverscrollFactory provides overscroll,
+                        LocalIndication provides if (ui.native) liquidIndication else materialIndication,
+                        content = content,
+                    )
+                }
+            }
+        }
     }
 }

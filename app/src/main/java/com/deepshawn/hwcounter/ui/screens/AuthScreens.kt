@@ -1,14 +1,20 @@
 package com.deepshawn.hwcounter.ui.screens
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import com.deepshawn.hwcounter.ui.liquid.IconButton
+import com.deepshawn.hwcounter.ui.liquid.OutlinedTextField
+import com.deepshawn.hwcounter.ui.liquid.TextButton
+import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -48,11 +55,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -69,17 +79,15 @@ import com.deepshawn.hwcounter.data.AppViewModel
 import com.deepshawn.hwcounter.ui.LocalKit
 import com.deepshawn.hwcounter.ui.components.HCard
 import com.deepshawn.hwcounter.ui.components.HTabs
-import com.deepshawn.hwcounter.ui.components.LiquidPage
+import com.deepshawn.hwcounter.ui.components.MiuixPage
+import com.deepshawn.hwcounter.ui.components.pressScale
 import kotlinx.coroutines.launch
-import androidx.compose.material3.Text
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.deepshawn.hwcounter.ui.liquid.LgButton
 import com.deepshawn.hwcounter.ui.liquid.LgVariant
-import com.deepshawn.hwcounter.ui.liquid.OutlinedTextField
-import com.deepshawn.hwcounter.ui.liquid.IconButton
-import com.deepshawn.hwcounter.ui.liquid.TextButton
 import com.deepshawn.hwcounter.ui.liquid.lg
-import com.deepshawn.hwcounter.ui.liquid.liquidSurface
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
 
 // ---------------- 通用表单部件（登录、注册、下单共用） ----------------
 
@@ -94,44 +102,104 @@ fun FormField(
     imeAction: ImeAction = ImeAction.Default, keyboardActions: KeyboardActions = KeyboardActions.Default,
     inputDescription: String = label.ifEmpty { placeholder },
 ) {
+    val colors = MiuixTheme.colorScheme
     var show by remember { mutableStateOf(false) }
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        modifier = modifier,
-        label = if (label.isNotEmpty()) ({ Text(label) }) else null,
-        placeholder = if (placeholder.isNotEmpty()) ({ Text(placeholder, maxLines = 1) }) else null,
-        leadingIcon = icon?.let { image -> { Icon(image, null, modifier = Modifier.size(20.dp)) } },
-        trailingIcon = if (trailing != null || password) ({
-            trailing?.invoke()
-            if (password) IconButton(onClick = { show = !show }) {
-                Icon(
-                    if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                    if (show) "隐藏密码" else "显示密码",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }) else null,
-        singleLine = true,
-        textStyle = TextStyle(
-            fontSize = fontSize, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+    if (liquidOn()) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onChange,
+            modifier = modifier,
+            label = if (label.isNotEmpty()) ({ Text(label) }) else null,
+            placeholder = if (placeholder.isNotEmpty()) ({ Text(placeholder, maxLines = 1) }) else null,
+            leadingIcon = icon?.let { image -> { Icon(image, null, modifier = Modifier.size(20.dp)) } },
+            trailingIcon = if (trailing != null || password) ({
+                trailing?.invoke()
+                if (password) IconButton(onClick = { show = !show }) {
+                    Icon(
+                        if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        if (show) "隐藏密码" else "显示密码",
+                        tint = colors.onSurfaceVariantSummary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }) else null,
+            singleLine = true,
+            textStyle = TextStyle(
+                fontSize = fontSize, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
+                letterSpacing = letterSpacing, textAlign = textAlign, fontWeight = if (mono) FontWeight.SemiBold else FontWeight.Normal,
+            ),
+            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, imeAction = imeAction),
+            keyboardActions = keyboardActions,
+            visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
+            minHeight = height, inputDescription = inputDescription, errorMessage = error?.takeIf { value.isNotEmpty() }, hint = hint,
+        )
+        return
+    }
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    val stroke = when {
+        error != null && value.isNotEmpty() -> colors.error
+        focused -> colors.primary
+        else -> Color.Transparent
+    }
+    Column(modifier) {
+        if (label.isNotEmpty()) Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+        val style = TextStyle(
+            fontSize = fontSize, color = colors.onSurface, fontFamily = if (mono) FontFamily.Monospace else FontFamily.Default,
             letterSpacing = letterSpacing, textAlign = textAlign, fontWeight = if (mono) FontWeight.SemiBold else FontWeight.Normal,
-        ),
-        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, imeAction = imeAction),
-        keyboardActions = keyboardActions,
-        visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
-        minHeight = height, inputDescription = inputDescription, errorMessage = error?.takeIf { value.isNotEmpty() }, hint = hint,
-    )
+        )
+        BasicTextField(
+            value, onChange, singleLine = true, textStyle = style, cursorBrush = SolidColor(colors.primary),
+            visualTransformation = if (password && !show) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboard, imeAction = imeAction),
+            keyboardActions = keyboardActions,
+            modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }
+                .semantics { if (inputDescription.isNotEmpty()) contentDescription = inputDescription },
+            decorationBox = { innerTextField ->
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = height).clip(shape)
+                        .background(colors.secondaryContainer)
+                        .border(1.5.dp, stroke, shape).padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (icon != null) {
+                        Icon(icon, null, tint = if (focused) colors.primary else colors.onSurfaceVariantSummary, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart, propagateMinConstraints = true) {
+                        if (value.isEmpty() && placeholder.isNotEmpty()) Text(placeholder, style = style.copy(color = colors.onSurfaceVariantSummary.copy(alpha = 0.7f), fontFamily = FontFamily.Default, letterSpacing = TextUnit.Unspecified, fontWeight = FontWeight.Normal), modifier = Modifier.fillMaxWidth(), maxLines = 1)
+                        innerTextField()
+                    }
+                    trailing?.invoke()
+                    if (password) Box(Modifier.size(44.dp).clip(CircleShape).clickable { show = !show }, contentAlignment = Alignment.Center) {
+                        Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (show) "隐藏密码" else "显示密码",
+                            tint = colors.onSurfaceVariantSummary, modifier = Modifier.size(22.dp))
+                    }
+                }
+            },
+        )
+        val note = if (error != null && value.isNotEmpty()) error else hint
+        if (note != null) Text(note, fontSize = 12.sp, color = if (error != null && value.isNotEmpty()) colors.error else colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, top = 5.dp))
+    }
 }
 
-/** 登录和委托共用的主要操作按钮。 */
+/** 整行大按钮 */
 @Composable
-fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, color: Color = MaterialTheme.colorScheme.primary) {
-    LgButton(onClick, modifier.fillMaxWidth(), enabled = enabled && !busy, variant = LgVariant.Filled, tint = color, size = 52.dp) {
+fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, color: Color = MiuixTheme.colorScheme.primary) {
+    val on = enabled && !busy
+    val content: @Composable () -> Unit = {
         if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp)
         else Text(text, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
+    if (liquidOn()) {
+        LgButton(onClick, modifier.fillMaxWidth(), enabled = on, variant = LgVariant.Filled, tint = color, size = 52.dp) { content() }
+        return
+    }
+    Box(
+        modifier.fillMaxWidth().height(52.dp).then(if (on) Modifier.pressScale() else Modifier).clip(RoundedCornerShape(16.dp))
+            .background(if (enabled) color else color.copy(alpha = 0.35f)).clickable(enabled = on, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }
 
 /** 密码要求（与 Supabase 的强密码策略一致） */
@@ -147,7 +215,7 @@ private fun pwRules(pw: String, again: String?) = listOfNotNull(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PasswordRules(pw: String, again: String?) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val good = Color(0xFF16A34A)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         pwRules(pw, again).forEach { (t, ok) ->
@@ -155,9 +223,9 @@ private fun PasswordRules(pw: String, again: String?) {
                 Modifier.clip(CircleShape).background(if (ok) good.copy(alpha = 0.12f) else colors.secondaryContainer).padding(horizontal = 9.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (ok) good else colors.onSurfaceVariant, modifier = Modifier.size(14.dp))
+                Icon(if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (ok) good else colors.onSurfaceVariantSummary, modifier = Modifier.size(14.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(t, fontSize = 12.sp, color = if (ok) good else colors.onSurfaceVariant)
+                Text(t, fontSize = 12.sp, color = if (ok) good else colors.onSurfaceVariantSummary)
             }
         }
     }
@@ -171,7 +239,7 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
     val focus = LocalFocusManager.current
     val kit = LocalKit.current
     val scope = rememberCoroutineScope()
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val st by vm.sync.state.collectAsState()
     var mode by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(initialMode) }
     var role by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) } // 注册：0 学生 / 家长（邀请码）、1 老师（邮箱）
@@ -209,7 +277,7 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
     val okPw = pwRules(pw1, pw2).all { it.second }
     val okMail = remember { Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$") }.matches(email)
 
-    LiquidPage(modifier = Modifier.imePadding(), title = if (mode == 0) "登录" else "注册", largeTitle = if (mode == 0) "登录" else "注册", onBack = { kit.nav.pop() }) {
+    MiuixPage(modifier = Modifier.imePadding(), title = if (mode == 0) "登录" else "注册", largeTitle = if (mode == 0) "登录" else "注册", onBack = { kit.nav.pop() }) {
         item(key = "hero") {
             Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
@@ -222,7 +290,7 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
                 Text(
                     if (mode == 0) "老师用邮箱登录，学生、家长用注册时的用户名登录"
                     else if (role == 0) "凭老师给的邀请码注册，只读查看班级数据、模拟炒股" else "老师用邮箱注册，管理班级并在多台设备间同步",
-                    fontSize = 13.sp, color = colors.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp),
+                    fontSize = 13.sp, color = colors.onSurfaceVariantSummary, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp),
                 )
             }
         }
@@ -242,10 +310,13 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
                             FormField(pw, { pw = it }, "密码", Icons.Rounded.Lock, placeholder = "输入密码", password = true, imeAction = ImeAction.Done, keyboardActions = KeyboardActions(onDone = { login() }))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Spacer(Modifier.weight(1f))
-                                TextButton("忘记密码？", onClick = {
+                                val recover: () -> Unit = {
                                     if ("@" !in account) kit.toast("老师请先填写邮箱；邀请码注册的账号忘记密码请联系老师")
                                     else run("重置密码邮件已发送到 $account") { vm.sync.recover(account) }
-                                }, insideMargin = PaddingValues(horizontal = 12.dp))
+                                }
+                                if (liquidOn()) TextButton("忘记密码？", recover, insideMargin = PaddingValues(horizontal = 12.dp))
+                                else Text("忘记密码？", fontSize = 13.sp, color = colors.primary,
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = recover).padding(horizontal = 6.dp, vertical = 2.dp))
                             }
                             ErrorText(err)
                             BigButton("登录", ::login, enabled = account.isNotBlank() && pw.isNotEmpty(), busy = busy)
@@ -254,7 +325,7 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
                             FormField(
                                 code, { code = it.uppercase().filter { ch -> ch.isLetterOrDigit() }.take(8) }, "邀请码", Icons.Rounded.Key,
                                 placeholder = "8 位，向老师索取", mono = true, letterSpacing = 3.sp, fontSize = 18.sp,
-                                trailing = { Text("${code.length}/8", fontSize = 12.sp, color = if (code.length == 8) Color(0xFF16A34A) else colors.onSurfaceVariant) },
+                                trailing = { Text("${code.length}/8", fontSize = 12.sp, color = if (code.length == 8) Color(0xFF16A34A) else colors.onSurfaceVariantSummary) },
                             )
                             FormField(user, { user = it.trim().take(20) }, "用户名", Icons.Rounded.Person, placeholder = "以后用它登录", error = if (okUser) null else "3–20 位字母、数字或下划线", hint = "3–20 位字母、数字或下划线")
                             FormField(name, { name = it.take(20) }, "显示名（可选）", Icons.Rounded.Badge, placeholder = "如：张三家长")
@@ -263,7 +334,7 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
                             PasswordRules(pw1, pw2)
                             ErrorText(err)
                             BigButton("注册并登录", { run("注册成功，已登录") { vm.sync.registerWithInvite(code, user, pw1, name.trim()) } }, enabled = code.length == 8 && okUser && okPw, busy = busy)
-                            Text("一个邀请码只能注册一个账号。模拟币由老师发放，与真实货币无关。", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                            Text("一个邀请码只能注册一个账号。模拟币由老师发放，与真实货币无关。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                         }
                         else -> {
                             mailSent?.let {
@@ -287,9 +358,13 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
             }
         }
         item(key = "switch") {
-            Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (mode == 0) "还没有账号？" else "已经有账号？", fontSize = 14.sp, color = colors.onSurfaceVariant)
-                TextButton(if (mode == 0) "去注册" else "去登录", { mode = 1 - mode; err = "" })
+            Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                Text(if (mode == 0) "还没有账号？" else "已经有账号？", fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
+                val label = if (mode == 0) "去注册" else "去登录"
+                val changeMode = { mode = 1 - mode; err = "" }
+                if (liquidOn()) TextButton(label, changeMode, modifier = Modifier.padding(start = 8.dp))
+                else Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.primary,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = changeMode).padding(horizontal = 6.dp, vertical = 4.dp))
             }
         }
     }
@@ -297,29 +372,32 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
 
 @Composable
 private fun ErrorText(err: String) {
-    if (err.isNotBlank()) Text(err, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
+    if (err.isNotBlank()) Text(err, fontSize = 13.sp, color = MiuixTheme.colorScheme.error)
 }
 
 @Composable
 private fun RoleCard(title: String, sub: String, icon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val shape = RoundedCornerShape(18.dp)
+    val tint = if (selected) colors.primary.copy(alpha = 0.12f) else colors.secondaryContainer
+    val surface = if (liquidOn()) Modifier.liquidSurface(shape, tint = if (selected) tint else lg().panel)
+        else Modifier.pressScale().clip(shape).background(tint)
     Column(
-        modifier.heightIn(min = 104.dp)
-            .liquidSurface(shape, tint = if (selected) colors.primary.copy(alpha = 0.12f) else lg().panel)
+        modifier.heightIn(min = 104.dp).then(surface)
             .border(2.dp, if (selected) colors.primary else Color.Transparent, shape)
-            .selectable(selected, role = Role.RadioButton, onClick = onClick).padding(14.dp),
+            .then(if (liquidOn()) Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick) else Modifier.clickable(onClick = onClick))
+            .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp).clip(CircleShape).background(if (selected) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                Icon(icon, null, tint = if (selected) Color.White else colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Box(Modifier.size(34.dp).clip(CircleShape).background(if (selected) colors.primary else colors.onSurfaceVariantSummary.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = if (selected) Color.White else colors.onSurfaceVariantSummary, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.weight(1f))
-            Icon(if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (selected) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
+            Icon(if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (selected) colors.primary else colors.onSurfaceVariantSummary.copy(alpha = 0.5f), modifier = Modifier.size(20.dp))
         }
         Spacer(Modifier.height(4.dp))
         Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (selected) colors.primary else colors.onSurface)
-        Text(sub, fontSize = 12.sp, color = colors.onSurfaceVariant)
+        Text(sub, fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
     }
 }

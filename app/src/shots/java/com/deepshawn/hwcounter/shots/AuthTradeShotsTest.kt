@@ -76,7 +76,7 @@ class AuthTradeShotsTest {
     @Test fun authLight() = auth("light", 1)
     @Test fun authDark() = auth("dark", 2)
     @Test fun nativeAuthDark() {
-        start(2, listOf(Route.Settings, Route.Auth(0)), UiPrefs(onboarded = true))
+        start(2, listOf(Route.Settings, Route.Auth(0)), UiPrefs(onboarded = true, native = true))
         save("native_auth_dark")
         click("去注册")
         click("老师")
@@ -98,8 +98,8 @@ class AuthTradeShotsTest {
 
     @Test fun orderFormValidatesMarketAndLimitOrders() = checkOrderForm(UiPrefs(onboarded = true))
 
-    @Test fun lowPerformanceOrderFormValidatesMarketAndLimitOrders() =
-        checkOrderForm(UiPrefs(onboarded = true, lowPerf = true))
+    @Test fun liquidUiOrderFormValidatesMarketAndLimitOrdersInLowPerformanceMode() =
+        checkOrderForm(UiPrefs(onboarded = true, lowPerf = true, native = true))
 
     private fun checkOrderForm(ui: UiPrefs) {
         tradeFake = TradeData(

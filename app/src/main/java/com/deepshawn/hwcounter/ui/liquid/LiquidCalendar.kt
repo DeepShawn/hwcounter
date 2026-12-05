@@ -51,6 +51,10 @@ private fun LocalDate.utcMillis() = atStartOfDay(ZoneOffset.UTC).toInstant().toE
 /** 选择单日，保留调用方使用的 UTC 日期值和可选范围。 */
 @Composable
 internal fun DatePicker(state: DatePickerState) {
+    if (!liquidOn()) {
+        androidx.compose.material3.DatePicker(state)
+        return
+    }
     val c = lg()
     val month = YearMonth.from(state.displayedMonthMillis.utcDate())
     val selected = state.selectedDateMillis?.utcDate()

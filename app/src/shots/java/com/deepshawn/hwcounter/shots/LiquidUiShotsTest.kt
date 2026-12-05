@@ -46,9 +46,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.deepshawn.hwcounter.data.AppData
 import com.deepshawn.hwcounter.data.AppViewModel
 import com.deepshawn.hwcounter.data.Assignment
+import com.deepshawn.hwcounter.data.Exam
 import com.deepshawn.hwcounter.data.SchoolClass
 import com.deepshawn.hwcounter.data.Settings
 import com.deepshawn.hwcounter.data.Student
+import com.deepshawn.hwcounter.data.fmtDay
 import com.deepshawn.hwcounter.ui.App
 import com.deepshawn.hwcounter.ui.Route
 import com.deepshawn.hwcounter.ui.ShotHooks
@@ -61,6 +63,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -83,7 +86,7 @@ class LiquidUiShotsTest {
         var selected by mutableIntStateOf(0)
         lateinit var scroll: ScrollState
         rule.setContent {
-            HwTheme("hyper", 1, 1, false, UiPrefs(lowPerf = true)) {
+            HwTheme("hyper", 1, 1, false, UiPrefs(native = true, lowPerf = true)) {
                 scroll = rememberScrollState()
                 Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
                     Spacer(Modifier.height(240.dp))
@@ -114,7 +117,7 @@ class LiquidUiShotsTest {
         val january = Instant.parse("2027-01-15T00:00:00Z").toEpochMilli()
         lateinit var state: DatePickerState
         rule.setContent {
-            HwTheme("hyper", 1, 1, false, UiPrefs()) {
+            HwTheme("hyper", 1, 1, false, UiPrefs(native = true)) {
                 state = rememberDatePickerState(
                     initialDisplayedMonthMillis = december,
                     selectableDates = object : SelectableDates {
@@ -131,7 +134,13 @@ class LiquidUiShotsTest {
         rule.runOnIdle { assertEquals(january, state.selectedDateMillis) }
     }
 
-    @Test fun liquidUiAppliesAcrossAssignmentRosterAndScoresAfterUpgrade() {
+    @Test fun restoresPreviouslyEnabledLiquidUiOnUpgrade() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("display", Context.MODE_PRIVATE).edit().putBoolean("native", true).apply()
+        assertTrue(UiPrefsStore.load(app).native)
+    }
+
+    @Test fun styleSwitchAppliesToNestedMenusDialogsAndPages() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = AppViewModel(app)
         val c = SchoolClass(
@@ -150,10 +159,18 @@ class LiquidUiShotsTest {
             }
         }
         val list = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)
+        val button = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
         rule.onNode(list).performScrollToKey("appearance")
-        rule.onNodeWithText("原生 LiquidUI 样式").assertDoesNotExist()
+        rule.runOnIdle { assertFalse(UiPrefsStore.prefs.native) }
+        click("原生 LiquidUI 样式")
+        rule.runOnIdle {
+            assertTrue(UiPrefsStore.prefs.native)
+            assertTrue(app.getSharedPreferences("display", Context.MODE_PRIVATE).getBoolean("native", false))
+        }
+        rule.onNode(list).performScrollToKey("appearance")
         click("深色模式")
-        click("深色")
+        rule.onNode(hasText("深色") and radio).performClick()
         rule.runOnIdle { assertEquals(2, vm.data.value.settings.dark) }
         save("native_settings_dark")
 
@@ -161,10 +178,10 @@ class LiquidUiShotsTest {
         rule.onNode(list).performScrollToKey("a18")
         click("课堂练习 18")
         rule.onAllNodes(hasContentDescription("更多") and hasClickAction()).onFirst().performClick()
-        rule.onNodeWithText("编辑作业信息").assertIsDisplayed()
-        click("编辑作业信息")
+        rule.onNode(hasText("编辑作业信息") and button).performClick()
         val editor = rule.onNodeWithText("编辑作业")
         editor.assertIsDisplayed()
+        rule.onNode(hasText("数学") and radio).assertIsSelected()
         save("native_assignment_dark")
         click("取消")
         editor.assertDoesNotExist()
@@ -178,6 +195,41 @@ class LiquidUiShotsTest {
         rule.onNode(list).performScrollToKey("tabs")
         rule.onNode(hasText("个人榜") and tab).assertIsSelected()
         save("native_scores_dark")
+
+        rule.onNode(hasText("设置") and tab).performClick()
+        click("主题与显示")
+        rule.onNode(list).performScrollToKey("appearance")
+        click("原生 LiquidUI 样式")
+        rule.runOnIdle {
+            assertFalse(UiPrefsStore.prefs.native)
+            assertFalse(app.getSharedPreferences("display", Context.MODE_PRIVATE).getBoolean("native", true))
+        }
+        rule.onAllNodes(hasText("外观与体验")).onFirst().assertExists()
+    }
+
+    @Test fun thirdLevelExamUsesLiquidSheetEditorAndCalendar() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = AppViewModel(app)
+        val exam = Exam(id = "e1", title = "期末考试", subject = "数学", date = Instant.parse("2026-12-05T12:00:00Z").toEpochMilli())
+        val c = SchoolClass(id = "c1", name = "测试班", exams = listOf(exam))
+        seed(vm, AppData(classes = listOf(c), currentClassId = c.id, settings = Settings(dark = 1)))
+        UiPrefsStore.update(app) { UiPrefs(onboarded = true, native = true) }
+        ShotHooks.start = listOf(Route.Settings, Route.Exams, Route.Exam(exam.id))
+        rule.setContent {
+            val model by vm.data.collectAsState()
+            HwTheme(model.settings.theme, model.settings.dark, model.settings.shape, model.settings.compact, UiPrefsStore.prefs) {
+                App(vm, model)
+            }
+        }
+        val button = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
+        val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+        rule.onNode(hasContentDescription("更多") and button).performClick()
+        rule.onNode(hasText("编辑考试信息") and button).performClick()
+        rule.onNode(hasText("数学") and radio).assertIsSelected()
+        rule.onNode(hasText(fmtDay(exam.date)) and button).performClick()
+        rule.onNode(hasContentDescription("2026年12月5日") and radio).assertIsSelected()
+        rule.onNode(hasContentDescription("下个月") and button).performClick()
+        rule.onNode(hasContentDescription("2027年1月6日") and radio).performClick().assertIsSelected()
     }
 
     private fun seed(vm: AppViewModel, data: AppData) {

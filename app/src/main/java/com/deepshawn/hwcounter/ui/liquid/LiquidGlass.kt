@@ -22,6 +22,10 @@ import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.effect
 
+@Composable
+internal fun Modifier.controlSurface(shape: Shape, tint: Color): Modifier =
+    if (liquidOn()) liquidSurface(shape, tint) else clip(shape).background(tint)
+
 /** 卡片用轻量的玻璃底色，悬浮栏从已经记录的页面背景取样。 */
 @Composable
 internal fun Modifier.liquidSurface(
