@@ -61,15 +61,16 @@ import com.deepshawn.hwcounter.ui.components.Avatar
 import com.deepshawn.hwcounter.ui.components.EmptyState
 import com.deepshawn.hwcounter.ui.components.HCard
 import com.deepshawn.hwcounter.ui.components.LocalBottomInset
-import com.deepshawn.hwcounter.ui.components.LiquidPage
+import com.deepshawn.hwcounter.ui.components.MiuixPage
 import com.deepshawn.hwcounter.ui.components.SheetAction
 import com.deepshawn.hwcounter.ui.components.glass
 import com.deepshawn.hwcounter.ui.components.listCell
 import com.deepshawn.hwcounter.ui.components.pctText
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 一个小组的汇总 */
 data class GroupInfo(
@@ -100,7 +101,7 @@ fun LazyListScope.groupCards(vm: AppViewModel, data: AppData, c: SchoolClass, re
     item(key = "g_hint") {
         Text(
             "点小组查看成员并给部分成员加减分 · 长按设置组长",
-            fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 28.dp, end = 28.dp, bottom = 8.dp),
+            fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(start = 28.dp, end = 28.dp, bottom = 8.dp),
         )
     }
     groups.forEach { g ->
@@ -111,7 +112,7 @@ fun LazyListScope.groupCards(vm: AppViewModel, data: AppData, c: SchoolClass, re
 @Composable
 private fun GroupCard(g: GroupInfo, readOnly: Boolean, onScore: (List<String>, String) -> Unit) {
     val kit = LocalKit.current
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     HCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth(), onClick = { kit.nav.push(Route.Group(g.name)) }) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -122,14 +123,14 @@ private fun GroupCard(g: GroupInfo, readOnly: Boolean, onScore: (List<String>, S
                         if (g.leader != null) {
                             Icon(Icons.Filled.Star, null, Modifier.size(14.dp), tint = Color(0xFFFFB300))
                             Spacer(Modifier.width(3.dp))
-                            Text("组长 ${g.leader.name}", fontSize = 13.sp, color = colors.onSurface)
-                        } else Text("未设组长", fontSize = 13.sp, color = colors.onSurfaceVariant)
-                        Text(" · ${g.members.size} 人", fontSize = 13.sp, color = colors.onSurfaceVariant)
+                            Text("组长 ${g.leader.name}", fontSize = 13.sp, color = colors.onSurfaceSecondary)
+                        } else Text("未设组长", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                        Text(" · ${g.members.size} 人", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
                     }
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(g.avgScore.fmt(), fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
-                    Text("平均分", fontSize = 11.sp, color = colors.onSurfaceVariant)
+                    Text("平均分", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -139,10 +140,10 @@ private fun GroupCard(g: GroupInfo, readOnly: Boolean, onScore: (List<String>, S
                         Box(Modifier.size(32.dp).clip(CircleShape).background(colors.surfaceContainer).padding(1.5.dp)) { Avatar(s.name, size = 29.dp) }
                     }
                     if (g.members.size > 7) Box(Modifier.size(32.dp).clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
-                        Text("+${g.members.size - 7}", fontSize = 11.sp, color = colors.onSurface)
+                        Text("+${g.members.size - 7}", fontSize = 11.sp, color = colors.onSurfaceSecondary)
                     }
                 }
-                Text("交齐 ${pctText(g.rate)} · 缺交 ${g.missing}", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                Text("交齐 ${pctText(g.rate)} · 缺交 ${g.missing}", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
             }
             if (!readOnly) {
                 Spacer(Modifier.height(12.dp))
@@ -156,7 +157,7 @@ private fun GroupCard(g: GroupInfo, readOnly: Boolean, onScore: (List<String>, S
 @Composable
 fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
     val kit = LocalKit.current
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val c = vm.currentClass(data) ?: return
     val readOnly by vm.readOnly.collectAsState()
     val info = remember(c, data.settings.rules, name) { c.groupInfos(data.settings.rules).firstOrNull { it.name == name } }
@@ -169,7 +170,7 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
     var menuFor by remember { mutableStateOf<Student?>(null) }
     val members = info.members.sortedWith(compareByDescending<Student> { it.id == info.leader?.id }.thenComparator { a, b -> com.deepshawn.hwcounter.data.compareStudentNumbers(a.no, b.no) })
 
-    LiquidPage(
+    MiuixPage(
         title = name,
         onBack = { kit.nav.pop() },
         extraBottom = if (selecting) 90.dp else 0.dp,
@@ -177,7 +178,7 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
             if (!readOnly) TextButton(
                 if (selecting) "完成" else "多选", onClick = { selecting = !selecting; selected = emptySet() },
                 minHeight = 34.dp, insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp), modifier = Modifier.padding(end = 16.dp),
-                primary = selecting,
+                colors = if (selecting) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
             )
         },
         floating = {
@@ -193,7 +194,7 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
                 Text("已选 ${selected.size} 人", Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
                 TextButton("全选", onClick = { selected = members.map { it.id }.toSet() }, minHeight = 36.dp, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp))
                 Spacer(Modifier.width(8.dp))
-                TextButton("加减分", onClick = { scoreFor = selected.toList() }, enabled = selected.isNotEmpty(), primary = true, minHeight = 36.dp, insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp))
+                TextButton("加减分", onClick = { scoreFor = selected.toList() }, enabled = selected.isNotEmpty(), colors = ButtonDefaults.textButtonColorsPrimary(), minHeight = 36.dp, insideMargin = PaddingValues(horizontal = 14.dp, vertical = 6.dp))
             } }
         },
     ) {
@@ -206,15 +207,15 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(info.leader?.let { "组长：${it.name}" } ?: "还没有组长", fontWeight = FontWeight.Medium)
-                        Text("${info.members.size} 人 · 交齐 ${pctText(info.rate)} · 缺交 ${info.missing} 次", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        Text("${info.members.size} 人 · 交齐 ${pctText(info.rate)} · 缺交 ${info.missing} 次", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(info.avgScore.fmt(), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
-                        Text("平均分", fontSize = 11.sp, color = colors.onSurfaceVariant)
+                        Text("平均分", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
                     }
                 }
                 if (!readOnly) Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TextButton("整组加减分", onClick = { scoreFor = members.map { it.id } }, modifier = Modifier.weight(1f), primary = true, minHeight = 38.dp, insideMargin = PaddingValues(vertical = 8.dp))
+                    TextButton("整组加减分", onClick = { scoreFor = members.map { it.id } }, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary(), minHeight = 38.dp, insideMargin = PaddingValues(vertical = 8.dp))
                     TextButton("部分成员加减分", onClick = { selecting = true; selected = emptySet() }, modifier = Modifier.weight(1f), minHeight = 38.dp, insideMargin = PaddingValues(vertical = 8.dp))
                 }
             }
@@ -262,7 +263,7 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
                     }
                     Text(
                         listOf(s.no, ins?.let { "交齐 ${pctText(it.rate)}" }, ins?.takeIf { it.missing > 0 }?.let { "缺交 ${it.missing}" }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · "),
-                        fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Text(st?.score?.fmt() ?: "", fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = colors.primary)
@@ -284,8 +285,8 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
                             Row { Mini("交齐率", pctText(t.rate.toFloat()), Modifier.weight(1f)); Mini("按时率", pctText(t.onTimeRate.toFloat()), Modifier.weight(1f)); Mini("优秀率", pctText(t.excellentRate.toFloat()), Modifier.weight(1f)) }
                             Row { Mini("全组交齐", "${t.complete}/${t.played} 次", Modifier.weight(1f)); Mini("当前连续", "${t.completeStreak} 次", Modifier.weight(1f)); Mini("最长连续", "${t.longestComplete} 次", Modifier.weight(1f)) }
                             Row { Mini("人均作业扣分", t.deductPerCapita.fmt(), Modifier.weight(1f)); Mini("考试得分率", t.examPct?.let { pctText(it.toFloat()) } ?: "—", Modifier.weight(1f)); Mini("对抗排名", "${rep.teams.indexOf(t) + 1}/${rep.teams.size}", Modifier.weight(1f)) }
-                            if (rep.teams.size >= 2) Text("对抗战绩：单次作业胜 ${t.wins}${if (t.ties > 0) "、并列第一 ${t.ties}" else ""} · 周冠军 ${t.weekWins} 周 · 平均名次 ${"%.1f".format(t.avgRank)}", fontSize = 12.sp, color = colors.onSurfaceVariant)
-                            gp?.let { p -> Text((if (p.index >= 0.02) "进步：" else if (p.index <= -0.02) "退步：" else "持平：") + p.reasons.joinToString(" · ").ifBlank { "变化不大" }, fontSize = 12.sp, color = if (p.index >= 0.02) Color(0xFF16A34A) else if (p.index <= -0.02) Color(0xFFE5384D) else colors.onSurfaceVariant) }
+                            if (rep.teams.size >= 2) Text("对抗战绩：单次作业胜 ${t.wins}${if (t.ties > 0) "、并列第一 ${t.ties}" else ""} · 周冠军 ${t.weekWins} 周 · 平均名次 ${"%.1f".format(t.avgRank)}", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
+                            gp?.let { p -> Text((if (p.index >= 0.02) "进步：" else if (p.index <= -0.02) "退步：" else "持平：") + p.reasons.joinToString(" · ").ifBlank { "变化不大" }, fontSize = 12.sp, color = if (p.index >= 0.02) Color(0xFF16A34A) else if (p.index <= -0.02) Color(0xFFE5384D) else colors.onSurfaceVariantSummary) }
                         }
                     }
                 }
@@ -300,9 +301,9 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(p.label, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                                        Text("第 ${st.rank} / ${p.standings.size} 名 · 综合 ${(st.score * 100).roundToInt()} · 交齐 ${pctText(st.rate.toFloat())} · 人均扣分 ${st.deduct.fmt()}", fontSize = 11.5.sp, color = colors.onSurfaceVariant)
+                                        Text("第 ${st.rank} / ${p.standings.size} 名 · 综合 ${(st.score * 100).roundToInt()} · 交齐 ${pctText(st.rate.toFloat())} · 人均扣分 ${st.deduct.fmt()}", fontSize = 11.5.sp, color = colors.onSurfaceVariantSummary)
                                     }
-                                    Text(if (st.points == 0.0) "0" else st.points.signed(), fontWeight = FontWeight.Bold, color = if (st.points > 0) Color(0xFF16A34A) else if (st.points < 0) Color(0xFFE5384D) else colors.onSurfaceVariant)
+                                    Text(if (st.points == 0.0) "0" else st.points.signed(), fontWeight = FontWeight.Bold, color = if (st.points > 0) Color(0xFF16A34A) else if (st.points < 0) Color(0xFFE5384D) else colors.onSurfaceVariantSummary)
                                 }
                             }
                         }
@@ -317,7 +318,7 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
                                     com.deepshawn.hwcounter.ui.components.LineIcon(if (good) "⭐" else "⚠️", if (good) Color(0xFFE8A400) else Color(0xFFE5384D), size = 16.dp); Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(p.student.name, fontWeight = FontWeight.Medium)
-                                        Text(p.reasons.take(2).joinToString(" · ").ifBlank { "综合变化" }, fontSize = 11.5.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(p.reasons.take(2).joinToString(" · ").ifBlank { "综合变化" }, fontSize = 11.5.sp, color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     Text("${if (p.index >= 0) "+" else ""}${(p.index * 100).roundToInt()}", fontWeight = FontWeight.Bold, color = if (good) Color(0xFF16A34A) else Color(0xFFE5384D))
                                 }
@@ -331,14 +332,14 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
                     com.deepshawn.hwcounter.ui.liquid.SmallTitle("组长奖惩 · ${rules.leader.periodLabel} · 计入当前积分 ${lps.filter { counted(it.time) }.sumOf { it.points }.signed()}")
                     HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                         Column(Modifier.padding(vertical = 6.dp)) {
-                            if (lps.isEmpty()) Text("还没有可计算的记录", fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(16.dp))
+                            if (lps.isEmpty()) Text("还没有可计算的记录", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(16.dp))
                             lps.asReversed().take(12).forEach { lp ->
                                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(lp.label + if (counted(lp.time)) "" else "（重置前，不计入）", fontWeight = FontWeight.Medium, fontSize = 14.sp, color = if (counted(lp.time)) colors.onSurface else colors.onSurfaceVariant)
-                                        Text(lp.parts.joinToString("；") { "${it.first} ${it.second.signed()}" }, fontSize = 11.5.sp, color = colors.onSurfaceVariant, maxLines = 3)
+                                        Text(lp.label + if (counted(lp.time)) "" else "（重置前，不计入）", fontWeight = FontWeight.Medium, fontSize = 14.sp, color = if (counted(lp.time)) colors.onSurface else colors.onSurfaceVariantSummary)
+                                        Text(lp.parts.joinToString("；") { "${it.first} ${it.second.signed()}" }, fontSize = 11.5.sp, color = colors.onSurfaceVariantSummary, maxLines = 3)
                                     }
-                                    Text(lp.points.signed(), fontWeight = FontWeight.Bold, color = if (lp.points > 0) Color(0xFF16A34A) else if (lp.points < 0) Color(0xFFE5384D) else colors.onSurfaceVariant)
+                                    Text(lp.points.signed(), fontWeight = FontWeight.Bold, color = if (lp.points > 0) Color(0xFF16A34A) else if (lp.points < 0) Color(0xFFE5384D) else colors.onSurfaceVariantSummary)
                                 }
                             }
                         }

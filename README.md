@@ -33,7 +33,7 @@
 | 📥 **导入名单** | JSON（多种结构、中英文字段名自动识别）/ CSV / 直接粘贴 Excel 两列；合并、替换或新建班级 |
 | 🔊 **语音播报** | TTS 朗读未交名单 |
 | 🎲 **随机点名** | 老虎机式滚动抽人，可直接加分；也能“从未交中抽” |
-| 🎨 **Android 外观** | 导航、列表操作、按钮、表单、选择器和弹层统一使用 LiquidUI，升级后自动生效。支持配色、壁纸取色、深浅色、圆角、排版与紧凑模式。 |
+| 🎨 **Android 外观** | 默认使用原有的 HyperOS 风格。在「设置 → 主题与显示 → 原生 LiquidUI 样式」可切换。开启后，所有层级的页面及其导航、按钮、表单、菜单和手势反馈统一使用 LiquidUI。两种样式都支持配色、壁纸取色、深浅色、圆角、排版与紧凑模式。 |
 | 🌐 **网页版外观** | 点页首按钮可依次切换 LiquidUI 毛玻璃、Material 3（MT3）和原生 LiquidUI，也可在「设置 → 界面风格」直接选择。默认使用 LiquidUI 毛玻璃。原生风格使用 [DeepShawn/LiquidUI](https://github.com/DeepShawn/LiquidUI/tree/038623ead8a1c8b01b8cc4bf58f7de2c023d0b6d) 的 React 标签栏、分段选择器、开关和按钮。风格选择保存在当前浏览器。 |
 | **Android 液态玻璃** | 在「设置 → 主题与显示」调节液态玻璃和动画。Android 12 及以上支持背景模糊，Android 13 及以上支持玻璃折射。低性能模式使用纯色 LiquidUI 表面。[LiquidUI 原生预览](https://github.com/DeepShawn/LiquidUI/tree/native-v0.1.0-preview.1/native) |
 | ⚡ **流畅度** | **界面动效默认关闭**（即点即达，可在设置中开启）；**低性能模式**：关闭液态玻璃、动效、平滑圆角、阴影、回弹和彩带，适合老旧设备；**性能模式**（默认关闭）：动效和液态玻璃开到最好——弹簧纵深翻页、卡片缩放浮现、滑块液滴拉伸、玻璃纵深折射与色散、流动柔光背景、屏幕最高刷新率；液态玻璃可单独开关（模糊需 Android 12+，折射需 Android 13+）。这些设置只存本机，不随云端同步 |
@@ -92,7 +92,7 @@
 
 ## 🛠️ 构建
 
-- Kotlin 2.3 + Jetpack Compose + [LiquidUI](https://github.com/DeepShawn/LiquidUI)（原生交互组件）+ [backdrop](https://github.com/Kyant0/AndroidLiquidGlass)（液态玻璃）+ CameraX + ML Kit（模型随包，离线可用）
+- Kotlin 2.3 + Jetpack Compose + [miuix](https://github.com/compose-miuix-ui/miuix)（原有外观）+ [LiquidUI](https://github.com/DeepShawn/LiquidUI)（可切换的原生交互组件）+ [backdrop](https://github.com/Kyant0/AndroidLiquidGlass)（液态玻璃）+ CameraX + ML Kit（模型随包，离线可用）
 - `minSdk 26`，`compileSdk 36`，`targetSdk 35`，仅打包 `arm64-v8a`
 - 推送代码后 GitHub Actions 自动构建，APK 在 Actions 页面的 **Artifacts** 中下载；推送 `v*` 标签会自动发布 Release。
 

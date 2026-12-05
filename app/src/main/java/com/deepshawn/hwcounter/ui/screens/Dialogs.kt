@@ -2,6 +2,10 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import com.deepshawn.hwcounter.ui.liquid.controlSurface
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -119,7 +123,13 @@ fun ClassDialog(
                 Spacer(Modifier.height(12.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ClassEmojis.forEach { e ->
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (e == emoji) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant).clickable { emoji = e }, contentAlignment = Alignment.Center) {
+                        val selected = e == emoji
+                        val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                        Box(
+                            Modifier.size(40.dp).controlSurface(RoundedCornerShape(12.dp), tint)
+                                .selectable(selected, role = Role.RadioButton) { emoji = e },
+                            contentAlignment = Alignment.Center,
+                        ) {
                             com.deepshawn.hwcounter.ui.components.LineIcon(e, if (e == emoji) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, size = 20.dp)
                         }
                     }

@@ -35,9 +35,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
 import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 
 /** 新手引导的一页 */
@@ -78,11 +80,11 @@ val GuideSteps = listOf(
 /** 新手引导：首次打开时显示，可左右滑动，随时“跳过” */
 @Composable
 fun Onboarding(onDone: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val pager = rememberPagerState { GuideSteps.size }
     val scope = rememberCoroutineScope()
     val shape = RoundedCornerShape(28.dp)
-    val panel = Modifier.liquidSurface(shape, elevated = true)
+    val panel = if (liquidOn()) Modifier.liquidSurface(shape, elevated = true) else Modifier.clip(shape).background(colors.surface)
     BackHandler { onDone() }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))
@@ -94,7 +96,7 @@ fun Onboarding(onDone: () -> Unit) {
                 .then(panel),
         ) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("新手引导 ${pager.currentPage + 1}/${GuideSteps.size}", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.weight(1f))
+                Text("新手引导 ${pager.currentPage + 1}/${GuideSteps.size}", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.weight(1f))
                 TextButton("跳过", onClick = onDone, minHeight = 36.dp)
             }
             HorizontalPager(pager, Modifier.fillMaxWidth().height(400.dp)) { i ->
@@ -107,7 +109,7 @@ fun Onboarding(onDone: () -> Unit) {
                     Spacer(Modifier.height(16.dp))
                     Text(st.title, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(8.dp))
-                    Text(st.body, fontSize = 14.sp, color = colors.onSurfaceVariant, textAlign = TextAlign.Center, lineHeight = 20.sp)
+                    Text(st.body, fontSize = 14.sp, color = colors.onSurfaceVariantSummary, textAlign = TextAlign.Center, lineHeight = 20.sp)
                     Spacer(Modifier.height(14.dp))
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(colors.secondaryContainer.copy(alpha = 0.6f)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         st.tips.forEach { t ->
@@ -123,7 +125,7 @@ fun Onboarding(onDone: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.Center) {
                 GuideSteps.indices.forEach { i ->
                     Box(Modifier.padding(horizontal = 3.dp).size(width = if (i == pager.currentPage) 18.dp else 7.dp, height = 7.dp).clip(CircleShape)
-                        .background(if (i == pager.currentPage) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.3f)))
+                        .background(if (i == pager.currentPage) colors.primary else colors.onSurfaceVariantSummary.copy(alpha = 0.3f)))
                 }
             }
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -132,7 +134,7 @@ fun Onboarding(onDone: () -> Unit) {
                 TextButton(
                     if (last) "开始使用" else "下一步",
                     onClick = { if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
-                    modifier = Modifier.weight(1f), primary = true,
+                    modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary(),
                 )
             }
         }

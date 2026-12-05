@@ -26,6 +26,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
@@ -69,7 +73,7 @@ internal fun OutlinedTextField(
     singleLine: Boolean = false,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
-    textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
+    textStyle: TextStyle = LocalTextStyle.current,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
@@ -78,6 +82,15 @@ internal fun OutlinedTextField(
     errorMessage: String? = null,
     hint: String? = null,
 ) {
+    if (!liquidOn()) {
+        androidx.compose.material3.OutlinedTextField(
+            value, onValueChange, modifier,
+            label = label, placeholder = placeholder, leadingIcon = leadingIcon, trailingIcon = trailingIcon,
+            singleLine = singleLine, minLines = minLines, maxLines = maxLines, textStyle = textStyle,
+            keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, visualTransformation = visualTransformation,
+        )
+        return
+    }
     val c = lg()
     val prefs = LocalUiPrefs.current
     val interactions = remember { MutableInteractionSource() }
@@ -143,26 +156,65 @@ internal fun TextField(
     modifier: Modifier = Modifier,
     label: String = "",
     useLabelAsPlaceholder: Boolean = false,
-    placeholder: (@Composable () -> Unit)? = null,
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     singleLine: Boolean = false,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    cornerRadius: Dp = 16.dp,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
-    OutlinedTextField(
-        value, onValueChange, modifier,
-        label = if (label.isEmpty() || useLabelAsPlaceholder) null else ({ Text(label) }),
-        placeholder = placeholder ?: if (label.isNotEmpty() && useLabelAsPlaceholder) ({ Text(label) }) else null,
-        leadingIcon = leadingIcon, trailingIcon = trailingIcon, singleLine = singleLine, minLines = minLines, maxLines = maxLines,
-        keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, inputDescription = label,
-    )
+    if (liquidOn()) {
+        OutlinedTextField(
+            value, onValueChange, modifier,
+            label = if (label.isEmpty() || useLabelAsPlaceholder) null else ({ Text(label) }),
+            placeholder = if (label.isNotEmpty() && useLabelAsPlaceholder) ({ Text(label) }) else null,
+            leadingIcon = leadingIcon, trailingIcon = trailingIcon, singleLine = singleLine, minLines = minLines, maxLines = maxLines,
+            keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, inputDescription = label,
+        )
+    } else {
+        top.yukonga.miuix.kmp.basic.TextField(
+            value, onValueChange, modifier, label = label, useLabelAsPlaceholder = useLabelAsPlaceholder,
+            leadingIcon = leadingIcon, trailingIcon = trailingIcon, singleLine = singleLine, minLines = minLines, maxLines = maxLines,
+            cornerRadius = cornerRadius, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+        )
+    }
+}
+
+@Composable
+internal fun TextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: @Composable () -> Unit,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    shape: Shape = TextFieldDefaults.shape,
+    colors: TextFieldColors = TextFieldDefaults.colors(),
+    singleLine: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    if (liquidOn()) {
+        OutlinedTextField(
+            value, onValueChange, modifier, placeholder = placeholder, singleLine = singleLine,
+            leadingIcon = leadingIcon, trailingIcon = trailingIcon, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+        )
+    } else {
+        androidx.compose.material3.TextField(
+            value, onValueChange, modifier, placeholder = placeholder, shape = shape, colors = colors, singleLine = singleLine,
+            leadingIcon = leadingIcon, trailingIcon = trailingIcon, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+        )
+    }
 }
 
 @Composable
 internal fun Checkbox(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier) {
+    if (!liquidOn()) {
+        androidx.compose.material3.Checkbox(checked, onCheckedChange, modifier)
+        return
+    }
     val c = lg()
     Box(
         modifier.then(if (onCheckedChange != null) Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -192,6 +244,10 @@ internal fun Slider(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
 ) {
+    if (!liquidOn()) {
+        androidx.compose.material3.Slider(value, onValueChange, modifier, valueRange = valueRange, steps = steps)
+        return
+    }
     val c = lg()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()

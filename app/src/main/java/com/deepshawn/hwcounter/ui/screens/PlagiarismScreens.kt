@@ -1,10 +1,9 @@
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlSurface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -68,7 +67,8 @@ import com.deepshawn.hwcounter.ui.components.EmptyState
 import com.deepshawn.hwcounter.ui.components.HCard
 import com.deepshawn.hwcounter.ui.components.group
 import com.deepshawn.hwcounter.ui.liquid.SmallTitle
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -109,14 +109,11 @@ fun ProviderPickerDialog(c: SchoolClass, a: Assignment, receivers: Collection<St
                 OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { androidx.compose.material3.Text("搜索姓名或学号") }, modifier = Modifier.fillMaxWidth())
                 LazyColumn(Modifier.heightIn(max = 340.dp)) {
                     items(list, key = { it.id }) { s ->
-                        val checked = s.id in picked
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                                .toggleable(checked, role = Role.Checkbox) { picked = if (it) picked + s.id else picked - s.id }
-                                .padding(vertical = 2.dp),
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { picked = if (s.id in picked) picked - s.id else picked + s.id }.padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Checkbox(checked, null, Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
+                            Checkbox(s.id in picked, { picked = if (s.id in picked) picked - s.id else picked + s.id })
                             Avatar(s.name, size = 30.dp)
                             Spacer(Modifier.width(10.dp))
                             androidx.compose.material3.Text("${s.name}  ", fontWeight = FontWeight.Medium)
@@ -166,14 +163,14 @@ fun LazyListScope.plagiarismSections(
         return
     }
     item(key = "pl-kpi") {
-        val colors = MaterialTheme.colorScheme
+        val colors = MiuixTheme.colorScheme
         HCard(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Row {
                     listOf("${r.cases.size}" to "抄袭记录", "${r.copiers}" to "抄袭者", "${r.providers}" to "提供者", r.points.fmt() to if (one != null) "本次扣分" else "共扣分").forEach { (v, l) ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(v, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = PlagiarismColor)
-                            Text(l, fontSize = 11.sp, color = colors.onSurfaceVariant)
+                            Text(l, fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
                         }
                     }
                 }
@@ -181,7 +178,7 @@ fun LazyListScope.plagiarismSections(
                     "${fmtDay(one.createdAt)} · ${one.subject} ${one.title}".trim(), fontSize = 13.sp, fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(top = 10.dp).clip(RoundedCornerShape(8.dp)).clickable { onAssignment(one.id) },
                 )
-                Text(rules.plagiarismText() + "；改成其他状态即取消。", fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                Text(rules.plagiarismText() + "；改成其他状态即取消。", fontSize = 11.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp))
             }
         }
     }
@@ -195,7 +192,7 @@ fun LazyListScope.plagiarismSections(
                         listOf(ProviderColor to "提供者", CopierColor to "抄袭者", BothColor to "既抄又提供").forEach { (col, l) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(10.dp).clip(CircleShape).background(col)); Spacer(Modifier.width(4.dp))
-                                Text(l, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(l, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                             }
                         }
                     }
@@ -204,13 +201,13 @@ fun LazyListScope.plagiarismSections(
         }
     }
     group(if (one != null) "本次抄袭关系（提供者 → 抄袭者）" else "抄袭关系（提供者 → 抄袭者）", key = "pl-edges") {
-        val colors = MaterialTheme.colorScheme
+        val colors = MiuixTheme.colorScheme
         Column(Modifier.padding(vertical = 6.dp)) {
             // 提供者不明：按抄袭者汇总
             r.cases.filter { it.unknown }.groupBy { it.receiver }.forEach { (rc, list) ->
                 Row(Modifier.fillMaxWidth().clickable { onOpen(rc.id) }.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("提供者不明", color = colors.onSurfaceVariant)
-                    Text("  →  ", color = colors.onSurfaceVariant)
+                    Text("提供者不明", color = colors.onSurfaceVariantSummary)
+                    Text("  →  ", color = colors.onSurfaceVariantSummary)
                     Text(rc.name, fontWeight = FontWeight.Medium, color = CopierColor, modifier = Modifier.weight(1f))
                     if (one == null) Text("${list.size} 次", fontWeight = FontWeight.Bold)
                 }
@@ -218,18 +215,18 @@ fun LazyListScope.plagiarismSections(
             r.edges.forEach { e ->
                 Row(Modifier.fillMaxWidth().clickable { onOpen(e.receiver.id) }.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(e.provider.name, fontWeight = FontWeight.Medium, color = ProviderColor)
-                    Text("  →  ", color = colors.onSurfaceVariant)
+                    Text("  →  ", color = colors.onSurfaceVariantSummary)
                     Text(e.receiver.name, fontWeight = FontWeight.Medium, color = CopierColor, modifier = Modifier.weight(1f))
                     if (one == null) Column(horizontalAlignment = Alignment.End) {
                         Text("${e.count} 次", fontWeight = FontWeight.Bold)
-                        Text(e.assignments.takeLast(2).joinToString("、") { it.title }, fontSize = 11.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(140.dp))
+                        Text(e.assignments.takeLast(2).joinToString("、") { it.title }, fontSize = 11.sp, color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(140.dp))
                     }
                 }
             }
         }
     }
     group(if (one != null) "本次涉及的同学" else "涉及的同学（按次数）", key = "pl-nodes") {
-        val colors = MaterialTheme.colorScheme
+        val colors = MiuixTheme.colorScheme
         Column(Modifier.padding(vertical = 6.dp)) {
             r.nodes.forEach { n ->
                 Row(Modifier.fillMaxWidth().clickable { onOpen(n.student.id) }.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -247,7 +244,7 @@ fun LazyListScope.plagiarismSections(
                                 if (n.roundTimes > 0) "本轮第 ${n.roundTimes} 次" + (if (n.factor > 0) "，扣分 ×${n.factor.fmt()}" else "") else null,
                             ).joinToString(" · ")
                             else listOfNotNull(if (n.copied > 0) "抄袭 ${n.copied} 次" else null, if (n.provided > 0) "提供 ${n.provided} 次" else null, "本轮第 ${n.roundTimes} 次" + if (rules.plagiarism.escalate && n.roundTimes > 0) "（下次 ×${rules.plagiarism.factor(n.roundTimes + 1).fmt()}）" else "").joinToString(" · "),
-                            fontSize = 12.sp, color = colors.onSurfaceVariant,
+                            fontSize = 12.sp, color = colors.onSurfaceVariantSummary,
                         )
                     }
                     Text(n.points.fmt(), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = CopierColor)
@@ -258,21 +255,21 @@ fun LazyListScope.plagiarismSections(
     if (r.clusters.any { it.size >= 3 }) group("抄袭圈（互相连在一起的同学）", key = "pl-clusters") {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             r.clusters.filter { it.size >= 2 }.forEachIndexed { i, cl ->
-                Text("第 ${i + 1} 圈 · ${cl.size} 人", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("第 ${i + 1} 圈 · ${cl.size} 人", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    cl.forEach { s -> Text(s.name, fontSize = 12.sp, modifier = Modifier.clip(CircleShape).background(PlagiarismColor.copy(alpha = 0.12f)).clickable { onOpen(s.id) }.padding(horizontal = 10.dp, vertical = 4.dp)) }
+                    cl.forEach { s -> Text(s.name, fontSize = 12.sp, modifier = Modifier.controlSurface(CircleShape, PlagiarismColor.copy(alpha = 0.12f)).clickable { onOpen(s.id) }.padding(horizontal = 10.dp, vertical = 4.dp)) }
                 }
             }
         }
     }
     if (one == null) group("最近的抄袭记录", key = "pl-cases") {
-        val colors = MaterialTheme.colorScheme
+        val colors = MiuixTheme.colorScheme
         Column(Modifier.padding(vertical = 6.dp)) {
             r.cases.take(20).forEach { k ->
                 Row(Modifier.fillMaxWidth().clickable { onSel(k.assignment.id) }.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${k.receiver.name} 抄袭 ${k.providerText}", fontWeight = FontWeight.Medium)
-                        Text("${fmtDay(k.assignment.createdAt)} · ${k.assignment.subject} ${k.assignment.title}".trim(), fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        Text("${fmtDay(k.assignment.createdAt)} · ${k.assignment.subject} ${k.assignment.title}".trim(), fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                     }
                     Text("看图 ›", fontSize = 12.sp, color = PlagiarismColor)
                 }
@@ -284,14 +281,14 @@ fun LazyListScope.plagiarismSections(
 /** 关系图：同学排成一圈（同一个抄袭圈的挨在一起），箭头从提供者指向抄袭者；点头像进入个人档案 */
 @Composable
 fun PlagiarismGraphView(r: PlagiarismGraph.Report, onOpen: (String) -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val nodeOf = r.nodes.associateBy { it.student.id }
     val order: List<Student> = r.clusters.flatten().filter { it.id in nodeOf }
     val n = order.size
     val maxCount = r.edges.maxOfOrNull { it.count } ?: 1
     val labelColor = colors.onSurface
-    val lineColor = colors.onSurfaceVariant
+    val lineColor = colors.onSurfaceVariantSummary
     var positions by remember { mutableStateOf<Map<String, Offset>>(emptyMap()) }
     Canvas(
         Modifier.fillMaxWidth().aspectRatio(1f)
@@ -352,12 +349,12 @@ fun PlagiarismGraphView(r: PlagiarismGraph.Report, onOpen: (String) -> Unit) {
 @Composable
 fun AssignmentPlagiarismCard(r: PlagiarismGraph.Report, onOpen: (String) -> Unit) {
     var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     HCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("本次抄袭关系图", fontWeight = FontWeight.Bold, color = PlagiarismColor, modifier = Modifier.weight(1f))
-                Text("${r.copiers} 人抄袭 · ${r.providers} 人提供 · ${if (open) "收起" else "展开"}", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                Text("${r.copiers} 人抄袭 · ${r.providers} 人提供 · ${if (open) "收起" else "展开"}", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
             }
             if (open) {
                 Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
@@ -365,15 +362,15 @@ fun AssignmentPlagiarismCard(r: PlagiarismGraph.Report, onOpen: (String) -> Unit
                 }
                 r.cases.filter { it.unknown }.forEach { k ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("提供者不明", fontSize = 13.sp, color = colors.onSurfaceVariant)
-                        Text("  →  ", fontSize = 13.sp, color = colors.onSurfaceVariant)
+                        Text("提供者不明", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                        Text("  →  ", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
                         Text(k.receiver.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = CopierColor)
                     }
                 }
                 r.edges.forEach { e ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(e.provider.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ProviderColor)
-                        Text("  →  ", fontSize = 13.sp, color = colors.onSurfaceVariant)
+                        Text("  →  ", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
                         Text(e.receiver.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = CopierColor)
                     }
                 }

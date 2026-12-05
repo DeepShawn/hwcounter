@@ -12,10 +12,10 @@ import androidx.compose.ui.MotionDurationScale
 /**
  * 本机显示偏好（只存本机，不随云端同步：每台设备性能不同）。
  * - animations：界面动效，默认关闭（关闭时所有动画瞬间完成，操作更跟手）；
- * - lowPerf：低性能模式，关闭液态玻璃、阴影、回弹和彩带，强制关闭动效；
+ * - lowPerf：低性能模式，关闭液态玻璃、平滑圆角、阴影、回弹和彩带，强制关闭动效；
  * - glass：液态玻璃效果（背景模糊 + 折射），需要 Android 12+，折射需要 Android 13+；
  * - perf：性能模式（默认关闭），动效和液态玻璃都开到最好：弹簧翻页带纵深、卡片缩放浮现、
- *   滑块拉伸、液态玻璃、最高刷新率。与低性能模式互斥。
+ *   滑块拉伸、玻璃更强的模糊与折射（纵深 + 色散）、流动的柔光背景、最高刷新率。与低性能模式互斥。
  */
 @Immutable
 data class UiPrefs(
@@ -30,6 +30,8 @@ data class UiPrefs(
     val usColors: Boolean = true,
     /** 新手引导已看过（或跳过）；只存本机 */
     val onboarded: Boolean = false,
+    /** 全局原生 LiquidUI 样式（默认关闭） */
+    val native: Boolean = false,
 ) {
     /** 实际是否播放动画 */
     val motion: Boolean get() = (animations || perf) && !lowPerf
@@ -58,6 +60,7 @@ object UiPrefsStore {
                 stockMode = sp.getBoolean("stockMode", false),
                 usColors = sp.getBoolean("usColors", true),
                 onboarded = sp.getBoolean("onboarded", false),
+                native = sp.getBoolean("native", false),
             )
             loaded = true
         }
@@ -75,6 +78,7 @@ object UiPrefsStore {
             .putBoolean("stockMode", next.stockMode)
             .putBoolean("usColors", next.usColors)
             .putBoolean("onboarded", next.onboarded)
+            .putBoolean("native", next.native)
             .apply()
     }
 }

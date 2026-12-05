@@ -55,7 +55,7 @@ fun motionOn(): Boolean = LocalUiPrefs.current.motion
 /** 按下缩放（不拦截点击，只旁观按下与抬起） */
 @Composable
 fun Modifier.pressScale(scale: Float = 0.97f): Modifier {
-    if (!motionOn()) return this
+    if (com.deepshawn.hwcounter.ui.liquid.liquidOn() || !motionOn()) return this
     val ultra = ultraOn()
     var pressed by remember { mutableStateOf(false) }
     val s by animateFloatAsState(if (pressed) (if (ultra) 1f - (1f - scale) * 2f else scale) else 1f, if (ultra) Springs.pressUltra else Springs.press, label = "press")

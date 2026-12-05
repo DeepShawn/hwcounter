@@ -2,6 +2,10 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
+import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -27,9 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
-import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -80,7 +81,7 @@ import com.deepshawn.hwcounter.ui.components.HCard
 import com.deepshawn.hwcounter.ui.components.HTabs
 import com.deepshawn.hwcounter.ui.components.Histogram
 import com.deepshawn.hwcounter.ui.components.HyperDialog
-import com.deepshawn.hwcounter.ui.components.LiquidPage
+import com.deepshawn.hwcounter.ui.components.MiuixPage
 import com.deepshawn.hwcounter.ui.components.SheetAction
 import com.deepshawn.hwcounter.ui.components.listCell
 import com.deepshawn.hwcounter.ui.components.pctText
@@ -91,14 +92,15 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import androidx.compose.material3.Icon
-import com.deepshawn.hwcounter.ui.liquid.IconButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Icon
+import com.deepshawn.hwcounter.ui.liquid.MiuixIconButton as IconButton
 import com.deepshawn.hwcounter.ui.liquid.SmallTitle
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import com.deepshawn.hwcounter.ui.liquid.TextField
 import com.deepshawn.hwcounter.ui.liquid.SuperSwitch
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val shortDate = SimpleDateFormat("M月d日", Locale.CHINA)
 
@@ -109,7 +111,7 @@ private fun scoreColor(score: Double, full: Double): Color {
     return when {
         p >= 0.85 -> Color(0xFF169B68)
         p < 0.6 -> Color(0xFFE5384D)
-        else -> MaterialTheme.colorScheme.onSurface
+        else -> MiuixTheme.colorScheme.onSurface
     }
 }
 
@@ -118,7 +120,7 @@ private fun scoreColor(score: Double, full: Double): Color {
 @Composable
 fun ExamListScreen(vm: AppViewModel, data: AppData) {
     val kit = LocalKit.current
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val c = vm.currentClass(data) ?: return
     val readOnly by vm.readOnly.collectAsState()
     var creating by remember { mutableStateOf(false) }
@@ -129,7 +131,7 @@ fun ExamListScreen(vm: AppViewModel, data: AppData) {
     val exams = c.exams.sortedByDescending { it.date }
     val rules = data.settings.rules.exam
 
-    LiquidPage(
+    MiuixPage(
         title = "考试",
         onBack = { kit.nav.pop() },
         actions = {
@@ -142,7 +144,7 @@ fun ExamListScreen(vm: AppViewModel, data: AppData) {
         item(key = "sub") {
             Text(
                 "考试成绩与作业分开统计" + if (rules.enabled) " · 按分数档自动加减积分" else " · 不自动加减积分",
-                fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 28.dp, end = 28.dp, bottom = 10.dp),
+                fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 28.dp, end = 28.dp, bottom = 10.dp),
             )
         }
         if (exams.isNotEmpty() && (!readOnly || exams.any { it.skipAnalysis })) item(key = "skip") {
@@ -157,7 +159,7 @@ fun ExamListScreen(vm: AppViewModel, data: AppData) {
             item {
                 EmptyState("📝", "还没有考试", "导入成绩表（粘贴 / CSV / Excel），或新建考试后逐个录入") {
                     if (!readOnly) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton("导入成绩表", onClick = { kit.nav.push(Route.ExamImport(null)) }, primary = true)
+                        TextButton("导入成绩表", onClick = { kit.nav.push(Route.ExamImport(null)) }, colors = ButtonDefaults.textButtonColorsPrimary())
                         TextButton("新建考试", onClick = { creating = true })
                     }
                 }
@@ -167,7 +169,7 @@ fun ExamListScreen(vm: AppViewModel, data: AppData) {
                 val last = exams.first(); val st = last.stat(c.students)
                 HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth(), onClick = { kit.nav.push(Route.Exam(last.id)) }) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("最近一场 · ${shortDate.format(Date(last.date))}", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        Text("最近一场 · ${shortDate.format(Date(last.date))}", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                         Text("${last.subject} ${last.title}".trim(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(12.dp))
                         Row {
@@ -197,12 +199,12 @@ fun ExamListScreen(vm: AppViewModel, data: AppData) {
                         Text(e.title, fontWeight = FontWeight.Medium, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             listOf(if (e.skipAnalysis) "不计入分析" else "", e.subject, shortDate.format(Date(e.date)), "满分 ${e.fullScore.fmt()}", "${st.count} 人" + if (st.missing > 0) "（${st.missing} 人未录入）" else "").filter { it.isNotBlank() }.joinToString(" · "),
-                            fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Column(horizontalAlignment = Alignment.End) {
                         Text(st.avg.fmt(), fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                        Text("及格 ${pctText(st.passRate.toFloat())}", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        Text("及格 ${pctText(st.passRate.toFloat())}", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                     }
                 }
             }
@@ -236,7 +238,7 @@ fun ExamListScreen(vm: AppViewModel, data: AppData) {
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("${e.subject} ${e.title}".trim(), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(shortDate.format(Date(e.date)), fontSize = 12.sp, color = colors.onSurfaceVariant)
+                            Text(shortDate.format(Date(e.date)), fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                         }
                     }
                 }
@@ -254,7 +256,7 @@ fun ExamListScreen(vm: AppViewModel, data: AppData) {
 private fun Num(label: String, value: String, modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(com.deepshawn.hwcounter.ui.components.animatedText(value), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
 }
 
@@ -268,7 +270,7 @@ fun ExamInfoDialog(initial: Exam?, subjects: List<String>, onDismiss: () -> Unit
     var auto by remember { mutableStateOf(initial?.autoScore ?: true) }
     var skip by remember { mutableStateOf(initial?.skipAnalysis ?: false) }
     var pickDay by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val fullV = full.trim().toDoubleOrNull()?.takeIf { it > 0 && it.isFinite() }
     HyperDialog(
         show = true, title = if (initial == null) "新建考试" else "编辑考试", onDismiss = onDismiss,
@@ -282,14 +284,17 @@ fun ExamInfoDialog(initial: Exam?, subjects: List<String>, onDismiss: () -> Unit
     ) {
         TextField(title, { title = it }, label = "考试名称，如：期中考试", singleLine = true, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
-        Text("科目", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+        Text("科目", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             (listOf("") + subjects).forEach { s ->
                 val sel = s == subject
+                val tint = if (sel) colors.primary else colors.secondaryContainer
+                val action = if (liquidOn()) Modifier.liquidSurface(CircleShape, tint)
+                    .selectable(sel, role = Role.RadioButton) { subject = s }
+                else Modifier.clip(CircleShape).background(tint).clickable { subject = s }
                 Text(
-                    s.ifEmpty { "不限" }, fontSize = 13.sp, color = if (sel) Color.White else colors.onSurface,
-                    modifier = Modifier.liquidSurface(CircleShape, tint = if (sel) colors.primary else colors.secondaryContainer)
-                        .selectable(sel, role = Role.RadioButton) { subject = s }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    s.ifEmpty { "不限" }, fontSize = 13.sp, color = if (sel) Color.White else colors.onSurfaceSecondary,
+                    modifier = action.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
         }
@@ -322,7 +327,7 @@ fun ExamInfoDialog(initial: Exam?, subjects: List<String>, onDismiss: () -> Unit
 @Composable
 fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
     val kit = LocalKit.current
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val c = vm.currentClass(data) ?: return
     val e = c.exams.firstOrNull { it.id == examId } ?: run { androidx.compose.runtime.LaunchedEffect(Unit) { kit.nav.pop() }; return }
     val readOnly by vm.readOnly.collectAsState()
@@ -348,7 +353,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
         else c.students.sortedWith { a, b -> compareStudentNumbers(a.no, b.no) }
     }
 
-    LiquidPage(
+    MiuixPage(
         title = e.title,
         onBack = { kit.nav.pop() },
         extraBottom = if (selecting) 120.dp else 0.dp,
@@ -357,7 +362,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
             if (!readOnly) TextButton(
                 if (selecting) "完成" else "多选", onClick = { if (selecting) exitSelect() else selecting = true },
                 minHeight = 34.dp, insideMargin = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                primary = selecting,
+                colors = if (selecting) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
             )
             if (!readOnly) IconButton(onClick = { menu = true }, modifier = Modifier.padding(start = 4.dp, end = 16.dp)) { Icon(Icons.Filled.MoreVert, "更多", tint = colors.onSurface) }
         },
@@ -381,7 +386,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
                     TextButton("清空", onClick = { selected = emptySet() }, minHeight = 34.dp, insideMargin = pad)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton("记为缺考", enabled = selected.isNotEmpty(), primary = true, modifier = Modifier.weight(1f), onClick = {
+                    TextButton("记为缺考", enabled = selected.isNotEmpty(), colors = ButtonDefaults.textButtonColorsPrimary(), modifier = Modifier.weight(1f), onClick = {
                         val n = selected.size; vm.markAbsent(e.id, selected); exitSelect(); kit.undoable("已把 $n 人记为缺考")
                     })
                     TextButton("取消缺考", enabled = selected.any { it in e.absent }, modifier = Modifier.weight(1f), onClick = {
@@ -397,7 +402,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
         item(key = "sub") {
             Text(
                 listOf(e.subject, fmtDay(e.date), "满分 ${e.fullScore.fmt()}", if (e.autoScore && rules.enabled) "按分数档加减积分" else "不加减积分", if (e.skipAnalysis) "不计入分析" else "").filter { it.isNotBlank() }.joinToString(" · "),
-                fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 28.dp, end = 28.dp, bottom = 10.dp),
+                fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 28.dp, end = 28.dp, bottom = 10.dp),
             )
         }
         item(key = "stats") {
@@ -408,7 +413,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
                     Num("最高", st.max.fmt(), Modifier.weight(1f))
                     Num("最低", st.min.fmt(), Modifier.weight(1f))
                 }
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().height(0.5.dp).background(colors.outlineVariant))
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth().height(0.5.dp).background(colors.dividerLine))
                 Row(Modifier.padding(bottom = 6.dp)) {
                     Num("优秀率", pctText(st.excellentRate.toFloat()), Modifier.weight(1f))
                     Num("良好率", pctText(st.goodRate.toFloat()), Modifier.weight(1f))
@@ -418,7 +423,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
                 Text(
                     "${st.count} 人有成绩" + (if (st.absent > 0) " · ${st.absent} 人缺考" else "") + (if (st.missing > 0) " · ${st.missing} 人未录入" else "") + " · 标准差 ${st.std.fmt()}" +
                         (prev?.let { p -> val ps = p.stat(c.students); " · 比上次（${p.title}）平均${if (st.avg / e.fullScore >= ps.avg / p.fullScore) "高" else "低"} ${pctText(kotlin.math.abs(st.avg / e.fullScore - ps.avg / p.fullScore).toFloat())}" } ?: ""),
-                    fontSize = 12.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                     textAlign = TextAlign.Center,
                 )
             }
@@ -428,7 +433,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
             val names = c.students.filter { it.id in e.absent }.map { it.name }
             Text(
                 "缺考 ${names.size} 人：" + names.joinToString("、") + if (rules.enabled && e.autoScore && rules.absent != 0.0) "（每人 ${rules.absent.signed()} 分）" else "",
-                fontSize = 13.sp, color = colors.onSurface, modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp),
+                fontSize = 13.sp, color = colors.onSurfaceSecondary, modifier = Modifier.padding(horizontal = 28.dp, vertical = 10.dp),
             )
         }
         if (st.count > 0) item(key = "dist") {
@@ -469,7 +474,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
                 }
                 Text(
                     if (sort == 0) r?.toString() ?: "–" else s.no.takeLast(3), Modifier.width(34.dp), fontWeight = FontWeight.Bold, fontSize = if (sort == 0) 15.sp else 12.sp,
-                    color = if (sort == 0 && r != null && r <= 3) Color(0xFFFF9F0A) else colors.onSurfaceVariant,
+                    color = if (sort == 0 && r != null && r <= 3) Color(0xFFFF9F0A) else colors.onSurfaceVariantSummary,
                 )
                 Avatar(s.name, size = 36.dp)
                 Spacer(Modifier.width(12.dp))
@@ -480,7 +485,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
                         if (sort == 0) add(s.no)
                         if (r != null && pr != null && r != pr) add(if (pr > r) "比上次进步 ${pr - r} 名" else "比上次退步 ${r - pr} 名")
                     }
-                    if (sub.isNotEmpty()) Text(sub.joinToString(" · "), fontSize = 12.sp, color = if (r != null && pr != null && pr > r) Color(0xFF169B68) else colors.onSurfaceVariant, maxLines = 1)
+                    if (sub.isNotEmpty()) Text(sub.joinToString(" · "), fontSize = 12.sp, color = if (r != null && pr != null && pr > r) Color(0xFF169B68) else colors.onSurfaceVariantSummary, maxLines = 1)
                 }
                 if (delta != 0.0) {
                     Text(
@@ -490,8 +495,8 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
                 }
                 when {
                     score != null -> Text(score.fmt(), fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = scoreColor(score, e.fullScore))
-                    absent -> Text("缺考", fontSize = 14.sp, color = colors.onSurfaceVariant)
-                    else -> Text("未录入", fontSize = 14.sp, color = colors.tertiary)
+                    absent -> Text("缺考", fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
+                    else -> Text("未录入", fontSize = 14.sp, color = colors.onSurfaceVariantActions)
                 }
             }
         }
@@ -551,7 +556,7 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
     val kit = LocalKit.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val c = vm.currentClass(data) ?: return
     val target = examId?.let { id -> c.exams.firstOrNull { it.id == id } }
     var text by rememberSaveable { mutableStateOf("") }
@@ -610,32 +615,32 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
     }
     val fullV = full.trim().toDoubleOrNull()?.takeIf { it > 0 }
 
-    LiquidPage(title = if (target != null) "导入到「${target.title}」" else "导入成绩", onBack = { kit.nav.pop() }) {
+    MiuixPage(title = if (target != null) "导入到「${target.title}」" else "导入成绩", onBack = { kit.nav.pop() }) {
         item(key = "input") {
             HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("拍下成绩表 / 统计表，或粘贴 Excel 里复制的成绩（包含姓名或学号列和分数列），也可以选择 .xlsx / CSV 文件。可以一次包含多科，每列一科；写“缺考”的记为缺考。", fontSize = 13.sp, color = colors.onSurfaceVariant)
+                    Text("拍下成绩表 / 统计表，或粘贴 Excel 里复制的成绩（包含姓名或学号列和分数列），也可以选择 .xlsx / CSV 文件。可以一次包含多科，每列一科；写“缺考”的记为缺考。", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton(if (busy) "识别中…" else "拍照识别", onClick = { photo.takePhoto() }, enabled = !busy, modifier = Modifier.weight(1f), primary = true)
+                        TextButton(if (busy) "识别中…" else "拍照识别", onClick = { photo.takePhoto() }, enabled = !busy, modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
                         TextButton("相册图片", onClick = { photo.pickGallery() }, enabled = !busy, modifier = Modifier.weight(1f))
                     }
                     Text(
                         if (useAi) "将用 AI（${ai.model}${if (ai.vision) "，看图" else "，读本地识别出的文字"}）识别表格照片，失败时自动改用本地识别。" else "使用本地文字识别（不联网）；在设置里配置 AI 后识别手写和复杂表格更准。",
-                        fontSize = 11.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp),
+                        fontSize = 11.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp),
                     )
                     Spacer(Modifier.height(10.dp))
                     TextField(text, { text = it }, label = "例如：学号  姓名  数学\n01  张三  95", minLines = 4, maxLines = 8, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        TextButton("识别粘贴内容", onClick = { table = StatTable.splitTable(text); col = 0; title = ""; full = "" }, enabled = text.isNotBlank(), modifier = Modifier.weight(1f), primary = true)
+                        TextButton("识别粘贴内容", onClick = { table = StatTable.splitTable(text); col = 0; title = ""; full = "" }, enabled = text.isNotBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
                         TextButton("选择文件", onClick = { pick.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f))
                     }
                 }
             }
         }
         if (result != null) {
-            if (result.columns.isEmpty()) item { Text("没有找到分数列：请确认表格里有姓名或学号，以及一列数字分数。", Modifier.padding(28.dp), color = colors.onSurfaceVariant) }
+            if (result.columns.isEmpty()) item { Text("没有找到分数列：请确认表格里有姓名或学号，以及一列数字分数。", Modifier.padding(28.dp), color = colors.onSurfaceVariantSummary) }
             else {
                 item(key = "cols") {
                     SmallTitle("识别到 ${result.columns.size} 列成绩 · 匹配 ${result.rows.size} 人" + if (how.isNotBlank()) " · $how" else "")
@@ -650,7 +655,7 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
                             Spacer(Modifier.height(10.dp))
                             val scores = result.scoresOf(col) - forceAbsent; val absent = (result.absentOf(col) + forceAbsent).distinct()
                             val avg = if (scores.isEmpty()) 0.0 else scores.values.average()
-                            Text("${scores.size} 人有成绩 · ${absent.size} 人缺考 · 平均 ${avg.fmt()}" + if (result.missingStudents.isNotEmpty()) " · ${result.missingStudents.size} 人不在表里" else "", fontSize = 13.sp, color = colors.onSurface)
+                            Text("${scores.size} 人有成绩 · ${absent.size} 人缺考 · 平均 ${avg.fmt()}" + if (result.missingStudents.isNotEmpty()) " · ${result.missingStudents.size} 人不在表里" else "", fontSize = 13.sp, color = colors.onSurfaceSecondary)
                             if (result.missingStudents.isNotEmpty()) Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable { absentRest = !absentRest }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(20.dp).clip(CircleShape).background(if (absentRest) colors.primary else colors.secondaryContainer), contentAlignment = Alignment.Center) {
                                     if (absentRest) Icon(Icons.Filled.Check, null, Modifier.size(13.dp), tint = Color.White)
@@ -670,7 +675,7 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
                                         kit.toast("已导入 ${scores.size} 人的成绩")
                                         kit.nav.pop(); if (target == null) kit.nav.push(Route.Exam(base.id))
                                     },
-                                    enabled = fullV != null && scores.isNotEmpty(), modifier = Modifier.weight(1f), primary = true,
+                                    enabled = fullV != null && scores.isNotEmpty(), modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary(),
                                 )
                                 if (target == null && result.columns.size > 1) TextButton("每列各存一场", onClick = {
                                     result.columns.forEachIndexed { k, cc ->
@@ -694,7 +699,7 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
                     ) {
                         Text("${s.no} ${s.name}", Modifier.weight(1f), fontSize = 14.sp)
                         val v = r.values.getOrNull(col)
-                        if (forced && v != null) Text(v.fmt(), fontSize = 13.sp, color = colors.onSurfaceVariant, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough, modifier = Modifier.padding(end = 8.dp))
+                        if (forced && v != null) Text(v.fmt(), fontSize = 13.sp, color = colors.onSurfaceVariantSummary, textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough, modifier = Modifier.padding(end = 8.dp))
                         Text(
                             if (forced) "缺考" else if (v != null) v.fmt() else if (r.absent.getOrNull(col) == true) "缺考" else "—", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             color = if (forced) Color(0xFFE8792C) else colors.onSurface,
@@ -710,7 +715,7 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
 /** 单场考试深入分析：四分位、难度区分度、前后 27%、临界生、名次进退、前 N 名进出、小组与男女对比 */
 @Composable
 private fun ExamDeepCard(d: com.deepshawn.hwcounter.data.Analytics.ExamDeep, e: Exam, onOpen: (String) -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val A = com.deepshawn.hwcounter.data.Analytics
     fun p(x: Double) = "${(x * 100).toInt()}%"
     Column {
@@ -738,14 +743,14 @@ private fun ExamDeepCard(d: com.deepshawn.hwcounter.data.Analytics.ExamDeep, e: 
                 if (d.rankDown.isNotEmpty()) chips += Triple("名次退步", d.rankDown.map { it.first to "${it.second}→${it.third}" }, Color(0xFFE5384D))
                 if (d.enteredTop.isNotEmpty()) chips += Triple("新进前 ${d.topN} 名", d.enteredTop.map { it to "↑" }, Color(0xFF169B68))
                 if (d.leftTop.isNotEmpty()) chips += Triple("跌出前 ${d.topN} 名", d.leftTop.map { it to "↓" }, Color(0xFFE5384D))
-                if (d.missing.isNotEmpty()) chips += Triple("未录入", d.missing.map { it to "—" }, colors.onSurfaceVariant)
+                if (d.missing.isNotEmpty()) chips += Triple("未录入", d.missing.map { it to "—" }, colors.onSurfaceVariantSummary)
                 chips.forEach { (t, l, col) -> Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { NameChips(t, l, col, onOpen) } }
                 if (d.groups.size > 1) {
-                    Text("小组平均得分率", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 14.dp))
+                    Text("小组平均得分率", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, top = 14.dp))
                     com.deepshawn.hwcounter.ui.components.HBars(d.groups.map { Triple(it.first, it.third.toFloat(), "${p(it.third)} · ${it.second}人") }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
                 if (d.genders.size == 2) {
-                    Text("男女生对比", fontSize = 13.sp, color = colors.onSurfaceVariant, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+                    Text("男女生对比", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
                     com.deepshawn.hwcounter.ui.components.HBars(d.genders.map { Triple("${it.first}生", it.third.toFloat(), "${p(it.third)} · ${it.second}人") }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 }
             }

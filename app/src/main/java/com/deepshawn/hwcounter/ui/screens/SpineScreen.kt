@@ -2,6 +2,7 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlSurface
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -430,7 +431,7 @@ private fun StudentPickDialog(
                 ) {
                     students.filter { q.isBlank() || it.name.contains(q) || it.no.contains(q) }.forEach { s ->
                         Box(
-                            Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).clickable { onPick(s) }
+                            Modifier.controlSurface(CircleShape, MaterialTheme.colorScheme.surfaceVariant).clickable { onPick(s) }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) { Text("${s.name} ${s.no.takeLast(3)}", fontSize = 13.sp) }
                     }

@@ -1,5 +1,12 @@
 ## 作业通 {{TAG}}
 
+### v2.31.1 Android 恢复外观切换并完善 LiquidUI 深层页面
+
+- 在「设置 → 主题与显示 → 原生 LiquidUI 样式」切换原有 HyperOS 界面与 LiquidUI。默认使用原有界面，升级会沿用设备上已保存的选择。
+- 开启 LiquidUI 后，详情页、设置子页和更深层的弹窗、菜单、输入、日期时间选择与触控反馈都使用 LiquidUI。
+- Android 8.0 及以上的 64 位 ARM 设备可下载本页的 APK，已安装正式版也可在应用内检查更新。
+- [iPad 安装包](https://github.com/DeepShawn/hwcounter/releases/tag/v2.29.0) · [Windows 安装包](https://github.com/DeepShawn/hwcounter/releases/tag/v2.27.0) · [打开网页版](https://deepshawn.github.io/hwcounter/)
+
 ### v2.31.0 Android 全部交互统一使用 LiquidUI
 
 - 升级后自动启用 LiquidUI，覆盖导航、按钮、菜单、表单、开关、列表操作和日期时间选择。

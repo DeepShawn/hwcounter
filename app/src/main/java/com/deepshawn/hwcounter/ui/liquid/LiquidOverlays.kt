@@ -52,6 +52,10 @@ internal fun AlertDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
 ) {
+    if (!liquidOn()) {
+        androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, dismissButton = dismissButton, title = title, text = text)
+        return
+    }
     LiquidDialog(onDismissRequest) {
         if (title != null) ProvideTextStyle(MaterialTheme.typography.titleLarge, content = title)
         if (text != null) {
@@ -78,6 +82,10 @@ internal fun SuperDialog(
     onDismissRequest: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    if (!liquidOn()) {
+        top.yukonga.miuix.kmp.extra.SuperDialog(show = show, title = title, summary = summary, onDismissRequest = onDismissRequest) { content() }
+        return
+    }
     if (!show) return
     LiquidDialog(onDismissRequest) {
         Text(title, style = MaterialTheme.typography.titleLarge)
@@ -106,6 +114,10 @@ internal fun ModalBottomSheet(
     sheetState: SheetState = rememberModalBottomSheetState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (!liquidOn()) {
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest, sheetState = sheetState, content = content)
+        return
+    }
     val c = lg()
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest, sheetState = sheetState,
@@ -124,6 +136,10 @@ internal fun SuperBottomSheet(
     onDismissRequest: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    if (!liquidOn()) {
+        top.yukonga.miuix.kmp.extra.SuperBottomSheet(show = show, title = title, onDismissRequest = onDismissRequest, content = content)
+        return
+    }
     if (!show) return
     ModalBottomSheet(onDismissRequest, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Text(
@@ -140,6 +156,10 @@ internal fun DropdownMenu(
     onDismissRequest: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (!liquidOn()) {
+        androidx.compose.material3.DropdownMenu(expanded, onDismissRequest, content = content)
+        return
+    }
     // 关闭菜单后，菜单项可以立刻打开新的弹层。
     if (!expanded) return
     val c = lg()
@@ -158,6 +178,10 @@ internal fun DropdownMenuItem(
     selected: Boolean? = null,
     destructive: Boolean = false,
 ) {
+    if (!liquidOn()) {
+        androidx.compose.material3.DropdownMenuItem(text, onClick, leadingIcon = leadingIcon, trailingIcon = trailingIcon)
+        return
+    }
     val c = lg()
     val ink = when {
         destructive -> c.destructive
@@ -188,6 +212,10 @@ internal fun DatePickerDialog(
     dismissButton: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (!liquidOn()) {
+        androidx.compose.material3.DatePickerDialog(onDismissRequest, confirmButton, dismissButton = dismissButton, content = content)
+        return
+    }
     AlertDialog(
         onDismissRequest, confirmButton, dismissButton,
         title = { Text("选择日期") }, text = { Column(content = content) },
@@ -200,6 +228,10 @@ internal fun TopAppBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    if (!liquidOn()) {
+        androidx.compose.material3.TopAppBar(title = title, navigationIcon = navigationIcon, actions = actions)
+        return
+    }
     Row(
         Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()
             .liquidSurface(RoundedCornerShape(22.dp)).heightIn(min = 54.dp).padding(horizontal = 10.dp, vertical = 4.dp),

@@ -2,8 +2,14 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import com.deepshawn.hwcounter.ui.liquid.LgButton
+import com.deepshawn.hwcounter.ui.liquid.liquidSurface
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,19 +60,16 @@ import com.deepshawn.hwcounter.ui.components.Avatar
 import com.deepshawn.hwcounter.ui.components.HCard
 import com.deepshawn.hwcounter.ui.components.HTabs
 import com.deepshawn.hwcounter.ui.components.LocalBottomInset
-import com.deepshawn.hwcounter.ui.components.LiquidPage
+import com.deepshawn.hwcounter.ui.components.MiuixPage
 import com.deepshawn.hwcounter.ui.components.glass
 import com.deepshawn.hwcounter.ui.components.listCell
-import androidx.compose.material3.Icon
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.Icon
 import com.deepshawn.hwcounter.ui.liquid.SmallTitle
-import androidx.compose.material3.Text
+import top.yukonga.miuix.kmp.basic.Text
 import com.deepshawn.hwcounter.ui.liquid.TextButton
 import com.deepshawn.hwcounter.ui.liquid.TextField
-import com.deepshawn.hwcounter.ui.liquid.LgButton
-import com.deepshawn.hwcounter.ui.liquid.liquidSurface
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 快速选择的一组人 */
 private data class Preset(val label: String, val ids: List<String>, val hint: String = "")
@@ -78,7 +81,7 @@ private data class Preset(val label: String, val ids: List<String>, val hint: St
 @Composable
 fun BatchScoreScreen(vm: AppViewModel, data: AppData, presetIds: List<String>, presetReason: String) {
     val kit = LocalKit.current
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
     val c = vm.currentClass(data) ?: return
     val rules = data.settings.rules
     val stats = remember(c, rules) { c.studentStats(rules).associateBy { it.student.id } }
@@ -125,7 +128,7 @@ fun BatchScoreScreen(vm: AppViewModel, data: AppData, presetIds: List<String>, p
         out.filter { it.ids.isNotEmpty() }
     }
 
-    LiquidPage(
+    MiuixPage(
         title = "批量加减分",
         onBack = { kit.nav.pop() },
         extraBottom = 96.dp,
@@ -137,12 +140,12 @@ fun BatchScoreScreen(vm: AppViewModel, data: AppData, presetIds: List<String>, p
             ) {
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text("已选 ${selected.size} 人", fontWeight = FontWeight.SemiBold)
-                    Text(if (deltas.isEmpty()) "选好同学和分值" else "合计 ${total.signed()} 分", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    Text(if (deltas.isEmpty()) "选好同学和分值" else "合计 ${total.signed()} 分", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                 }
                 TextButton("清空", onClick = { selected = emptyList() }, minHeight = 38.dp, insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp))
                 Spacer(Modifier.width(8.dp))
                 TextButton(
-                    "确认加减分", enabled = deltas.isNotEmpty(), primary = true,
+                    "确认加减分", enabled = deltas.isNotEmpty(), colors = ButtonDefaults.textButtonColorsPrimary(),
                     minHeight = 38.dp, insideMargin = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                     onClick = {
                         val r = reason.trim().ifBlank { if (total >= 0) "批量加分" else "批量扣分" }
@@ -174,7 +177,7 @@ fun BatchScoreScreen(vm: AppViewModel, data: AppData, presetIds: List<String>, p
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(-5.0, -2.0, -1.0, 1.0, 2.0, 5.0).forEach { v -> PickChip(v.signed(), value == v, Modifier.weight(1f)) { value = v } }
                         }
-                        if (perPerson == 1) Text("逐人分值：下面每位同学可单独调整，没调的用上面的分值。", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                        if (perPerson == 1) Text("逐人分值：下面每位同学可单独调整，没调的用上面的分值。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                         TextField(reason, { reason = it }, label = "原因（如：进步之星、课堂表现好）", singleLine = true, modifier = Modifier.fillMaxWidth())
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             (listOf("进步之星", "退步提醒", "全勤奖励", "考试优秀") + data.settings.quickReasons).distinct().forEach { r -> PickChip(r, reason == r) { reason = r } }
@@ -215,7 +218,7 @@ fun BatchScoreScreen(vm: AppViewModel, data: AppData, presetIds: List<String>, p
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(s.name, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${s.no}${if (s.group.isNotBlank()) " · ${s.group}" else ""} · 现在 ${now.fmt()} 分", fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = 1)
+                    Text("${s.no}${if (s.group.isNotBlank()) " · ${s.group}" else ""} · 现在 ${now.fmt()} 分", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1)
                 }
                 if (on && perPerson == 1) {
                     val d = custom[s.id] ?: value
@@ -234,19 +237,29 @@ fun BatchScoreScreen(vm: AppViewModel, data: AppData, presetIds: List<String>, p
 
 @Composable
 private fun PickChip(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MiuixTheme.colorScheme
+    val tint = if (on) colors.primary else colors.secondaryContainer
+    val action = if (liquidOn()) modifier.liquidSurface(CircleShape, tint)
+        .selectable(on, role = Role.RadioButton, onClick = onClick)
+    else modifier.clip(CircleShape).background(tint).clickable(onClick = onClick)
     Text(
         text, fontSize = 13.sp, maxLines = 1, textAlign = TextAlign.Center,
         color = if (on) Color.White else colors.onSurface, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-        modifier = modifier.liquidSurface(CircleShape, tint = if (on) colors.primary else colors.secondaryContainer)
-            .selectable(on, role = Role.RadioButton, onClick = onClick).padding(horizontal = 11.dp, vertical = 6.dp),
+        modifier = action.padding(horizontal = 11.dp, vertical = 6.dp),
     )
 }
 
 @Composable
 private fun StepButton(t: String, onClick: () -> Unit) {
-    LgButton(
-        onClick, Modifier.size(36.dp), size = 36.dp, contentPadding = PaddingValues(0.dp),
+    if (liquidOn()) {
+        LgButton(onClick, Modifier.size(36.dp), size = 36.dp, contentPadding = PaddingValues(0.dp)) {
+            Text(t, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        }
+        return
+    }
+    Box(
+        Modifier.size(30.dp).clip(CircleShape).background(MiuixTheme.colorScheme.secondaryContainer).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) { Text(t, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
 }
 
