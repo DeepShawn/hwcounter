@@ -13,8 +13,8 @@ android {
         applicationId = "com.deepshawn.hwcounter"
         minSdk = 26
         targetSdk = 35
-        versionCode = 70
-        versionName = "2.32.0"
+        versionCode = 71
+        versionName = "2.32.1"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }

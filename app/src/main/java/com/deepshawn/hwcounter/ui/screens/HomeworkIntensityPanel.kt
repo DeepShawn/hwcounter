@@ -39,7 +39,7 @@ import com.deepshawn.hwcounter.data.ScoreRules
 import com.deepshawn.hwcounter.data.signed
 import com.deepshawn.hwcounter.ui.LocalKit
 import com.deepshawn.hwcounter.ui.components.HCard
-import com.deepshawn.hwcounter.ui.components.IntensitySlider
+import com.deepshawn.hwcounter.ui.components.EffortPicker
 import com.deepshawn.hwcounter.ui.liquid.AlertDialog
 import com.deepshawn.hwcounter.ui.liquid.IconButton
 import com.deepshawn.hwcounter.ui.liquid.OutlinedTextField
@@ -71,15 +71,21 @@ internal fun HomeworkIntensityPanel(vm: AppViewModel, rules: ScoreRules) {
                     fontSize = 12.sp, color = palette.onSurfaceVariant,
                 )
             }
-            IntensitySlider("惩戒强度", levels.map { it.label }, level.ordinal, { index = it }, onSelectionFinished = { kit.haptic() })
+            EffortPicker(
+                "惩戒强度", levels.map { it.label }, level.ordinal, { index = it },
+                subtitle = preset?.name ?: "尚未保存规则",
+                onSubtitle = if (library.slots.isNotEmpty()) ({ reordering = true }) else null,
+                ultraNote = "最严厉的一档",
+                onReset = { index = HomeworkIntensity.MEDIUM.ordinal },
+                onTick = { kit.haptic() },
+            )
             HorizontalDivider(color = palette.outlineVariant)
             if (preset != null) {
-                Text(preset.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val preview = preset.scoring
                 val missing = if (preview.escalation.enabled) preview.escalation.describe() else preview.missing.signed()
                 Text("迟交 ${preview.late.signed()}  ·  未交 $missing", fontSize = 13.sp, color = palette.onSurfaceVariant)
             } else {
-                Text("${level.label} 尚未保存规则", fontSize = 14.sp, color = palette.onSurfaceVariant)
+                Text("先调好作业计分规则，再点“保存当前规则”存到 ${level.label}", fontSize = 13.sp, color = palette.onSurfaceVariant)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (preset != null && level != applied) {
