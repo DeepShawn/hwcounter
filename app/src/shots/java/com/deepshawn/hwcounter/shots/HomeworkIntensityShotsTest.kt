@@ -8,7 +8,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -64,22 +65,19 @@ class HomeworkIntensityShotsTest {
         save("assignment_opaque_menu")
         click("惩戒强度")
 
-        val slider = rule.onNode(
-            hasContentDescription("惩戒强度") and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress),
-        )
-        slider.performTouchInput {
+        intensity().performTouchInput {
             swipe(Offset(width * 0.24f, centerY), Offset(width * 0.94f, centerY), durationMillis = 460)
         }
-        val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
-        rule.onNode(hasText("Ultra") and radio).assertIsSelected()
+        intensity().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Ultra"))
+        save("homework_intensity_ultra")
         rule.runOnIdle { assertEquals(-2.0, vm.data.value.settings.rules.missing, 0.0) }
 
-        click("Low")
+        pick(0)
         savePreset("提醒")
         rule.runOnIdle {
             vm.updateSettings { it.copy(rules = it.rules.copy(missing = -7.0)) }
         }
-        click("High")
+        pick(2)
         savePreset("严格")
         click("排列预设")
         rule.onNode(hasContentDescription("High 后移") and hasClickAction()).performClick()
@@ -87,7 +85,7 @@ class HomeworkIntensityShotsTest {
             assertEquals("严格", vm.homeworkPresets.value.slots[HomeworkIntensity.EXTRA_HIGH]?.name)
         }
         click("完成")
-        click("Low")
+        pick(0)
         rule.runOnIdle { assertEquals(-7.0, vm.data.value.settings.rules.missing, 0.0) }
         click("应用规则")
         rule.runOnIdle {
@@ -115,6 +113,15 @@ class HomeworkIntensityShotsTest {
             assertEquals(88.0, saved.recharges.single().target, 0.0)
             assertEquals("a1", saved.assignments.single().id)
         }
+    }
+
+    private fun intensity() = rule.onNode(
+        hasContentDescription("惩戒强度") and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress),
+    )
+
+    private fun pick(level: Int) {
+        intensity().performSemanticsAction(SemanticsActions.SetProgress) { it(level.toFloat()) }
+        rule.waitForIdle()
     }
 
     private fun savePreset(name: String) {
