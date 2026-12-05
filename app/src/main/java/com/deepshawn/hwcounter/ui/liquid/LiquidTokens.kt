@@ -34,6 +34,7 @@ internal data class LgColors(
     val dark: Boolean,
 ) {
     val selection: Color get() = fill.copy(alpha = if (dark) 0.22f else 0.12f).compositeOver(panel)
+    val overlayPanel: Color get() = if (panel.alpha < 1f) panel.compositeOver(lgColors(dark).panel) else panel
     val ink: Color get() = if (dark) lerp(fill, Color.White, 0.18f) else lerp(fill, Color.Black, 0.18f)
     val disabled: Color get() = muted.copy(alpha = 0.48f)
     val restingThumb: Color get() = if (dark) track else Color.White

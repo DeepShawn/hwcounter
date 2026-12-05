@@ -2,6 +2,11 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import androidx.compose.foundation.progressSemantics
+import androidx.compose.material3.MaterialTheme
+import com.deepshawn.hwcounter.ui.components.IntensitySlider
+import com.deepshawn.hwcounter.ui.components.IntensityTrack
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -633,21 +638,10 @@ fun daysUntil(t: Long, now: Long = System.currentTimeMillis()): Int = ((startOfD
 private fun weekName(t: Long) = listOf("周日", "周一", "周二", "周三", "周四", "周五", "周六")[java.util.Calendar.getInstance().apply { timeInMillis = t }.get(java.util.Calendar.DAY_OF_WEEK) - 1]
 private val mdFmt = SimpleDateFormat("M月d日", Locale.CHINA)
 
-@Composable
-private fun OutlinePill(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = MiuixTheme.colorScheme
-    Text(
-        text, Modifier.clip(CircleShape).border(1.dp, colors.onSurfaceVariantSummary.copy(alpha = if (enabled) 0.6f else 0.25f), CircleShape)
-            .combinedClickable(enabled = enabled, onClick = onClick).padding(horizontal = 18.dp, vertical = 9.dp),
-        fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) colors.onSurface else colors.onSurfaceVariantSummary,
-    )
-}
-
-@Composable
-private fun UsageBar(frac: Float, color: Color) {
-    Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(color.copy(alpha = 0.16f))) {
-        Box(Modifier.fillMaxWidth(frac.coerceIn(0.02f, 1f)).height(10.dp).clip(CircleShape).background(color))
-    }
+private enum class ResetTiming(val label: String, val action: String) {
+    TODAY("从今天", "立即重置"),
+    ASSIGNMENT("按作业或日期", "选择作业或日期"),
+    MONTHLY("每月", "设置每月重置"),
 }
 
 @Composable
@@ -665,81 +659,74 @@ fun ResetScreen(vm: AppViewModel, data: AppData) {
     val frac = next?.let { ((now - start).toDouble() / (it - start).coerceAtLeast(1)).toFloat().coerceIn(0f, 1f) }
     val elapsed = ((startOfDay(now) - startOfDay(start)) / DAY_MS).toInt() + 1
     val left = next?.let { daysUntil(it, now) }
-    val red = Color(0xFFE5384D)
     val stats = remember(c, rules) { c.studentStats(rules) }
     var editAuto by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
     var resetNow by remember { mutableStateOf(false) }
     var byAssignment by remember { mutableStateOf(false) }
+    var timingIndex by rememberSaveable { mutableIntStateOf(ResetTiming.TODAY.ordinal) }
+    val timings = ResetTiming.entries
+    val timing = timings[timingIndex.coerceIn(timings.indices)]
     val target = ar?.target ?: rules.initial
 
     MiuixPage(title = "积分重置", largeTitle = "积分重置", onBack = { kit.nav.pop() }) {
-        item(key = "rs-head") {
-            Text(
-                if (ar != null && next != null) (if (left == 0) "注意：今天 0 点起已到每月重置日" else "注意：按每月定期重置，全班积分将在 $left 天后重置") + "（${mdFmt.format(Date(next))} ${weekName(next)} 0:00，重置为 ${ar.target.fmt()} 分）。"
-                else "还没有开启每月定期重置。本轮从 ${mdFmt.format(Date(start))} 起，已进行 $elapsed 天，可以随时手动重置。",
-                Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 16.sp, lineHeight = 24.sp,
-            )
-        }
         item(key = "rs-round") {
-            HCard(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth()) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+            HCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("本轮积分", fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                        Text(if (frac != null) "已过 ${(frac * 100).roundToInt()}%" else "已进行 $elapsed 天", fontSize = 16.sp, color = colors.onSurfaceVariantSummary)
+                        Text("本轮积分", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            when (left) {
+                                null -> "已进行 $elapsed 天"
+                                0 -> "今天重置"
+                                else -> "$left 天后重置"
+                            },
+                            fontSize = 13.sp, color = if (left == 0) colors.error else colors.onSurfaceVariantSummary,
+                        )
                     }
-                    Spacer(Modifier.height(14.dp))
-                    UsageBar(frac ?: 1f, if (frac == null) colors.primary.copy(alpha = 0.5f) else if (frac >= 0.85f) red else colors.primary)
-                    Spacer(Modifier.height(12.dp))
+                    if (frac != null) {
+                        IntensityTrack(frac, Modifier.progressSemantics(frac), color = if (frac >= 0.85f) colors.error else colors.primary)
+                        Text(
+                            "已过 ${(frac * 100).roundToInt()}% · ${mdFmt.format(Date(next))} ${weekName(next)} 0:00 重置为 ${target.fmt()} 分",
+                            fontSize = 13.sp, color = colors.onSurfaceVariantSummary,
+                        )
+                    } else {
+                        Text("未开启每月重置", fontSize = 13.sp, color = colors.onSurfaceVariantSummary)
+                    }
                     Text(
-                        "从 ${mdFmt.format(Date(start))} 起" + (lastReset?.let { "（重置为 ${it.target.fmt()} 分）" } ?: "") +
-                            if (next != null) " · 将于 ${weekName(next)} ${mdFmt.format(Date(next))} 0:00 重置" else " · 未开启自动重置",
-                        fontSize = 13.sp, color = colors.onSurfaceVariantSummary,
+                        "从 ${mdFmt.format(Date(start))} 起" + (lastReset?.let { " · 起始分 ${it.target.fmt()}" } ?: ""),
+                        fontSize = 12.sp, color = colors.onSurfaceVariantSummary,
                     )
                 }
             }
         }
-        item(key = "rs-auto-title") { SmallTitle("定期重置") }
-        item(key = "rs-auto") {
-            HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth(), onClick = if (readOnly) null else ({ editAuto = true })) {
-                Row(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("每月定期重置", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                        Text(ar?.let { "已开启：每月 ${it.day} 号重置为 ${it.target.fmt()} 分" } ?: "未开启：每月指定日期自动重置全班积分", fontSize = 14.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 4.dp))
-                        if (ar != null && next != null) {
-                            Spacer(Modifier.height(10.dp))
-                            UsageBar(1f - (left ?: 0) / 31f, colors.primary)
-                            Text("还剩 $left 天", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 6.dp))
-                        }
-                    }
-                    if (!readOnly) { Spacer(Modifier.width(12.dp)); OutlinePill(if (ar != null) "设置" else "开启") { editAuto = true } }
-                }
-            }
-        }
-        item(key = "rs-now-title") { SmallTitle("立即重置") }
-        item(key = "rs-now") {
-            HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
-                Column {
-                    Row(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("从今天开始重置", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                                Text(" ⓘ", fontSize = 17.sp, color = colors.onSurfaceVariantSummary)
+        item(key = "rs-controls") {
+            HCard(Modifier.padding(horizontal = 12.dp, vertical = 6.dp).fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("重置方式", style = MaterialTheme.typography.titleMedium)
+                    IntensitySlider("重置方式", timings.map { it.label }, timing.ordinal, { timingIndex = it }, onSelectionFinished = { kit.haptic() })
+                    Text(
+                        when (timing) {
+                            ResetTiming.TODAY -> "从今天 0 点起重新计分，全班起始分为 ${target.fmt()} 分。"
+                            ResetTiming.ASSIGNMENT -> "从指定作业（含）或某天 0 点起重新计分，可先预览分数。"
+                            ResetTiming.MONTHLY -> ar?.let { "每月 ${it.day} 日 0 点将全班重置为 ${it.target.fmt()} 分。" }
+                                ?: "每月指定日期 0 点自动重置全班积分。"
+                        },
+                        fontSize = 14.sp, color = colors.onSurfaceVariantSummary,
+                    )
+                    if (!readOnly) TextButton(
+                        timing.action,
+                        onClick = {
+                            when (timing) {
+                                ResetTiming.TODAY -> resetNow = true
+                                ResetTiming.ASSIGNMENT -> byAssignment = true
+                                ResetTiming.MONTHLY -> editAuto = true
                             }
-                            Text("今天 0 点起重新计分，全班重置为 ${target.fmt()} 分", fontSize = 14.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 4.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        OutlinePill("立即重置", enabled = !readOnly && c.students.isNotEmpty()) { resetNow = true }
-                    }
-                    Box(Modifier.padding(start = 20.dp).fillMaxWidth().height(0.6.dp).background(colors.dividerLine))
-                    Row(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("按某次作业重置", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-                            Text("从选定的作业（含）起重新计分，也可选某一天起", fontSize = 14.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(top = 4.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        OutlinePill("选择作业", enabled = !readOnly && c.students.isNotEmpty()) { byAssignment = true }
-                    }
+                        },
+                        modifier = Modifier.align(Alignment.End),
+                        enabled = timing == ResetTiming.MONTHLY || c.students.isNotEmpty(),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                    )
                 }
             }
         }

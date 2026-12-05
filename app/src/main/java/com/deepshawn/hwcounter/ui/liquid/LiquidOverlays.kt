@@ -99,7 +99,7 @@ private fun LiquidDialog(onDismissRequest: () -> Unit, content: @Composable Colu
     Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalContentColor provides lg().foreground) {
             Column(
-                Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f).liquidSurface(PanelShape, elevated = true)
+                Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f).liquidSurface(PanelShape, tint = lg().overlayPanel, elevated = true)
                     .verticalScroll(rememberScrollState(), overscrollEffect = null).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 content = content,
@@ -121,7 +121,7 @@ internal fun ModalBottomSheet(
     val c = lg()
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest, sheetState = sheetState,
-        shape = SheetShape, containerColor = c.panel, contentColor = c.foreground, scrimColor = MaterialTheme.colorScheme.scrim,
+        shape = SheetShape, containerColor = c.overlayPanel, contentColor = c.foreground, scrimColor = MaterialTheme.colorScheme.scrim,
         dragHandle = {
             Box(Modifier.padding(vertical = 12.dp).size(36.dp, 5.dp).background(c.track, CircleShape))
         },
@@ -164,7 +164,7 @@ internal fun DropdownMenu(
     if (!expanded) return
     val c = lg()
     androidx.compose.material3.DropdownMenu(
-        true, onDismissRequest, shape = RoundedCornerShape(18.dp), containerColor = c.panel,
+        true, onDismissRequest, shape = RoundedCornerShape(18.dp), containerColor = c.overlayPanel,
         shadowElevation = 6.dp, border = BorderStroke(0.5.dp, c.edge), content = content,
     )
 }

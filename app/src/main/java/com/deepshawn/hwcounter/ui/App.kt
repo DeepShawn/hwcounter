@@ -26,6 +26,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -272,7 +273,7 @@ fun App(vm: AppViewModel, data: AppData) {
     val surface = MaterialTheme.colorScheme.surface
 
     CompositionLocalProvider(LocalKit provides kit) {
-        Box(Modifier.fillMaxSize()) {
+        val appContent: @Composable BoxScope.() -> Unit = {
             // 页面内容：记录成玻璃的背景层（玻璃关闭时不记录，省一次绘制）
             Box(
                 Modifier.fillMaxSize()
@@ -347,6 +348,10 @@ fun App(vm: AppViewModel, data: AppData) {
             if (!ui.onboarded) com.deepshawn.hwcounter.ui.components.Onboarding { com.deepshawn.hwcounter.ui.theme.UiPrefsStore.update(ctx) { it.copy(onboarded = true) } }
             com.deepshawn.hwcounter.ui.screens.CloudConflictDialog(vm)
             com.deepshawn.hwcounter.update.UpdateHost()
+        }
+        // 原样式的对话框和面板依赖根 Scaffold 登记并绘制弹层。
+        top.yukonga.miuix.kmp.basic.Scaffold(containerColor = surface, contentWindowInsets = WindowInsets(0)) {
+            Box(Modifier.fillMaxSize(), content = appContent)
         }
     }
 }

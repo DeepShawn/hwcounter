@@ -174,6 +174,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                 }
             }
             "scoring" -> {
+                if (!readOnly) item(key = "homework-intensity") { HomeworkIntensityPanel(vm, s.rules) }
                 group("计分规则", key = "rules") {
                     Column(Modifier.padding(16.dp)) {
                         val r = s.rules

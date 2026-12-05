@@ -323,6 +323,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun updateSettings(f: (Settings) -> Settings) = update(false) { it.copy(settings = f(it.settings)) }
 
+    private val homeworkPresetStore = HomeworkPresetStore(app, json)
+    internal val homeworkPresets = homeworkPresetStore.state
+
+    internal fun saveHomeworkPreset(level: HomeworkIntensity, name: String) {
+        if (_readOnly.value) return
+        val preset = HomeworkPreset(name.trim().take(24).ifBlank { level.label }, HomeworkScoring(_data.value.settings.rules))
+        homeworkPresetStore.update { it.copy(slots = it.slots + (level to preset)) }
+    }
+
+    internal fun moveHomeworkPreset(from: HomeworkIntensity, to: HomeworkIntensity) {
+        if (!_readOnly.value) homeworkPresetStore.update { it.move(from, to) }
+    }
+
+    /** 返回规则是否变化。当前账号不能应用或档位为空时返回 null。 */
+    internal fun applyHomeworkPreset(level: HomeworkIntensity): Boolean? {
+        if (_readOnly.value) return null
+        val preset = homeworkPresets.value.slots[level] ?: return null
+        val changed = HomeworkScoring(_data.value.settings.rules) != preset.scoring
+        if (changed) update { data ->
+            data.copy(settings = data.settings.copy(rules = preset.scoring.applyTo(data.settings.rules)))
+        }
+        homeworkPresetStore.update { it.copy(lastApplied = level) }
+        return changed
+    }
+
     // ---------- 班级 ----------
     fun switchClass(id: String) = update(false) { it.copy(currentClassId = id) }
 

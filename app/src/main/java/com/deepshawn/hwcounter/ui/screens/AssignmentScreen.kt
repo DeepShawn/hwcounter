@@ -367,6 +367,10 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                                     menu = false; Exporter.shareText(ctx, Exporter.summaryText(c, a))
                                 })
                                 HorizontalDivider()
+                                if (!readOnly) DropdownMenuItem(text = { Text("惩戒强度") }, onClick = {
+                                    menu = false
+                                    kit.nav.push(Route.SettingsPage("scoring"))
+                                })
                                 DropdownMenuItem(text = { Text("从未交中随机抽") }, onClick = { menu = false; random = true })
                                 DropdownMenuItem(text = { Text("编辑作业信息") }, onClick = { menu = false; edit = true })
                                 DropdownMenuItem(text = { Text("清空本次登记") }, onClick = {
