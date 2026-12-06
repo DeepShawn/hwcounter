@@ -24,7 +24,7 @@ struct ProviderPickerSheet: View {
         let list = (c?.students ?? []).filter { !receivers.contains($0.id) && (query.isEmpty || $0.name.contains(query) || $0.no.contains(query)) }
             .sorted { compareStudentNumbers($0.no, $1.no) < 0 }
         NavigationStack {
-            List {
+            AppList {
                 Section { Text("不知道抄了谁的可以不选，直接记为抄袭（提供者不明）。\n" + store.data.rules.plagiarism.text).font(.caption).foregroundStyle(.secondary) }
                 Section("选出提供作业的同学（可多选）") {
                     ForEach(list) { s in
@@ -108,7 +108,7 @@ struct PlagiarismView: View {
                 if list.isEmpty && r.cases.isEmpty {
                     EmptyHint(emoji: "🕵️", title: "还没有抄袭记录", detail: "在作业里长按同学（或多选后）选「抄袭」，再选出抄了谁的。\n" + rules.plagiarism.text)
                 } else {
-                    List {
+                    AppList {
                         Section("按作业看关系图 · 每次作业一张图") {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 6) {
@@ -223,7 +223,7 @@ struct PlagiarismView: View {
             Text(t).font(.subheadline.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 6)
                 .foregroundStyle(on ? Color.white : Color.secondary)
                 .background(on ? plagiarismColor : Color(.tertiarySystemFill), in: Capsule())
-        }.buttonStyle(.plain)
+        }.appButton(.row)
     }
     private func stat(_ v: String, _ l: String) -> some View {
         VStack { Text(v).font(.title2.bold()).foregroundStyle(plagiarismColor); Text(l).font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity)

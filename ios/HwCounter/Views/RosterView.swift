@@ -14,7 +14,7 @@ struct RosterView: View {
         Group {
             if let c = store.data.currentClass {
                 let list = c.students.filter { query.isEmpty || $0.name.contains(query) || $0.no.contains(query) }
-                List {
+                AppList {
                     if c.students.isEmpty {
                         EmptyHint(emoji: "👥", title: "还没有学生", detail: store.readOnly ? "老师还没有导入名单" : "点右上角导入 JSON / CSV 文件，或直接粘贴名单")
                     }
@@ -29,7 +29,7 @@ struct RosterView: View {
                             }
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .appButton(.row)
                         .swipeActions {
                             if !store.readOnly { Button(role: .destructive) { store.deleteStudent(s.id) } label: { Label("删除", systemImage: "trash") } }
                         }
@@ -44,7 +44,7 @@ struct RosterView: View {
         .toolbar {
             if !store.readOnly {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Menu {
+                    AppMenu {
                         Button { importing = true } label: { Label("导入文件（JSON / CSV / TXT）", systemImage: "doc") }
                         Button { pasting = true } label: { Label("粘贴名单", systemImage: "doc.on.clipboard") }
                     } label: { Label("导入", systemImage: "square.and.arrow.down") }
@@ -100,10 +100,11 @@ struct PasteRosterSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
                 Text("每行一个学生：学号 姓名（逗号、空格、Tab 分隔都行）；也可以粘贴 JSON").font(.callout).foregroundStyle(.secondary)
-                TextEditor(text: $text).font(.body.monospaced())
+                TextEditor(text: $text).liquidEditor().font(.body.monospaced())
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.3)))
             }
             .padding()
+            .liquidPage()
             .navigationTitle("粘贴名单")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
@@ -124,12 +125,12 @@ struct StudentEditSheet: View {
         let c = store.data.currentClass
         let isNew = !(c?.students.contains { $0.id == student.id } ?? false)
         NavigationStack {
-            Form {
+            AppForm {
                 Section {
                     TextField("学号", text: $student.no).keyboardType(.numbersAndPunctuation)
                     TextField("姓名", text: $student.name)
                     TextField("小组（可选）", text: $student.group)
-                    Picker("性别", selection: $student.gender) { Text("未填").tag(""); Text("男").tag("男"); Text("女").tag("女") }
+                    AppChoices("性别", selection: $student.gender, options: [("", "未填"), ("男", "男"), ("女", "女")])
                     Toggle("长期请假（新作业自动记请假）", isOn: $student.longLeave)
                     TextField("备注", text: $student.note)
                     Toggle("课代表（每次结算加分，可以同时是组长）", isOn: Binding(get: { rep ?? (c?.reps.contains(student.id) ?? false) }, set: { rep = $0 }))

@@ -52,12 +52,14 @@ struct Ring: View {
 }
 
 struct Chip: View {
+    @Environment(\.liquidAppearance) private var appearance
     var text: String
     var color: Color
     var body: some View {
         Text(text).font(.caption.weight(.semibold))
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(color.opacity(0.15), in: Capsule())
+            .overlay { if appearance.enabled { Capsule().strokeBorder(color.opacity(0.29), lineWidth: 1) } }
             .foregroundStyle(color)
     }
 }
@@ -77,10 +79,10 @@ struct PreviewBanner: View {
             }
             Spacer()
             // 登录入口默认隐藏：设置页底部的作业通图标连续点三下才显示
-            if loginUnlocked && !store.isMember { Button("登录", action: onLogin).buttonStyle(.borderedProminent) }
+            if loginUnlocked && !store.isMember { Button("登录", action: onLogin).appButton(.filled) }
         }
         .padding(12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .appBarSurface(radius: 16, fallback: .ultraThin)
         .padding(.horizontal).padding(.bottom, 8)
     }
 }

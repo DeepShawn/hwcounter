@@ -18,6 +18,8 @@ struct AssignmentDetailView: View {
     @State private var ambiguous: [VoiceMatch] = []
     @State private var openDraft: IdBox? = nil
     @State private var plagFor: PlagRequest? = nil
+    @State private var showIntensity = false
+    @Environment(\.liquidAppearance) private var appearance
 
     var body: some View {
         if let c = store.data.currentClass, let a = c.assignments.first(where: { $0.id == assignmentId }) {
@@ -38,7 +40,7 @@ struct AssignmentDetailView: View {
                         Text("这次作业有一份未上传的草稿（改动 \(StatTable.changes(dr).count) 人），上传后才会写进这里 · 打开 ›").font(.callout)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(12)
                             .background(Color.yellow.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
-                    }.buttonStyle(.plain)
+                    }.appButton(.row)
                 }
                 if !store.readOnly { actions(a); typedBar(c, a) }
                 if !store.readOnly {
@@ -46,7 +48,7 @@ struct AssignmentDetailView: View {
                         Text(selecting ? "点选学生后批量登记或加减分" : "点学生登记，或开启多选").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button(selecting ? "退出多选" : "多选") { selecting.toggle(); pick.removeAll() }
-                            .buttonStyle(.bordered).disabled(c.students.isEmpty)
+                            .appButton(.glass).disabled(c.students.isEmpty)
                     }
                 }
                 if !a.plagiarism.isEmpty {
@@ -59,7 +61,7 @@ struct AssignmentDetailView: View {
                 HStack {
                     if c.seating != nil {
                         Toggle(isOn: Binding(get: { seatMode ?? true }, set: { seatMode = $0; pick = [] })) { Label("座位表", systemImage: "rectangle.grid.3x2") }
-                            .toggleStyle(.button)
+                            .appToggleButton()
                     }
                     filterBar(s)
                 }
@@ -68,9 +70,11 @@ struct AssignmentDetailView: View {
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 12) {
                         ForEach(students) { st in
-                            StudentTile(st: st, status: a.status(st.id), comment: a.comments[st.id], selecting: selecting, selected: pick.contains(st.id), plagiarized: a.plagiarized(st.id))
-                                .onTapGesture { tap(a, st) }
-                                .contextMenu { if !store.readOnly && !selecting { statusMenu(a, st) } }
+                            Button { tap(a, st) } label: {
+                                StudentTile(st: st, status: a.status(st.id), comment: a.comments[st.id], selecting: selecting, selected: pick.contains(st.id), plagiarized: a.plagiarized(st.id))
+                            }
+                            .appButton(.row)
+                            .contextMenu { if !store.readOnly && !selecting { statusMenu(a, st) } }
                         }
                     }
                 }
@@ -80,6 +84,7 @@ struct AssignmentDetailView: View {
             }
             .padding()
         }
+        .liquidPage()
         .navigationTitle(a.title)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
@@ -87,13 +92,17 @@ struct AssignmentDetailView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Menu {
+                AppMenu {
+                    if appearance.enabled && !store.readOnly {
+                        Button { showIntensity = true } label: { Label("惩戒强度", systemImage: "slider.horizontal.below.rectangle") }
+                    }
                     Button { exportURL = Xlsx.file("\(a.subject)_\(a.title)_统计名单", Xlsx.statListSheets(c, title: a.title, subject: a.subject, date: a.date, statuses: a.statuses, comments: a.comments)) } label: { Label("统计名单 Excel", systemImage: "list.bullet.rectangle") }
                     Button { exportURL = Xlsx.file("\(c.name)_各次作业统计名单", [Xlsx.classStatSheet(c)]) } label: { Label("全班各次统计名单 Excel", systemImage: "tablecells") }
                     Button { exportURL = Exporter.assignmentCSV(c, a) } label: { Label("本次 CSV", systemImage: "doc.text") }
-                } label: { Label("导出", systemImage: "square.and.arrow.up") }
+                } label: { Label(appearance.enabled ? "更多" : "导出", systemImage: appearance.enabled ? "ellipsis.circle" : "square.and.arrow.up") }
             }
         }
+        .navigationDestination(isPresented: $showIntensity) { HomeworkIntensityView() }
         .sheet(item: $picked) { st in StudentStatusSheet(assignmentId: a.id, student: st) }
         .sheet(item: $scoreFor) { request in
             let targets = store.data.classes.first(where: { $0.id == request.classId })?.students.filter { request.studentIds.contains($0.id) } ?? []
@@ -130,7 +139,7 @@ struct AssignmentDetailView: View {
                             store.say("已将 \(targets.count) 人设为“\(status.label)”")
                             pick.removeAll()
                         }
-                        .buttonStyle(.bordered).tint(status.color).disabled(targets.isEmpty)
+                        .appButton(.glass).tint(status.color).disabled(targets.isEmpty)
                     }
                     if store.data.rules.review.enabled {
                         Button("复审不合格") {
@@ -138,18 +147,18 @@ struct AssignmentDetailView: View {
                             store.say("已将 \(targets.count) 人记为复审不合格（扣分翻倍）")
                             pick.removeAll()
                         }
-                        .buttonStyle(.bordered).tint(.purple).disabled(targets.isEmpty)
+                        .appButton(.glass).tint(.purple).disabled(targets.isEmpty)
                     }
                     Button("抄袭…") { plagFor = PlagRequest(ids: targets.map(\.id)) }
-                        .buttonStyle(.bordered).tint(plagiarismColor).disabled(targets.isEmpty)
+                        .appButton(.glass).tint(plagiarismColor).disabled(targets.isEmpty)
                 }
             }
             Button {
                 scoreFor = ScoreRequest(classId: c.id, studentIds: targets.map(\.id))
             } label: { Text("批量加减分").frame(maxWidth: .infinity) }
-            .buttonStyle(.borderedProminent).disabled(targets.isEmpty)
+            .appButton(.filled).disabled(targets.isEmpty)
         }
-        .padding().background(.regularMaterial)
+        .padding().appBarSurface()
     }
 
     private func header(_ c: SchoolClass, _ a: Assignment, _ s: Summary) -> some View {
@@ -224,7 +233,7 @@ struct AssignmentDetailView: View {
                         Text("未入座").font(.caption).foregroundStyle(.secondary)
                         ForEach(unseated) { st in
                             let x = a.status(st.id)
-                            Button("\(st.name) · \(x.label)") { tap(a, st) }.buttonStyle(.bordered).tint(x == .NONE ? Color.gray : x.color)
+                            Button("\(st.name) · \(x.label)") { tap(a, st) }.appButton(.glass).tint(x == .NONE ? Color.gray : x.color)
                         }
                     }
                 }
@@ -240,14 +249,12 @@ struct AssignmentDetailView: View {
                 TextField("输入拼音首字母登记：zjy lzh wf（也可写学号、姓名）", text: $typed)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .onSubmit { submitTyped(c, a) }
-                Picker("登记为", selection: $typedAs) {
-                    ForEach([HwStatus.SUBMITTED, .EXCELLENT, .LATE, .MISSING, .LEAVE]) { st in Text(st.label).tag(st) }
-                }
-                .pickerStyle(.menu)
-                Button("登记") { submitTyped(c, a) }.buttonStyle(.borderedProminent).disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
+                AppChoices("登记为", selection: $typedAs,
+                           options: [HwStatus.SUBMITTED, .EXCELLENT, .LATE, .MISSING, .LEAVE].map { ($0, $0.label) })
+                Button("登记") { submitTyped(c, a) }.appButton(.filled).disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(10)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            .appSurface(radius: 14)
             ForEach(ambiguous) { m in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
@@ -256,7 +263,7 @@ struct AssignmentDetailView: View {
                             if let st = c.students.first(where: { $0.id == id }) {
                                 Button("\(st.name) \(st.no)") {
                                     store.setStatus(a.id, [id], typedAs); ambiguous.removeAll { $0.id == m.id }; store.say("已登记 \(st.name)")
-                                }.buttonStyle(.bordered)
+                                }.appButton(.glass)
                             }
                         }
                     }
@@ -330,7 +337,7 @@ struct ActionButton: View {
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .background(Color.accentColor.opacity(0.12), in: Capsule())
         }
-        .buttonStyle(.plain)
+        .appButton(.row)
         .foregroundStyle(Color.accentColor)
     }
 }
@@ -346,7 +353,7 @@ struct FilterChip: View {
                 .background(on ? Color.accentColor : Color(.tertiarySystemFill), in: Capsule())
                 .foregroundStyle(on ? Color.white : Color.primary)
         }
-        .buttonStyle(.plain)
+        .appButton(.row)
     }
 }
 
@@ -393,7 +400,7 @@ struct StudentStatusSheet: View {
         let a = store.data.currentClass?.assignments.first { $0.id == assignmentId }
         let cur = a?.status(student.id) ?? .NONE
         NavigationStack {
-            Form {
+            AppForm {
                 Section("状态") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 10) {
                         let failed = a?.failedReview(student.id) ?? false
@@ -405,7 +412,7 @@ struct StudentStatusSheet: View {
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
                                     .background(s == cur && !failed ? s.color.opacity(0.25) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
                             }
-                            .buttonStyle(.plain)
+                            .appButton(.row)
                             .disabled(store.readOnly)
                         }
                         if store.data.rules.review.enabled {
@@ -416,7 +423,7 @@ struct StudentStatusSheet: View {
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
                                     .background(failed ? Color.purple.opacity(0.25) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
                             }
-                            .buttonStyle(.plain)
+                            .appButton(.row)
                             .disabled(store.readOnly)
                         }
                         Button { picking = true } label: {
@@ -424,7 +431,7 @@ struct StudentStatusSheet: View {
                                 .frame(maxWidth: .infinity).padding(.vertical, 8)
                                 .background((a?.plagiarized(student.id) ?? false) ? plagiarismColor.opacity(0.25) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
                         }
-                        .buttonStyle(.plain)
+                        .appButton(.row)
                         .disabled(store.readOnly)
                     }
                     if let c = store.data.currentClass {

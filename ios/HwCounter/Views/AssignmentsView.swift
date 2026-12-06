@@ -21,7 +21,7 @@ struct AssignmentsView: View {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16)], spacing: 16) {
                             ForEach(list) { a in
                                 NavigationLink(value: a.id) { AssignmentCard(c: c, a: a) }
-                                    .buttonStyle(.plain)
+                                    .appButton(.row)
                                     .contextMenu {
                                         if !store.readOnly {
                                             Button { store.editAssignment(a.id) { $0.pinned.toggle() } } label: { Label(a.pinned ? "取消置顶" : "置顶", systemImage: "pin") }
@@ -60,7 +60,7 @@ struct AssignmentsView: View {
                         .frame(maxWidth: .infinity).padding(10)
                         .background(Color.yellow.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
                 }
-                .buttonStyle(.plain).padding(.horizontal)
+                .appButton(.row).padding(.horizontal)
             }
         }
         .sheet(isPresented: $creating) { NewAssignmentSheet { id in openDraft = IdBox(id: id) } }
@@ -98,7 +98,7 @@ struct AssignmentCard: View {
             Image(systemName: "chevron.right").foregroundStyle(.tertiary)
         }
         .padding(16)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+        .appSurface(radius: 20)
         .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.primary.opacity(0.06)))
     }
 }
@@ -114,7 +114,7 @@ struct NewAssignmentSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 TextField("作业名称，如 数学练习册 P12", text: $title)
                 Section {
                     Toggle(isOn: $asDraft) {
@@ -129,7 +129,7 @@ struct NewAssignmentSheet: View {
                         HStack {
                             ForEach(store.data.subjects, id: \.self) { s in
                                 Button(s) { subject = subject == s ? "" : s }
-                                    .buttonStyle(.bordered)
+                                    .appButton(.glass)
                                     .tint(subject == s ? .accentColor : .gray)
                             }
                         }

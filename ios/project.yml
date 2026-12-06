@@ -4,6 +4,9 @@ options:
   deploymentTarget:
     iOS: "16.0"
   createIntermediateGroups: true
+packages:
+  LiquidUINative:
+    path: LiquidUINative
 settings:
   base:
     SWIFT_VERSION: "5.9"
@@ -19,6 +22,8 @@ targets:
     type: application
     platform: iOS
     sources: [HwCounter]
+    dependencies:
+      - package: LiquidUINative
     info:
       path: HwCounter/Info.plist
       properties:

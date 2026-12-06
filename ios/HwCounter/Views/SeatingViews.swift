@@ -35,12 +35,16 @@ struct SeatChart<Cell: View>: View {
                             ForEach(Array(row.enumerated()), id: \.offset) { c, id in
                                 let k = r * seating.cols + c
                                 let st = id.flatMap { byId[$0] }
-                                cell(st)
-                                    .frame(width: w, height: 60)
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.accentColor, lineWidth: selected(k, st) ? 3 : 0))
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { onCell(k, st) }
-                                    .onLongPressGesture { if let st { onLong?(st) } }
+                                Button { onCell(k, st) } label: {
+                                    cell(st)
+                                        .frame(width: w, height: 60)
+                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.accentColor, lineWidth: selected(k, st) ? 3 : 0))
+                                        .contentShape(Rectangle())
+                                }
+                                .appButton(.row)
+                                .contextMenu {
+                                    if let st, let onLong { Button("移出座位") { onLong(st) } }
+                                }
                             }
                         }
                     }
@@ -80,6 +84,7 @@ struct SeatingSheet: View {
             Group {
                 if let c = store.data.currentClass { content(c) } else { EmptyHint(emoji: "🏫", title: "还没有班级", detail: "") }
             }
+            .liquidPage()
             .navigationTitle("座位表")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
@@ -130,19 +135,21 @@ struct SeatingSheet: View {
                 if let r = report { Text(r).font(.caption).foregroundStyle(.secondary) }
                 if showAuto {
                     HStack {
-                        Stepper("每排 \(autoCols) 人，共 \((c.students.count + autoCols - 1) / max(1, autoCols)) 排", value: $autoCols, in: 1...20)
+                        AppStepper("每排 \(autoCols) 人，共 \((c.students.count + autoCols - 1) / max(1, autoCols)) 排", value: $autoCols, in: 1...20)
                         Button("排列") {
                             let s = SeatingLogic.autoArrange(c.students, cols: autoCols, frontAtTop: c.seating?.frontAtTop ?? true)
                             store.setSeating { _ in s }; store.say("已按学号排成 \(s.rows) 排 × \(s.cols) 列"); showAuto = false; report = nil
-                        }.buttonStyle(.borderedProminent)
+                        }.appButton(.filled)
                     }
                 }
                 if let seating = c.seating {
                     HStack(spacing: 16) {
-                        Stepper("排数 \(seating.rows)", onIncrement: { store.setSeating { $0.map { SeatingLogic.resize($0, rows: $0.rows + 1, cols: $0.cols) } } },
-                                onDecrement: { store.setSeating { $0.map { SeatingLogic.resize($0, rows: $0.rows - 1, cols: $0.cols) } } })
-                        Stepper("列数 \(seating.cols)", onIncrement: { store.setSeating { $0.map { SeatingLogic.resize($0, rows: $0.rows, cols: $0.cols + 1) } } },
-                                onDecrement: { store.setSeating { $0.map { SeatingLogic.resize($0, rows: $0.rows, cols: $0.cols - 1) } } })
+                        AppStepper("排数 \(seating.rows)", value: Binding(get: { seating.rows }, set: { rows in
+                            store.setSeating { $0.map { SeatingLogic.resize($0, rows: rows, cols: $0.cols) } }
+                        }), in: 1...(Int.max - 1))
+                        AppStepper("列数 \(seating.cols)", value: Binding(get: { seating.cols }, set: { cols in
+                            store.setSeating { $0.map { SeatingLogic.resize($0, rows: $0.rows, cols: cols) } }
+                        }), in: 1...(Int.max - 1))
                     }
                     .frame(maxWidth: 520)
                     Text(pick != nil ? "点一个座位，把这位同学放进去" : sel != nil ? "再点另一个座位交换（空位也可以）" : "点两个座位互换位置；长按座位可把人移出")
@@ -167,7 +174,7 @@ struct SeatingSheet: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 90))], spacing: 8) {
                         ForEach(unseated) { st in
                             Button(st.name) { pick = pick == st.id ? nil : st.id; sel = nil }
-                                .buttonStyle(.bordered).tint(pick == st.id ? Color.accentColor : Color.gray)
+                                .appButton(.glass).tint(pick == st.id ? Color.accentColor : Color.gray)
                         }
                     }
                 }
@@ -211,10 +218,11 @@ struct SeatingSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
                 Text("每行一排、从讲台那边写起；单元格写姓名或学号，用 Tab（Excel 直接复制）、逗号或空格隔开，空位写“空”。可以加一行“讲台”表示讲台位置。").font(.callout).foregroundStyle(.secondary)
-                TextEditor(text: $pasteText).font(.body.monospaced())
+                TextEditor(text: $pasteText).liquidEditor().font(.body.monospaced())
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.secondary.opacity(0.3)))
             }
             .padding()
+            .liquidPage()
             .navigationTitle("粘贴座位表")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { pasting = false } }

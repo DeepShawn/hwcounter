@@ -12,7 +12,7 @@ struct ExamsView: View {
         let c = store.data.currentClass
         Group {
             if let c, !c.exams.isEmpty {
-                List {
+                AppList {
                     let skipped = c.exams.filter(\.skipAnalysis).count
                     if !store.readOnly || skipped > 0 {
                         Section {
@@ -56,7 +56,7 @@ struct SkipExamsSheet: View {
         let exams = (store.data.currentClass?.exams ?? []).sorted { $0.date > $1.date }
         let cur = sel ?? Set(exams.filter(\.skipAnalysis).map(\.id))
         NavigationStack {
-            List {
+            AppList {
                 Section {
                     ForEach(exams) { e in
                         Button {
@@ -96,7 +96,7 @@ struct ExamDetailView: View {
             let vals = c.students.compactMap { e.scores[$0.id] }
             let ranked = c.students.compactMap { s in e.scores[s.id].map { (s, $0) } }.sorted { $0.1 > $1.1 }
             let rules = store.data.rules
-            List {
+            AppList {
                 Section {
                     HStack {
                         stat("平均分", vals.isEmpty ? "—" : fmtNum(vals.reduce(0, +) / Double(vals.count)))
@@ -107,7 +107,7 @@ struct ExamDetailView: View {
                     }
                 } footer: { Text("\(fmtDate(Date(timeIntervalSince1970: Double(e.date) / 1000)))\(e.subject.isEmpty ? "" : " · \(e.subject)") · 满分 \(fmtNum(e.fullScore))\(e.note.isEmpty ? "" : " · \(e.note)")\(e.skipAnalysis ? " · 不计入分析" : "")") }
                 if !store.readOnly {
-                    Picker("", selection: $mode) { Text("成绩排名").tag(0); Text("录入成绩").tag(1) }.pickerStyle(.segmented)
+                    AppSegmented("考试视图", selection: $mode, options: [(0, "成绩排名"), (1, "录入成绩")])
                 }
                 if mode == 1 && !store.readOnly {
                     Section("录入成绩 · 满分 \(fmtNum(e.fullScore))（输入后按回车保存）") {
@@ -166,11 +166,11 @@ struct ExamScoreRow: View {
             if absent {
                 Text("缺考").font(.caption.weight(.semibold)).padding(.horizontal, 8).padding(.vertical, 4).background(Color.gray.opacity(0.15), in: Capsule()).foregroundStyle(.secondary)
             } else {
-                TextField("—", text: $text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90).textFieldStyle(.roundedBorder)
+                TextField("—", text: $text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 90).appRoundedField()
                     .focused($focused).onSubmit(commit)
                     .onChange(of: focused) { f in if !f { commit() } }
             }
-            Button(absent ? "取消缺考" : "缺考") { store.setExamScore(exam.id, student.id, nil, absent: !absent) }.buttonStyle(.bordered).controlSize(.small)
+            Button(absent ? "取消缺考" : "缺考") { store.setExamScore(exam.id, student.id, nil, absent: !absent) }.appButton(.glass).controlSize(.small)
         }
         .onAppear { text = cur.map(fmtNum) ?? "" }
         .onChange(of: cur) { v in if !focused { text = v.map(fmtNum) ?? "" } }
@@ -201,12 +201,12 @@ struct ExamEditSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 Section {
                     TextField("考试名称，如 第一单元测验", text: $title)
-                    Picker("科目", selection: $subject) { Text("不填").tag(""); ForEach(store.data.subjects, id: \.self) { Text($0).tag($0) } }
+                    AppChoices("科目", selection: $subject, options: [("", "不填")] + store.data.subjects.map { ($0, $0) })
                     HStack { Text("满分"); TextField("100", text: $full).keyboardType(.decimalPad).multilineTextAlignment(.trailing) }
-                    DatePicker("日期", selection: $date, displayedComponents: .date)
+                    AppDateField("日期", selection: $date, displayedComponents: .date)
                     TextField("备注（可不填）", text: $note)
                     Toggle(isOn: $auto) {
                         VStack(alignment: .leading) { Text("按得分率自动加减积分"); Text("分档与安卓一致").font(.caption).foregroundStyle(.secondary) }

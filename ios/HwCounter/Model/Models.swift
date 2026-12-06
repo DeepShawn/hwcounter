@@ -371,9 +371,9 @@ struct AutoReset: Codable, Equatable {
         skipped = try c.decodeIfPresent([String].self, forKey: .skipped) ?? []
     }
 
-    static func moment(_ y: Int, _ m: Int, _ day: Int) -> Int64 {
+    static func moment(_ y: Int, _ m: Int, _ day: Int, calendar: Calendar = .current) -> Int64 {
         var dc = DateComponents(); dc.year = y; dc.month = m; dc.day = min(max(day, 1), 28)
-        return Int64((Calendar.current.date(from: dc) ?? Date()).timeIntervalSince1970 * 1000)
+        return Int64((calendar.date(from: dc) ?? Date()).timeIntervalSince1970 * 1000)
     }
 
     /// 开启之后、到 now 为止已到期的（最多 24 个），按时间先后：(yyyyMM, 时刻)
@@ -389,6 +389,22 @@ struct AutoReset: Codable, Equatable {
             m -= 1; if m < 1 { m = 12; y -= 1 }
         }
         return out.reversed()
+    }
+
+    func next(after now: Int64, calendar: Calendar = .current) -> Int64? {
+        guard enabled else { return nil }
+        let cutoff = max(now, since)
+        let date = Date(timeIntervalSince1970: Double(cutoff) / 1000)
+        let month = calendar.dateInterval(of: .month, for: date)?.start ?? date
+        for offset in 0...(skipped.count + 1) {
+            guard let nextMonth = calendar.date(byAdding: .month, value: offset, to: month) else { return nil }
+            let year = calendar.component(.year, from: nextMonth)
+            let number = calendar.component(.month, from: nextMonth)
+            let time = Self.moment(year, number, day, calendar: calendar)
+            let key = String(format: "%04d%02d", year, number)
+            if time > cutoff && !skipped.contains(key) { return time }
+        }
+        return nil
     }
 }
 
@@ -448,12 +464,12 @@ struct Seating: Codable, Equatable {
 }
 
 /// 分段倍率的一段：从第 from 次起 × factor
-struct EscalationTier: Equatable { var from: Int, factor: Double }
+struct EscalationTier: Codable, Equatable { var from: Int, factor: Double }
 
 /// 未交连续递增扣分（与安卓 Penalty.kt、网页 model.js 同算法），三种方式（mode）：
 /// 1 正常加倍（2、4、8…）；2 第 2 次起加倍（2、2、4、8…）；3 分段倍率：在 1 或 2（tierBase）基础上按次数分段乘倍率（tiers），
 /// 次数按连续未交次数（tierBy = "streak"）或本轮累计未交次数（"total"）算；单次上限在乘完倍率后再封顶
-struct MissingEscalation: Equatable {
+struct MissingEscalation: Codable, Equatable {
     static let defaultTiers = [EscalationTier(from: 1, factor: 1), EscalationTier(from: 3, factor: 1.5), EscalationTier(from: 5, factor: 2)]
     var enabled = true, base = 2.0, heavyBase = 3.0, heavyAfter = 6, cap = 30.0
     var mode = 2, tierBase = 2, tierBy = "streak", tiers = MissingEscalation.defaultTiers
@@ -517,7 +533,7 @@ enum MissingEscalationAmount {
 }
 
 /// 连续交作业奖励：本轮连续按时交满 after 次后，之后每连续交一次额外加 bonus
-struct StreakBonus: Equatable { var enabled = true, after = 5, bonus = 1.0, lateCounts = false }
+struct StreakBonus: Codable, Equatable { var enabled = true, after = 5, bonus = 1.0, lateCounts = false }
 
 /// 组长奖惩（与安卓 Leader.kt、网页 model.js 同算法）：按周期看小组人均作业扣分
 struct LeaderRules: Equatable {
@@ -605,10 +621,10 @@ struct CreditPeriod { var key: String; var label: String; var time: Int64; var p
 struct LeaderPeriod { var group: String; var key: String; var label: String; var time: Int64; var perCapita: Double; var parts: [(String, Double)]; var points: Double { parts.reduce(0) { $0 + $1.1 } } }
 
 /// 作业复审：不合格记一次未交，这一次扣分 × multiplier（默认翻倍）
-struct ReviewRules: Equatable { var enabled = true, multiplier = 2.0 }
+struct ReviewRules: Codable, Equatable { var enabled = true, multiplier = 2.0 }
 
 /// 抄袭：抄袭者和提供者都记一次未交，这一次扣分 × multiplier；累犯逐次加重（本轮第 n 次再 ×n，最多 ×maxTimes），每轮重新计次
-struct PlagiarismRules: Equatable {
+struct PlagiarismRules: Codable, Equatable {
     var enabled = true, multiplier = 2.0, escalate = true, maxTimes = 4
     func factor(_ n: Int) -> Double { multiplier * Double(escalate ? min(max(1, n), max(1, maxTimes)) : 1) }
     var text: String {

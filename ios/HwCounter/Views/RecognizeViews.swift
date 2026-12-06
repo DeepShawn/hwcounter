@@ -24,10 +24,8 @@ struct VoiceSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
-                Picker("登记为", selection: $status) {
-                    ForEach([HwStatus.SUBMITTED, .EXCELLENT, .LATE, .MISSING, .LEAVE]) { s in Text("\(s.label)").tag(s) }
-                }
-                .pickerStyle(.segmented)
+                AppSegmented("登记为", selection: $status,
+                             options: [HwStatus.SUBMITTED, .EXCELLENT, .LATE, .MISSING, .LEAVE].map { ($0, $0.label) })
 
                 Button { mic.listening ? mic.stop() : mic.start() } label: {
                     ZStack {
@@ -36,17 +34,17 @@ struct VoiceSheet: View {
                         Image(systemName: mic.listening ? "stop.fill" : "mic.fill").font(.system(size: 42)).foregroundStyle(.white)
                     }
                 }
-                .buttonStyle(.plain)
+                .appButton(.row)
                 Text(mic.listening ? (mic.partial.isEmpty ? "请连续念名字或学号…" : mic.partial) : "点麦克风开始，一个个念：张三、李四、三十四号…")
                     .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(minHeight: 40)
                 if let e = mic.error { Text(e).font(.callout).foregroundStyle(.red) }
 
                 HStack {
-                    TextField("也可以直接输入，如：张三 李四 34号", text: $typed).textFieldStyle(.roundedBorder).onSubmit(handleTyped)
-                    Button("登记", action: handleTyped).buttonStyle(.bordered)
+                    TextField("也可以直接输入，如：张三 李四 34号", text: $typed).appRoundedField().onSubmit(handleTyped)
+                    Button("登记", action: handleTyped).appButton(.glass)
                 }
 
-                List {
+                AppList {
                     ForEach(log) { item in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -67,6 +65,7 @@ struct VoiceSheet: View {
                 .listStyle(.plain)
             }
             .padding()
+            .liquidPage()
             .navigationTitle("语音登记")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { mic.stop(); dismiss() } } }
@@ -123,10 +122,10 @@ struct PhotoRecognizeSheet: View {
                     HStack(spacing: 12) {
                         if UIImagePickerController.isSourceTypeAvailable(.camera) {
                             Button { showCamera = true } label: { Label("拍照", systemImage: "camera.fill").frame(maxWidth: .infinity) }
-                                .buttonStyle(.borderedProminent)
+                                .appButton(.filled)
                         }
                         PhotosPicker(selection: $item, matching: .images) { Label("从相册选", systemImage: "photo.on.rectangle").frame(maxWidth: .infinity) }
-                            .buttonStyle(.bordered)
+                            .appButton(.glass)
                     }
                     .controlSize(.large)
                     Text("把作业本封面朝上摊开（或学号写在侧面竖排），尽量拍清楚学号").font(.caption).foregroundStyle(.secondary)
@@ -140,6 +139,7 @@ struct PhotoRecognizeSheet: View {
                 }
                 .padding()
             }
+            .liquidPage()
             .navigationTitle("拍照识别")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -185,7 +185,7 @@ struct PhotoRecognizeSheet: View {
                             .background(on ? Color.green.opacity(0.18) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(on ? Color.green : .clear, lineWidth: 2))
                         }
-                        .buttonStyle(.plain)
+                        .appButton(.row)
                     }
                 }
             }
