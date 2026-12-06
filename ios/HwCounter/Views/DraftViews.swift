@@ -536,13 +536,15 @@ struct StatTableView: View {
         }
         .sheet(isPresented: Binding(get: { intoPick != nil }, set: { if !$0 { intoPick = nil } })) {
             NavigationStack {
-                List(c.assignments.sorted { $0.createdAt > $1.createdAt }) { a in
-                    Button {
-                        intoPick = nil
-                        if let ex = store.drafts.first(where: { $0.assignmentId == a.id }) { store.editDraft(ex.id) { $0.statuses.merge(st) { _, n in n } }; dismiss(); onDraft?(ex.id) }
-                        else { let d = StatTable.newDraft(c, a, statuses: st); store.addDraft(d); dismiss(); onDraft?(d.id) }
-                        store.say("已写入“\(a.title)”的草稿，确认后再上传")
-                    } label: { Text("\(fmtDate(a.date)) \(a.subject) \(a.title)") }
+                AppList {
+                    ForEach(c.assignments.sorted { $0.createdAt > $1.createdAt }) { a in
+                        Button {
+                            intoPick = nil
+                            if let ex = store.drafts.first(where: { $0.assignmentId == a.id }) { store.editDraft(ex.id) { $0.statuses.merge(st) { _, n in n } }; dismiss(); onDraft?(ex.id) }
+                            else { let d = StatTable.newDraft(c, a, statuses: st); store.addDraft(d); dismiss(); onDraft?(d.id) }
+                            store.say("已写入“\(a.title)”的草稿，确认后再上传")
+                        } label: { Text("\(fmtDate(a.date)) \(a.subject) \(a.title)") }
+                    }
                 }
                 .navigationTitle("写入哪次作业（先存为草稿）")
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { intoPick = nil } } }

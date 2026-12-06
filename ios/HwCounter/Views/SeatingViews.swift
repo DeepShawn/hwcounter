@@ -9,6 +9,7 @@ struct SeatChart<Cell: View>: View {
     var selected: (Int, Student?) -> Bool = { _, _ in false }
     var onCell: (Int, Student?) -> Void
     var onLong: ((Student) -> Void)? = nil
+    var onLongTitle = "查看详情"
     var onRow: ((Int) -> Void)? = nil
     var onCol: ((Int) -> Void)? = nil
     @ViewBuilder var cell: (Student?) -> Cell
@@ -43,7 +44,7 @@ struct SeatChart<Cell: View>: View {
                                 }
                                 .appButton(.row)
                                 .contextMenu {
-                                    if let st, let onLong { Button("移出座位") { onLong(st) } }
+                                    if let st, let onLong { Button(onLongTitle) { onLong(st) } }
                                 }
                             }
                         }
@@ -155,7 +156,8 @@ struct SeatingSheet: View {
                     Text(pick != nil ? "点一个座位，把这位同学放进去" : sel != nil ? "再点另一个座位交换（空位也可以）" : "点两个座位互换位置；长按座位可把人移出")
                         .font(.caption).foregroundStyle(.secondary)
                     SeatChart(seating: seating, students: c.students, selected: { k, _ in k == sel }, onCell: { k, _ in tap(k) },
-                              onLong: { st in store.setSeating { $0.map { SeatingLogic.remove($0, st.id) } }; store.say("已把 \(st.name) 移出座位"); sel = nil }) { st in
+                              onLong: { st in store.setSeating { $0.map { SeatingLogic.remove($0, st.id) } }; store.say("已把 \(st.name) 移出座位"); sel = nil },
+                              onLongTitle: "移出座位") { st in
                         VStack(spacing: 2) {
                             if let st {
                                 Text(st.name).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)

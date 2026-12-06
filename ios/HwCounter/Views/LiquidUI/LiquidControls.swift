@@ -97,6 +97,65 @@ extension View {
     func liquidEditor() -> some View { modifier(LiquidEditorModifier()) }
     func appRoundedField() -> some View { modifier(AppRoundedField()) }
     func appToggleButton() -> some View { modifier(AppToggleButton()) }
+
+    func appSearch(_ title: String, text: Binding<String>) -> some View {
+        modifier(AppSearch(title: title, text: text))
+    }
+}
+
+struct LiquidSearchField: View {
+    @FocusState private var focused: Bool
+    let title: String
+    @Binding var text: String
+    var autofocus = false
+
+    init(_ title: String, text: Binding<String>, autofocus: Bool = false) {
+        self.title = title
+        _text = text
+        self.autofocus = autofocus
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField(title, text: $text)
+                .textFieldStyle(.plain)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($focused)
+                .submitLabel(.search)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill").accessibilityLabel("清除搜索")
+                }.appButton(.quiet)
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .background { LiquidSurface(shape: Capsule(), kind: .field) }
+        .onAppear { if autofocus { focused = true } }
+    }
+}
+
+private struct AppSearch: ViewModifier {
+    @Environment(\.liquidAppearance) private var theme
+    let title: String
+    @Binding var text: String
+
+    func body(content: Content) -> some View {
+        if theme.enabled {
+            content
+                .scrollDismissesKeyboard(.interactively)
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    LiquidSearchField(title, text: $text)
+                        .frame(maxWidth: 640)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 6)
+                }
+        } else {
+            content.searchable(text: $text, prompt: Text(title))
+        }
+    }
 }
 
 private struct AppRoundedField: ViewModifier {

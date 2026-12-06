@@ -254,9 +254,9 @@ struct SettingsView: View {
                 .background(Palette.of(store.data.theme).gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .contentShape(Rectangle())
                 .onTapGesture(count: 3) {
-                    if store.sync.email != nil { showLogoTip("已登录：可在页面顶部的「云端同步」退出登录"); return }
+                    if store.sync.email != nil { showLogoTip("可在「设置 → 云端同步」退出登录"); return }
                     loginUnlocked.toggle()
-                    showLogoTip(loginUnlocked ? "已显示登录入口（在页面顶部）" : "已隐藏登录入口")
+                    showLogoTip(loginUnlocked ? "已显示「设置 → 云端同步」登录入口" : "已隐藏登录入口")
                 }
                 .accessibilityLabel("作业通")
             Text("作业通 iPad 版 \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")").font(.footnote).foregroundStyle(.secondary)

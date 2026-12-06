@@ -19,7 +19,17 @@ struct AssignmentDetailView: View {
     @State private var openDraft: IdBox? = nil
     @State private var plagFor: PlagRequest? = nil
     @State private var showIntensity = false
+    @State private var searching = false
+    @State private var studentQuery = ""
+    @AppStorage("liquidAssignmentLayout") private var selectedLayout = AssignmentLayout.list
     @Environment(\.liquidAppearance) private var appearance
+
+    private enum AssignmentLayout: String, CaseIterable {
+        case grid, list, seat, group
+
+        var title: String { ["卡片", "列表", "座位", "分组"][Self.allCases.firstIndex(of: self)!] }
+        var icon: String { ["square.grid.3x2", "rectangle.grid.1x2", "square.grid.2x2", "person.3"][Self.allCases.firstIndex(of: self)!] }
+    }
 
     var body: some View {
         if let c = store.data.currentClass, let a = c.assignments.first(where: { $0.id == assignmentId }) {
@@ -31,10 +41,15 @@ struct AssignmentDetailView: View {
 
     private func content(_ c: SchoolClass, _ a: Assignment) -> some View {
         let s = c.summary(a)
-        let students = c.students.filter { filter == nil || a.status($0.id) == filter }
+        let query = studentQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let students = c.students.filter { student in
+            let matchesStatus = filter == nil || a.status(student.id) == filter
+            let matchesQuery = !appearance.enabled || query.isEmpty || student.name.localizedCaseInsensitiveContains(query) || student.no.contains(query)
+            return matchesStatus && matchesQuery
+        }
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
-                header(c, a, s)
+                header(a, s)
                 if !store.readOnly, let dr = store.drafts.first(where: { $0.assignmentId == a.id }) {
                     Button { openDraft = IdBox(id: dr.id) } label: {
                         Text("这次作业有一份未上传的草稿（改动 \(StatTable.changes(dr).count) 人），上传后才会写进这里 · 打开 ›").font(.callout)
@@ -43,14 +58,7 @@ struct AssignmentDetailView: View {
                     }.appButton(.row)
                 }
                 if !store.readOnly { actions(a); typedBar(c, a) }
-                if !store.readOnly {
-                    HStack {
-                        Text(selecting ? "点选学生后批量登记或加减分" : "点学生登记，或开启多选").font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                        Button(selecting ? "退出多选" : "多选") { selecting.toggle(); pick.removeAll() }
-                            .appButton(.glass).disabled(c.students.isEmpty)
-                    }
-                }
+                if appearance.enabled && searching { LiquidSearchField("搜索姓名或学号", text: $studentQuery, autofocus: true) }
                 if !a.plagiarism.isEmpty {
                     let pr = c.plagiarismReport(store.data.rules, only: a.id)
                     if !pr.cases.isEmpty {
@@ -58,25 +66,30 @@ struct AssignmentDetailView: View {
                             .background(plagiarismColor.opacity(0.06), in: RoundedRectangle(cornerRadius: 14))
                     }
                 }
-                HStack {
-                    if c.seating != nil {
-                        Toggle(isOn: Binding(get: { seatMode ?? true }, set: { seatMode = $0; pick = [] })) { Label("座位表", systemImage: "rectangle.grid.3x2") }
-                            .appToggleButton()
-                    }
+                if appearance.enabled {
                     filterBar(s)
-                }
-                if let seating = c.seating, seatMode ?? true {
-                    seatView(c, a, seating)
-                } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 12) {
-                        ForEach(students) { st in
-                            Button { tap(a, st) } label: {
-                                StudentTile(st: st, status: a.status(st.id), comment: a.comments[st.id], selecting: selecting, selected: pick.contains(st.id), plagiarized: a.plagiarized(st.id))
-                            }
-                            .appButton(.row)
-                            .contextMenu { if !store.readOnly && !selecting { statusMenu(a, st) } }
-                        }
+                    ViewThatFits(in: .horizontal) {
+                        HStack { selectionControls(c); layoutPicker(c) }
+                        VStack(alignment: .leading, spacing: 9) { selectionControls(c); layoutPicker(c) }
                     }
+                    if students.isEmpty && !c.students.isEmpty {
+                        Text("没有符合条件的学生").font(.callout).foregroundStyle(.secondary)
+                    } else {
+                        liquidStudents(c, a, students)
+                    }
+                } else {
+                    selectionControls(c)
+                    HStack {
+                        if c.seating != nil {
+                            Toggle(isOn: Binding(get: { seatMode ?? true }, set: { seatMode = $0; pick = [] })) {
+                                Label("座位表", systemImage: "rectangle.grid.3x2")
+                            }
+                            .appToggleButton()
+                        }
+                        filterBar(s)
+                    }
+                    if let seating = c.seating, seatMode ?? true { seatView(c, a, seating) }
+                    else { studentGrid(c, a, students, rows: false) }
                 }
                 if c.students.isEmpty {
                     EmptyHint(emoji: "👥", title: "班级里还没有学生", detail: "到「名单」导入学生名单（JSON / CSV / 直接粘贴）")
@@ -85,12 +98,22 @@ struct AssignmentDetailView: View {
             .padding()
         }
         .liquidPage()
-        .navigationTitle(a.title)
+        .navigationTitle(appearance.enabled ? "" : a.title)
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
             if !store.readOnly && (selecting || !pick.isEmpty) { selectionBar(c, a, students) }
         }
         .toolbar {
+            if appearance.enabled {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        searching.toggle()
+                        if !searching { studentQuery = "" }
+                    } label: {
+                        Label(searching ? "关闭搜索" : "搜索学生", systemImage: searching ? "xmark" : "magnifyingglass")
+                    }.appButton(.glass)
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 AppMenu {
                     if appearance.enabled && !store.readOnly {
@@ -120,6 +143,104 @@ struct AssignmentDetailView: View {
     }
 
     private func cancelSelection() { selecting = false; pick.removeAll() }
+
+    @ViewBuilder private func selectionControls(_ c: SchoolClass) -> some View {
+        if !store.readOnly {
+            HStack {
+                Text(selecting ? "已选 \(pick.count) 人 · 点击选择" : "点击切换已交和未登记 · 长按更多")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: 6)
+                Button(selecting ? "退出多选" : "多选") { selecting.toggle(); pick.removeAll() }
+                    .appButton(.glass).disabled(c.students.isEmpty)
+            }
+        }
+    }
+
+    private func currentLayout(_ c: SchoolClass) -> AssignmentLayout {
+        selectedLayout == .seat && c.seating == nil ? .grid : selectedLayout
+    }
+
+    private func layoutPicker(_ c: SchoolClass) -> some View {
+        let layouts = AssignmentLayout.allCases.filter { $0 != .seat || c.seating != nil }
+        return AppSegmented("登记布局", selection: Binding(
+            get: { currentLayout(c) }, set: { selectedLayout = $0 }
+        ), options: layouts.map { ($0, $0.title) }, icons: layouts.map(\.icon))
+        .frame(maxWidth: 260)
+    }
+
+    @ViewBuilder private func liquidStudents(_ c: SchoolClass, _ a: Assignment, _ students: [Student]) -> some View {
+        switch currentLayout(c) {
+        case .seat:
+            if let seating = c.seating { seatView(c, a, seating, visible: Set(students.map(\.id))) }
+        case .list:
+            studentGrid(c, a, students, rows: true)
+        case .grid:
+            studentGrid(c, a, students, rows: false)
+        case .group:
+            let groups = Dictionary(grouping: students, by: \.group)
+            let names = groups.keys.filter { !$0.isEmpty }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                + (groups[""] == nil ? [] : [""])
+            ForEach(names, id: \.self) { group in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(group.isEmpty ? "未分组" : group).font(.headline)
+                    studentGrid(c, a, groups[group] ?? [], rows: true)
+                }
+            }
+        }
+    }
+
+    private func studentGrid(_ c: SchoolClass, _ a: Assignment, _ students: [Student], rows: Bool) -> some View {
+        let columns = [GridItem(.adaptive(minimum: rows ? 290 : 104), spacing: 12)]
+        return LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(students) { student in
+                Button { tap(a, student) } label: {
+                    if rows { studentRow(c, a, student) }
+                    else {
+                        StudentTile(st: student, status: a.status(student.id), comment: a.comments[student.id],
+                                    selecting: selecting, selected: pick.contains(student.id), plagiarized: a.plagiarized(student.id))
+                    }
+                }
+                .appButton(.row)
+                .contextMenu { if !store.readOnly && !selecting { statusMenu(a, student) } }
+            }
+        }
+    }
+
+    private func studentRow(_ c: SchoolClass, _ a: Assignment, _ student: Student) -> some View {
+        let status = a.status(student.id)
+        let points = c.autoPoints(store.data.rules, student.id)[a.id] ?? 0
+        let statusColor = a.plagiarized(student.id) ? plagiarismColor : status.color
+        return HStack(spacing: 10) {
+            Capsule().fill(statusColor).frame(width: 4, height: 33)
+            if selecting {
+                Image(systemName: pick.contains(student.id) ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(appearance.accent).frame(width: 34)
+            } else {
+                Text(String(student.name.suffix(2)))
+                    .font(.caption.bold())
+                    .foregroundStyle(appearance.accent)
+                    .frame(width: 38, height: 38)
+                    .background(appearance.accent.opacity(0.18), in: Circle())
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(student.name).font(.headline).lineLimit(1)
+                Text(student.group.isEmpty ? student.no : "\(student.no) · \(student.group)")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 5)
+            if a.comments[student.id]?.isEmpty == false { Image(systemName: "text.bubble").foregroundStyle(.secondary) }
+            if points != 0 {
+                Text(signed(points)).font(.callout.bold().monospacedDigit())
+                    .foregroundStyle(points > 0 ? HwStatus.SUBMITTED.color : HwStatus.MISSING.color)
+            }
+            Chip(text: a.plagiarized(student.id) ? "抄袭" : status.label, color: statusColor)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .appSurface(radius: 16)
+        .overlay { if pick.contains(student.id) { RoundedRectangle(cornerRadius: 16).strokeBorder(appearance.accent, lineWidth: 2).allowsHitTesting(false) } }
+        .accessibilityAddTraits(pick.contains(student.id) ? .isSelected : [])
+    }
 
     private func selectionBar(_ c: SchoolClass, _ a: Assignment, _ visible: [Student]) -> some View {
         let targets = c.students.filter { pick.contains($0.id) }
@@ -161,25 +282,66 @@ struct AssignmentDetailView: View {
         .padding().appBarSurface()
     }
 
-    private func header(_ c: SchoolClass, _ a: Assignment, _ s: Summary) -> some View {
-        HStack(spacing: 20) {
-            Ring(value: s.rate, color: s.rate >= 0.999 ? .green : .accentColor, line: 10).frame(width: 92, height: 92)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    if !a.subject.isEmpty { Chip(text: a.subject, color: .accentColor) }
-                    Text(fmtDate(a.date)).foregroundStyle(.secondary)
+    @ViewBuilder private func header(_ a: Assignment, _ s: Summary) -> some View {
+        if appearance.enabled {
+            liquidHeader(a, s)
+        } else {
+            HStack(spacing: 20) {
+                Ring(value: s.rate, color: s.rate >= 0.999 ? .green : .accentColor, line: 10).frame(width: 92, height: 92)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        if !a.subject.isEmpty { Chip(text: a.subject, color: .accentColor) }
+                        Text(fmtDate(a.date)).foregroundStyle(.secondary)
+                    }
+                    Text("已交 \(s.handedIn) / 应交 \(s.expected)").font(.title2.bold())
+                    HStack(spacing: 12) {
+                        Text("优秀 \(s.c(.EXCELLENT))"); Text("迟交 \(s.c(.LATE))"); Text("未交 \(s.c(.MISSING))"); Text("请假 \(s.c(.LEAVE))")
+                    }
+                    .font(.callout).foregroundStyle(.secondary)
+                    if let n = a.countedBooks { Text("实物本数：\(n)").font(.callout) }
                 }
-                Text("已交 \(s.handedIn) / 应交 \(s.expected)").font(.title2.bold())
-                HStack(spacing: 12) {
-                    Text("优秀 \(s.c(.EXCELLENT))"); Text("迟交 \(s.c(.LATE))"); Text("未交 \(s.c(.MISSING))"); Text("请假 \(s.c(.LEAVE))")
-                }
-                .font(.callout).foregroundStyle(.secondary)
-                if let n = a.countedBooks { Text("实物本数：\(n)").font(.callout) }
+                Spacer()
             }
-            Spacer()
+            .padding(18)
+            .background(Palette.of(store.data.theme).gradient.opacity(0.12), in: RoundedRectangle(cornerRadius: 22))
         }
+    }
+
+    private func liquidHeader(_ a: Assignment, _ s: Summary) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text([a.subject, fmtDate(a.date)].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                Text(a.title).font(.title.bold()).accessibilityAddTraits(.isHeader)
+            }
+            HStack(spacing: 16) {
+                Ring(value: s.rate, color: .white, line: 8, showsPercentage: false)
+                    .frame(width: 82, height: 82)
+                    .overlay {
+                        VStack(spacing: 0) {
+                            Text("\(s.handedIn)").font(.title2.bold().monospacedDigit())
+                            Text("/ \(s.expected)").font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
+                        }
+                    }
+                    .accessibilityLabel("已交 \(s.handedIn)，应交 \(s.expected)")
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 79), spacing: 6)], spacing: 6) {
+                    ForEach([HwStatus.SUBMITTED, .MISSING, .NONE, .LATE, .LEAVE, .EXCELLENT]) { status in
+                        Text("\(status.label) \(s.c(status))")
+                            .font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity).padding(.vertical, 7)
+                            .background(.black.opacity(0.22), in: Capsule())
+                    }
+                }
+            }
+            if let n = a.countedBooks { Text("实物本数 \(n)").font(.callout) }
+        }
+        .foregroundStyle(.white)
         .padding(18)
-        .background(Palette.of(store.data.theme).gradient.opacity(0.12), in: RoundedRectangle(cornerRadius: 22))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 26).fill(Palette.of(store.data.theme).gradient)
+            RoundedRectangle(cornerRadius: 26).fill(.black.opacity(0.20))
+        }
     }
 
     private func actions(_ a: Assignment) -> some View {
@@ -198,22 +360,24 @@ struct AssignmentDetailView: View {
     }
 
     // ---------- 按座位表登记 ----------
-    private func seatView(_ c: SchoolClass, _ a: Assignment, _ seating: Seating) -> some View {
+    private func seatView(_ c: SchoolClass, _ a: Assignment, _ seating: Seating, visible: Set<String>? = nil) -> some View {
         let grid = SeatingLogic.toGrid(seating, c.students)
-        let unseated = c.students.filter { seating.seats[$0.id] == nil }
+        let unseated = c.students.filter { seating.seats[$0.id] == nil && (visible?.contains($0.id) ?? true) }
         func toggle(_ ids: [String]) {
             if store.readOnly { return }
+            let targets = ids.filter { visible?.contains($0) ?? true }
+            guard !targets.isEmpty else { return }
             selecting = true
-            if ids.allSatisfy({ pick.contains($0) }) { pick.subtract(ids) } else { pick.formUnion(ids) }
+            if targets.allSatisfy({ pick.contains($0) }) { pick.subtract(targets) } else { pick.formUnion(targets) }
         }
         return VStack(alignment: .leading, spacing: 10) {
             if !store.readOnly { Text("点座位切换 已交/未登记；点“排”“列”可整排/整列选中后一起登记；长按看详情").font(.caption).foregroundStyle(.secondary) }
             SeatChart(seating: seating, students: c.students, selected: { _, st in st.map { pick.contains($0.id) } ?? false },
                       onCell: { _, st in
-                          guard let st else { return }
+                          guard let st, visible?.contains(st.id) ?? true else { return }
                           if selecting || !pick.isEmpty { toggle([st.id]) } else { tap(a, st) }
                       },
-                      onLong: { st in picked = st },
+                      onLong: { st in if visible?.contains(st.id) ?? true { picked = st } },
                       onRow: { r in toggle(grid[r].compactMap { $0 }) },
                       onCol: { col in toggle(grid.compactMap { $0.indices.contains(col) ? $0[col] : nil }) }) { st in
                 let x = st.map { a.status($0.id) } ?? .NONE
@@ -223,6 +387,7 @@ struct AssignmentDetailView: View {
                         Text("\(x.label)").font(.caption2.weight(.semibold)).foregroundStyle(x.color)
                     }
                 }
+                .opacity(st.map { visible?.contains($0.id) ?? true } == false ? 0.35 : 1)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(st == nil ? Color.clear : (x == .NONE ? Color(.secondarySystemGroupedBackground) : x.color.opacity(0.16)), in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(st == nil ? Color.secondary.opacity(0.2) : (x == .NONE ? Color.primary.opacity(0.08) : x.color.opacity(0.6)), lineWidth: 1.5))
@@ -343,17 +508,22 @@ struct ActionButton: View {
 }
 
 struct FilterChip: View {
+    @Environment(\.liquidAppearance) private var appearance
     var title: String
     var on: Bool
     var action: () -> Void
     var body: some View {
-        Button(action: action) {
-            Text(title).font(.subheadline)
-                .padding(.horizontal, 12).padding(.vertical, 7)
-                .background(on ? Color.accentColor : Color(.tertiarySystemFill), in: Capsule())
-                .foregroundStyle(on ? Color.white : Color.primary)
+        if appearance.enabled {
+            Button(title, action: action).appButton(on ? .filled : .glass)
+                .accessibilityAddTraits(on ? .isSelected : [])
+        } else {
+            Button(action: action) {
+                Text(title).font(.subheadline)
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(on ? Color.accentColor : Color(.tertiarySystemFill), in: Capsule())
+                    .foregroundStyle(on ? Color.white : Color.primary)
+            }.appButton(.row)
         }
-        .appButton(.row)
     }
 }
 

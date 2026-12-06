@@ -40,13 +40,14 @@ struct Ring: View {
     var value: Double
     var color: Color
     var line: CGFloat = 6
+    var showsPercentage = true
     var body: some View {
         ZStack {
             Circle().stroke(color.opacity(0.15), lineWidth: line)
             Circle().trim(from: 0, to: max(0.001, min(1, value)))
                 .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text("\(Int((value * 100).rounded()))%").font(.system(size: 11, weight: .bold, design: .rounded))
+            if showsPercentage { Text("\(Int((value * 100).rounded()))%").font(.system(size: 11, weight: .bold, design: .rounded)) }
         }
     }
 }
