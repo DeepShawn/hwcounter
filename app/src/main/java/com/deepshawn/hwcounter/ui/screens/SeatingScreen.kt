@@ -2,14 +2,14 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlLongClick
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -118,7 +118,7 @@ fun SeatChart(
                 for (c in 0 until seating.cols) {
                     Text(
                         "${c + 1}列", fontSize = 11.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(cw).padding(2.dp).then(if (onCol != null) Modifier.clickable { onCol(c) } else Modifier),
+                        modifier = Modifier.width(cw).padding(2.dp).then(if (onCol != null) Modifier.controlClick { onCol(c) } else Modifier),
                     )
                 }
             }
@@ -126,7 +126,7 @@ fun SeatChart(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${if (seating.frontAtTop) r + 1 else seating.rows - r}排", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.width(34.dp).then(if (onRow != null) Modifier.clickable { onRow(r) } else Modifier),
+                        modifier = Modifier.width(34.dp).then(if (onRow != null) Modifier.controlClick { onRow(r) } else Modifier),
                     )
                     row.forEachIndexed { c, id ->
                         val k = r * seating.cols + c
@@ -137,7 +137,7 @@ fun SeatChart(
                             Modifier.padding(2.dp).width(cw - 4.dp).height(56.dp)
                                 .background(ui.bg, RoundedCornerShape(12.dp))
                                 .border(if (sel) BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else BorderStroke(1.dp, ui.border), RoundedCornerShape(12.dp))
-                                .combinedClickable(onClick = { onCell(k, st) }, onLongClick = { if (st != null) onLong(st) }),
+                                .controlLongClick(onClick = { onCell(k, st) }, onLongClick = { if (st != null) onLong(st) }),
                             contentAlignment = Alignment.Center,
                         ) { ui.content() }
                     }

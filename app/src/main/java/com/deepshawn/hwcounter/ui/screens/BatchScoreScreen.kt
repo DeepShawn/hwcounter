@@ -2,15 +2,16 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
-import androidx.compose.foundation.selection.selectable
+import com.deepshawn.hwcounter.ui.liquid.controlSelect
+import com.deepshawn.hwcounter.ui.liquid.controlLongClick
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.ui.semantics.Role
+import com.deepshawn.hwcounter.ui.liquid.LgStepper
 import com.deepshawn.hwcounter.ui.liquid.LgButton
 import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 import com.deepshawn.hwcounter.ui.liquid.liquidOn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -167,12 +168,14 @@ fun BatchScoreScreen(vm: AppViewModel, data: AppData, presetIds: List<String>, p
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         HTabs(listOf("统一分值", "逐人分值"), perPerson, { perPerson = it }, height = 36.dp)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-                            TextButton("−", onClick = { value -= 0.5 }, minWidth = 52.dp, minHeight = 44.dp)
+                            val liquid = liquidOn()
+                            if (!liquid) TextButton("−", onClick = { value -= 0.5 }, minWidth = 52.dp, minHeight = 44.dp)
                             Text(
                                 value.signed().let { if (value == 0.0) "0" else it }, fontSize = 38.sp, fontWeight = FontWeight.Bold,
                                 color = if (value >= 0) Color(0xFF169B68) else Color(0xFFE5384D), modifier = Modifier.padding(horizontal = 22.dp),
                             )
-                            TextButton("+", onClick = { value += 0.5 }, minWidth = 52.dp, minHeight = 44.dp)
+                            if (liquid) LgStepper({ value -= 0.5 }, { value += 0.5 })
+                            else TextButton("+", onClick = { value += 0.5 }, minWidth = 52.dp, minHeight = 44.dp)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(-5.0, -2.0, -1.0, 1.0, 2.0, 5.0).forEach { v -> PickChip(v.signed(), value == v, Modifier.weight(1f)) { value = v } }
@@ -206,7 +209,7 @@ fun BatchScoreScreen(vm: AppViewModel, data: AppData, presetIds: List<String>, p
             Row(
                 Modifier.listCell(i, students.size)
                     .background(if (on) colors.primary.copy(alpha = 0.10f) else Color.Transparent)
-                    .combinedClickable(onClick = { selected = if (on) selected - s.id else selected + s.id })
+                    .controlLongClick(onClick = { selected = if (on) selected - s.id else selected + s.id })
                     .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -223,9 +226,13 @@ fun BatchScoreScreen(vm: AppViewModel, data: AppData, presetIds: List<String>, p
                 if (on && perPerson == 1) {
                     val d = custom[s.id] ?: value
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        StepButton("−") { custom = custom + (s.id to d - 0.5) }
+                        val liquid = liquidOn()
+                        val decrease = { custom = custom + (s.id to ((custom[s.id] ?: value) - 0.5)) }
+                        val increase = { custom = custom + (s.id to ((custom[s.id] ?: value) + 0.5)) }
+                        if (!liquid) StepButton("−", decrease)
                         Text(if (d == 0.0) "0" else d.signed(), Modifier.width(44.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, color = if (d >= 0) Color(0xFF169B68) else Color(0xFFE5384D))
-                        StepButton("+") { custom = custom + (s.id to d + 0.5) }
+                        if (liquid) LgStepper(decrease, increase)
+                        else StepButton("+", increase)
                     }
                 } else if (on) {
                     Text("${now.fmt()} → ${(now + value).fmt()}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = colors.primary)
@@ -240,8 +247,8 @@ private fun PickChip(text: String, on: Boolean, modifier: Modifier = Modifier, o
     val colors = MiuixTheme.colorScheme
     val tint = if (on) colors.primary else colors.secondaryContainer
     val action = if (liquidOn()) modifier.liquidSurface(CircleShape, tint)
-        .selectable(on, role = Role.RadioButton, onClick = onClick)
-    else modifier.clip(CircleShape).background(tint).clickable(onClick = onClick)
+        .controlSelect(on, role = Role.RadioButton, onClick = onClick)
+    else modifier.clip(CircleShape).background(tint).controlClick(onClick = onClick)
     Text(
         text, fontSize = 13.sp, maxLines = 1, textAlign = TextAlign.Center,
         color = if (on) Color.White else colors.onSurface, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
@@ -258,7 +265,7 @@ private fun StepButton(t: String, onClick: () -> Unit) {
         return
     }
     Box(
-        Modifier.size(30.dp).clip(CircleShape).background(MiuixTheme.colorScheme.secondaryContainer).clickable(onClick = onClick),
+        Modifier.size(30.dp).clip(CircleShape).background(MiuixTheme.colorScheme.secondaryContainer).controlClick(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { Text(t, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
 }

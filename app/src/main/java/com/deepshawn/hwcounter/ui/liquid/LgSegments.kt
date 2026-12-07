@@ -111,7 +111,7 @@ private fun LgSegments(
     } else null
 
     val inset = if (tabBar) 4.dp else 0.dp
-    val track = if (tabBar) c.glass.copy(alpha = 1f) else c.track.copy(alpha = if (c.dark) 0.18f else 0.13f)
+    val track = if (tabBar) c.field.copy(alpha = 1f) else if (c.dark) c.field else c.track.copy(alpha = 0.13f)
     val surface = if (tabBar) Modifier.liquidSurface(
         CircleShape, tint = track, backdrop = LocalBackdrop.current, elevated = true, depth = 15.dp,
     ) else Modifier.liquidSurface(CircleShape, tint = track)
@@ -158,8 +158,8 @@ private fun LgSegments(
                 val topLeft = origin - Offset(expandX, expandY)
                 val raisedSize = Size(thumb.width + 2 * expandX, thumb.height + 2 * expandY)
                 val rim = CornerRadius(raisedSize.height / 2)
-                drawRoundRect(c.clear.copy(alpha = c.clear.alpha * lighten), topLeft, raisedSize, rim)
-                drawRoundRect(Color.White.copy(alpha = 0.50f * lighten), topLeft, raisedSize, rim, style = Stroke(1.dp.toPx()))
+                drawRoundRect(if (c.dark) Color.White.copy(alpha = 0.055f * lighten) else c.clear.copy(alpha = c.clear.alpha * lighten), topLeft, raisedSize, rim)
+                drawRoundRect(Color.White.copy(alpha = (if (c.dark) 0.25f else 0.50f) * lighten), topLeft, raisedSize, rim, style = Stroke(1.dp.toPx()))
             }
         }
         Row(Modifier.padding(inset)) {
@@ -193,11 +193,11 @@ private fun LgSegments(
                     verticalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    item.icon?.let { Icon(it, contentDescription = item.label.takeUnless { showLabels }, modifier = Modifier.size(20.dp), tint = foreground) }
+                    item.icon?.let { Icon(it, contentDescription = item.label.takeUnless { showLabels }, modifier = Modifier.size(if (tabBar) 24.dp else 20.dp), tint = foreground) }
                     if (showLabels) Text(
                         item.label,
                         color = foreground,
-                        fontSize = if (tabBar) 11.sp else 13.sp,
+                        fontSize = if (tabBar) 10.sp else 13.sp,
                         fontWeight = if (i == current || tabBar) FontWeight.Medium else FontWeight.Normal,
                         maxLines = if (tabBar) 1 else 2,
                         overflow = TextOverflow.Ellipsis,

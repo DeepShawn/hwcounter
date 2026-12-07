@@ -2,12 +2,11 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
-import androidx.compose.foundation.selection.selectable
+import com.deepshawn.hwcounter.ui.liquid.controlSelect
 import androidx.compose.ui.semantics.Role
 import com.deepshawn.hwcounter.ui.liquid.controlSurface
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -127,7 +126,7 @@ fun ClassDialog(
                         val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
                         Box(
                             Modifier.size(40.dp).controlSurface(RoundedCornerShape(12.dp), tint)
-                                .selectable(selected, role = Role.RadioButton) { emoji = e },
+                                .controlSelect(selected, role = Role.RadioButton) { emoji = e },
                             contentAlignment = Alignment.Center,
                         ) {
                             com.deepshawn.hwcounter.ui.components.LineIcon(e, if (e == emoji) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, size = 20.dp)

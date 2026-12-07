@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Remove
+import com.deepshawn.hwcounter.ui.liquid.LgStepper
 import com.deepshawn.hwcounter.ui.liquid.Button
 import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
 import com.deepshawn.hwcounter.ui.liquid.DropdownMenuItem
@@ -238,7 +239,8 @@ fun PaperCountScreen(vm: AppViewModel, data: AppData, assignmentId: String?) {
                         )
                     }
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (liquidOn()) LgStepper({ adjust-- }, { adjust++ })
+                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     FilledIconButton(onClick = { adjust++ }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Add, "加一") }
                     FilledIconButton(onClick = { adjust-- }, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Remove, "减一") }
                 }
@@ -399,7 +401,7 @@ fun PaperCountScreen(vm: AppViewModel, data: AppData, assignmentId: String?) {
         // 参数
         AppCard(Modifier.padding(16.dp)) {
             Text("取样宽度 ${spread.toInt()} 像素（9 条平行线投票）", style = MaterialTheme.typography.labelLarge)
-            Slider(spread, { spread = it }, valueRange = 5f..150f)
+            Slider(spread, { spread = it }, valueRange = 5f..150f, label = "取样宽度")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("纸缝是暗线")

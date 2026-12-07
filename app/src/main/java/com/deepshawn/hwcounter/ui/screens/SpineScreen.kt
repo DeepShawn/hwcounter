@@ -2,12 +2,14 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
+import com.deepshawn.hwcounter.ui.liquid.LgSearchField
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import com.deepshawn.hwcounter.ui.liquid.controlSurface
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -291,7 +293,7 @@ fun SpineScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp).clip(MaterialTheme.shapes.medium)
                         .background(if (off) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceContainerLowest)
-                        .clickable { if (st == null && !off) assignFor = row else excluded[row.key] = !off }
+                        .controlClick { if (st == null && !off) assignFor = row else excluded[row.key] = !off }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -423,7 +425,8 @@ private fun StudentPickDialog(
         title = { Text(title) },
         text = {
             Column {
-                OutlinedTextField(q, { q = it }, placeholder = { Text("搜索姓名/学号") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (liquidOn()) LgSearchField(q, { q = it }, "搜索姓名/学号", Modifier.fillMaxWidth())
+                else OutlinedTextField(q, { q = it }, placeholder = { Text("搜索姓名/学号") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(8.dp))
                 FlowRow(
                     Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
@@ -431,7 +434,7 @@ private fun StudentPickDialog(
                 ) {
                     students.filter { q.isBlank() || it.name.contains(q) || it.no.contains(q) }.forEach { s ->
                         Box(
-                            Modifier.controlSurface(CircleShape, MaterialTheme.colorScheme.surfaceVariant).clickable { onPick(s) }
+                            Modifier.controlSurface(CircleShape, MaterialTheme.colorScheme.surfaceVariant).controlClick { onPick(s) }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) { Text("${s.name} ${s.no.takeLast(3)}", fontSize = 13.sp) }
                     }
@@ -451,7 +454,7 @@ fun RawTextPanel(lines: List<String>) {
         Text(
             (if (open) "▾ " else "▸ ") + "原始识别文字（${lines.size} 段）· 学号没认出来时看这里",
             fontSize = 12.sp, color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.clip(MaterialTheme.shapes.small).clickable { open = !open }.padding(vertical = 6.dp),
+            modifier = Modifier.clip(MaterialTheme.shapes.small).controlClick { open = !open }.padding(vertical = 6.dp),
         )
         if (open) {
             Text(

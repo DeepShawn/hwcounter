@@ -1,6 +1,7 @@
 package com.deepshawn.hwcounter.ui.liquid
 
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -13,9 +14,9 @@ import top.yukonga.miuix.kmp.theme.Colors
 import kotlin.math.sqrt
 
 /**
- * Android port of DeepShawn/LiquidUI at native-v0.1.0-preview.1 (71513754baba234478ea73aa4714d3e454204997).
- * Palette and control dimensions come from native/core/controls.cpp. Spring
- * parameters come from native/core/showcase.cpp and native/core/spring.hpp.
+ * DeepShawn/LiquidUI native core, 0ae920091b3b2b18620213ab22f17acbf11f750b.
+ * The tokens follow palette() in controls.cpp. Compose's unit-mass spring uses
+ * the same equation as spring.hpp, with the timings from showcase.cpp.
  */
 @Immutable
 internal data class LgColors(
@@ -29,13 +30,19 @@ internal data class LgColors(
     val fill: Color,
     val track: Color,
     val clear: Color,
+    val text: Color,
+    val quiet: Color,
+    val placeholder: Color,
+    val field: Color,
+    val fieldEdge: Color,
+    val highlight: Color,
+    val selection: Color,
     val destructive: Color,
     val on: Color,
     val dark: Boolean,
 ) {
-    val selection: Color get() = fill.copy(alpha = if (dark) 0.22f else 0.12f).compositeOver(panel)
-    val overlayPanel: Color get() = if (panel.alpha < 1f) panel.compositeOver(lgColors(dark).panel) else panel
-    val ink: Color get() = if (dark) lerp(fill, Color.White, 0.18f) else lerp(fill, Color.Black, 0.18f)
+    val overlayPanel: Color get() = if (panel.alpha < 1f) panel.compositeOver(page) else panel
+    val ink: Color get() = if (dark) lerp(fill, Color.White, 0.18f) else lerp(fill, Color.Black, 0.08f)
     val disabled: Color get() = muted.copy(alpha = 0.48f)
     val restingThumb: Color get() = if (dark) track else Color.White
     val tabThumb: Color get() = Color.Black.copy(alpha = if (dark) 0.25f else 0.10f)
@@ -53,6 +60,13 @@ internal fun lgColors(dark: Boolean, accent: Color? = null): LgColors {
         fill = accent ?: Color(0xFF0091FF),
         track = Color(0xFFEBEBF5).copy(alpha = 0.30f),
         clear = Color.White.copy(alpha = 0.145f),
+        text = Color.White,
+        quiet = Color(0xFFEBEBF5).copy(alpha = 0.6f),
+        placeholder = Color.White.copy(alpha = 0.66f),
+        field = Color(0xFF6E6E6E).copy(alpha = 0.35f),
+        fieldEdge = Color.Black.copy(alpha = 0.2f),
+        highlight = Color(0xFFEBEBF5).copy(alpha = 0.13f),
+        selection = Color.White.copy(alpha = 0.145f),
         destructive = Color(0xFFFF4245),
         on = Color(0xFF30D158),
         dark = true,
@@ -67,6 +81,13 @@ internal fun lgColors(dark: Boolean, accent: Color? = null): LgColors {
         fill = accent ?: Color(0xFF0088FF),
         track = Color(0xFF787880).copy(alpha = 0.28f),
         clear = Color.Black.copy(alpha = 0.08f),
+        text = Color.Black.copy(alpha = 0.88f),
+        quiet = Color(0xFF3C3C43).copy(alpha = 0.6f),
+        placeholder = Color.Black.copy(alpha = 0.5f),
+        field = Color(0xFFFCFCFC).copy(alpha = 0.5f),
+        fieldEdge = Color.Black.copy(alpha = 0.06f),
+        highlight = Color(0xFF3C3C43).copy(alpha = 0.09f),
+        selection = Color.Black.copy(alpha = 0.1f),
         destructive = Color(0xFFFF383C),
         on = Color(0xFF34C759),
         dark = false,
@@ -131,4 +152,11 @@ internal object LgSprings {
     val switchLift = lgSpring(2000f, 80f)
     val press = lgSpring(515f, 27.3f)
     val release = lgSpring(250f, 11.8f)
+    val sliderLift = lgSpring(2000f, 80f)
+    val sheet = lgSpring(380f, 39f)
+    val sheetThrown = lgSpring(380f, 31f)
+    val dialog = lgSpring(520f, 42f)
+    val menu = lgSpring(600f, 46f)
 }
+
+internal val LiquidEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)

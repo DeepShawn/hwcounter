@@ -2,8 +2,8 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +29,7 @@ import com.deepshawn.hwcounter.ui.liquid.Button
 import com.deepshawn.hwcounter.ui.liquid.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
+import com.deepshawn.hwcounter.ui.liquid.HorizontalDivider
 import androidx.compose.material3.Icon
 import com.deepshawn.hwcounter.ui.liquid.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -174,7 +174,7 @@ fun CloudSection(vm: AppViewModel) {
                 if (list.isEmpty()) Text("还没有历史版本（云端数据被覆盖前自动保存，保留最近 50 份 + 90 天内每天一份）")
                 else LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(list, key = { it.id }) { h ->
-                        Column(Modifier.fillMaxWidth().clickable { confirmRestore = h }.padding(vertical = 8.dp)) {
+                        Column(Modifier.fillMaxWidth().controlClick { confirmRestore = h }.padding(vertical = 8.dp)) {
                             Text("v${h.version} · ${h.savedAt.take(10)}", fontWeight = FontWeight.Bold)
                             Text(h.device ?: "未知设备", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

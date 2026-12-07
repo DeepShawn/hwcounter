@@ -2,6 +2,7 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlLongClick
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.material3.MaterialTheme
 import com.deepshawn.hwcounter.ui.components.IntensitySlider
@@ -12,7 +13,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +31,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import com.deepshawn.hwcounter.data.countsAfter
 import kotlin.math.roundToInt
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
+import com.deepshawn.hwcounter.ui.liquid.LgStepper
 import com.deepshawn.hwcounter.ui.liquid.SmallTitle
 import com.deepshawn.hwcounter.ui.components.HCard
 import androidx.compose.foundation.border
@@ -177,7 +179,7 @@ fun ScoresScreen(vm: AppViewModel, data: AppData) {
                 c.autoReset?.takeIf { it.enabled }?.let { ar ->
                     Text(
                         "每月 ${ar.day} 号自动重置为 ${ar.target.fmt()} 分 · 下次 ${fmtDay(ar.next())}",
-                        fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).combinedClickable(onClick = { if (!readOnly) editAuto = true }),
+                        fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).controlLongClick(onClick = { if (!readOnly) editAuto = true }),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
@@ -336,9 +338,13 @@ private fun AutoResetDialog(show: Boolean, current: com.deepshawn.hwcounter.data
             Spacer(Modifier.height(12.dp))
             Text("每月几号", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton("−", onClick = { day = if (day <= 1) 28 else day - 1 }, minWidth = 48.dp)
+                val decrease = { day = if (day <= 1) 28 else day - 1 }
+                val increase = { day = if (day >= 28) 1 else day + 1 }
+                val liquid = liquidOn()
+                if (!liquid) TextButton("−", onClick = decrease, minWidth = 48.dp)
                 Text("$day 号", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                TextButton("+", onClick = { day = if (day >= 28) 1 else day + 1 }, minWidth = 48.dp)
+                if (liquid) LgStepper(decrease, increase)
+                else TextButton("+", onClick = increase, minWidth = 48.dp)
             }
             Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(1, 10, 15, 20).forEach { d -> com.deepshawn.hwcounter.ui.components.Chip2("$d 号", day == d, { day = d }, Modifier.weight(1f)) }
@@ -403,7 +409,7 @@ private fun RechargeDialog(
                         val sel = a.id == assignmentId
                         Row(
                             Modifier.fillMaxWidth().background(if (sel) colors.primary.copy(alpha = 0.14f) else Color.Transparent)
-                                .combinedClickable(onClick = { assignmentId = a.id }).padding(horizontal = 12.dp, vertical = 9.dp),
+                                .controlLongClick(onClick = { assignmentId = a.id }).padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(shortFmt.format(Date(a.createdAt)), fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.width(56.dp))
@@ -534,7 +540,7 @@ private fun Podium(top: List<StudentStat>, onClick: (String) -> Unit) {
         listOf(1, 0, 2).forEach { idx ->
             val st = top[idx]
             Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = { onClick(st.student.id) }).padding(vertical = 6.dp),
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).controlLongClick(onClick = { onClick(st.student.id) }).padding(vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(contentAlignment = Alignment.BottomEnd) {
@@ -583,7 +589,7 @@ private fun RankRow(
     Row(
         modifier
             .background(if (sel) colors.primary.copy(alpha = 0.10f) else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onLong)
+            .controlLongClick(onClick = onClick, onLongClick = onLong)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -740,7 +746,7 @@ fun ResetScreen(vm: AppViewModel, data: AppData) {
                 Column(Modifier.padding(vertical = 6.dp)) {
                     if (recent.isEmpty()) Text("还没有重置记录", Modifier.padding(20.dp), color = colors.onSurfaceVariantSummary)
                     recent.forEach { r ->
-                        Row(Modifier.fillMaxWidth().combinedClickable(onClick = { history = true }).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.fillMaxWidth().controlLongClick(onClick = { history = true }).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("重置为 ${r.target.fmt()} 分" + if (r.isAuto()) " · 每月定期" else "", fontWeight = FontWeight.Medium)
                                 Text(r.startLabel(::fmtDay) + " · ${r.studentIds.size} 人" + if (r.note.isNotBlank()) " · ${r.note}" else "", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
@@ -748,7 +754,7 @@ fun ResetScreen(vm: AppViewModel, data: AppData) {
                             Text(fmtStamp(r.time), fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                         }
                     }
-                    if (c.recharges.isNotEmpty()) Text("查看全部 ${c.recharges.size} 次 / 撤销 ›", Modifier.fillMaxWidth().combinedClickable(onClick = { history = true }).padding(horizontal = 20.dp, vertical = 12.dp), color = colors.primary, fontWeight = FontWeight.SemiBold)
+                    if (c.recharges.isNotEmpty()) Text("查看全部 ${c.recharges.size} 次 / 撤销 ›", Modifier.fillMaxWidth().controlLongClick(onClick = { history = true }).padding(horizontal = 20.dp, vertical = 12.dp), color = colors.primary, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

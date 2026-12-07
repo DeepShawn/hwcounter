@@ -2,7 +2,9 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
-import androidx.compose.foundation.selection.selectable
+import com.deepshawn.hwcounter.ui.liquid.controlSelect
+import com.deepshawn.hwcounter.ui.liquid.controlLongClick
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.ui.semantics.Role
 import com.deepshawn.hwcounter.ui.liquid.liquidOn
 import com.deepshawn.hwcounter.ui.liquid.liquidSurface
@@ -10,8 +12,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -152,7 +152,7 @@ fun ExamListScreen(vm: AppViewModel, data: AppData) {
             Text(
                 (if (n > 0) "不计入分析：$n 场" else "全部考试都计入分析") + if (!readOnly) " · 选择不计入分析的考试 ›" else "",
                 fontSize = 13.sp, color = colors.primary, fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).clip(CircleShape).clickable(enabled = !readOnly) { picking = true }.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).clip(CircleShape).controlClick(enabled = !readOnly) { picking = true }.padding(horizontal = 12.dp, vertical = 6.dp),
             )
         }
         if (exams.isEmpty()) {
@@ -186,7 +186,7 @@ fun ExamListScreen(vm: AppViewModel, data: AppData) {
                 val st = remember(e, c.students) { e.stat(c.students) }
                 Row(
                     Modifier.listCell(i, exams.size)
-                        .combinedClickable(onClick = { kit.nav.push(Route.Exam(e.id)) }, onLongClick = { if (!readOnly) menuFor = e })
+                        .controlLongClick(onClick = { kit.nav.push(Route.Exam(e.id)) }, onLongClick = { if (!readOnly) menuFor = e })
                         .padding(horizontal = 14.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -231,7 +231,7 @@ fun ExamListScreen(vm: AppViewModel, data: AppData) {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
                 exams.forEach { e ->
                     val on = e.id in sel
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { sel = if (on) sel - e.id else sel + e.id }.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).controlClick { sel = if (on) sel - e.id else sel + e.id }.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (on) colors.primary else colors.secondaryContainer), contentAlignment = Alignment.Center) {
                             if (on) Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(16.dp))
                         }
@@ -290,8 +290,8 @@ fun ExamInfoDialog(initial: Exam?, subjects: List<String>, onDismiss: () -> Unit
                 val sel = s == subject
                 val tint = if (sel) colors.primary else colors.secondaryContainer
                 val action = if (liquidOn()) Modifier.liquidSurface(CircleShape, tint)
-                    .selectable(sel, role = Role.RadioButton) { subject = s }
-                else Modifier.clip(CircleShape).background(tint).clickable { subject = s }
+                    .controlSelect(sel, role = Role.RadioButton) { subject = s }
+                else Modifier.clip(CircleShape).background(tint).controlClick { subject = s }
                 Text(
                     s.ifEmpty { "不限" }, fontSize = 13.sp, color = if (sel) Color.White else colors.onSurfaceSecondary,
                     modifier = action.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -459,7 +459,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
             Row(
                 Modifier.listCell(i, rows.size)
                     .background(if (sel) colors.primary.copy(alpha = 0.10f) else Color.Transparent)
-                    .combinedClickable(
+                    .controlLongClick(
                         onClick = { when { selecting -> selected = if (sel) selected - s.id else selected + s.id; !readOnly -> editScore = s; else -> kit.nav.push(Route.StudentDetail(s.id)) } },
                         onLongClick = { if (readOnly || selecting) kit.nav.push(Route.StudentDetail(s.id)) else rowMenu = s },
                     )
@@ -656,7 +656,7 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
                             val scores = result.scoresOf(col) - forceAbsent; val absent = (result.absentOf(col) + forceAbsent).distinct()
                             val avg = if (scores.isEmpty()) 0.0 else scores.values.average()
                             Text("${scores.size} 人有成绩 · ${absent.size} 人缺考 · 平均 ${avg.fmt()}" + if (result.missingStudents.isNotEmpty()) " · ${result.missingStudents.size} 人不在表里" else "", fontSize = 13.sp, color = colors.onSurfaceSecondary)
-                            if (result.missingStudents.isNotEmpty()) Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).clickable { absentRest = !absentRest }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (result.missingStudents.isNotEmpty()) Row(Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).controlClick { absentRest = !absentRest }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(20.dp).clip(CircleShape).background(if (absentRest) colors.primary else colors.secondaryContainer), contentAlignment = Alignment.Center) {
                                     if (absentRest) Icon(Icons.Filled.Check, null, Modifier.size(13.dp), tint = Color.White)
                                 }
@@ -694,7 +694,7 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
                     val s = c.students.first { it.id == r.studentId }
                     val forced = r.studentId in forceAbsent
                     Row(
-                        Modifier.listCell(i, preview.size).clickable { forceAbsent = if (forced) forceAbsent - r.studentId else forceAbsent + r.studentId }.padding(horizontal = 14.dp, vertical = 9.dp),
+                        Modifier.listCell(i, preview.size).controlClick { forceAbsent = if (forced) forceAbsent - r.studentId else forceAbsent + r.studentId }.padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("${s.no} ${s.name}", Modifier.weight(1f), fontSize = 14.sp)

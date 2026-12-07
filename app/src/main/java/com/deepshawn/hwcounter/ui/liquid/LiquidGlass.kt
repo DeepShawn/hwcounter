@@ -75,11 +75,12 @@ private fun BackdropEffectScope.liquidOptics(tint: Color, depth: Float, blur: Fl
     if (!size.isSpecified || size.width <= 0f || size.height <= 0f) return
     val outline = shape.createOutline(size, layoutDirection, this)
     val radius = (outline as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x ?: 0f
-    // Keep enough of the source around the shape for the frost pass and the displaced samples.
-    padding = maxOf(padding, depth * 1.12f + blur + 2.dp.toPx())
+    // Paint::glass includes the displaced samples and three blur radii inside its clip.
+    padding = maxOf(padding, depth * 1.12f + blur * 3f + 2.dp.toPx())
     val shader = obtainRuntimeShader("LiquidUI.Native.Optics", LiquidShader)
     shader.setFloatUniform("center", size.width * 0.5f + padding, size.height * 0.5f + padding)
     shader.setFloatUniform("halfSize", size.width * 0.5f, size.height * 0.5f)
+    shader.setFloatUniform("sourceSize", size.width + padding * 2f, size.height + padding * 2f)
     shader.setFloatUniform("corner", radius)
     shader.setFloatUniform("depth", depth)
     shader.setFloatUniform("unitPx", 1.dp.toPx())
@@ -93,12 +94,17 @@ private const val LiquidShader = """
     uniform shader content;
     uniform float2 center;
     uniform float2 halfSize;
+    uniform float2 sourceSize;
     uniform float corner;
     uniform float depth;
     uniform float unitPx;
     uniform float shine;
     uniform float saturation;
     layout(color) uniform half4 tint;
+
+    half4 sampleClipped(float2 point) {
+        return content.eval(clamp(point, float2(0.5), sourceSize - 0.5));
+    }
 
     half4 main(float2 point) {
         float2 local = point - center;
@@ -117,15 +123,15 @@ private const val LiquidShader = """
         float pull = depth * (1.0 - sqrt((2.0 - fraction) * fraction));
         float2 origin = point - normal * pull;
         float2 spread = normal * (pull * 0.12);
-        half4 pixel = content.eval(origin);
+        half4 pixel = sampleClipped(origin);
         half3 rgb = pixel.rgb;
         if (pull * 0.12 >= 0.2) {
-            half4 a = content.eval(origin + spread);
-            half4 b = content.eval(origin + spread * 0.6667);
-            half4 c = content.eval(origin + spread * 0.3333);
-            half4 e = content.eval(origin - spread * 0.3333);
-            half4 f = content.eval(origin - spread * 0.6667);
-            half4 g = content.eval(origin - spread);
+            half4 a = sampleClipped(origin + spread);
+            half4 b = sampleClipped(origin + spread * 0.6667);
+            half4 c = sampleClipped(origin + spread * 0.3333);
+            half4 e = sampleClipped(origin - spread * 0.3333);
+            half4 f = sampleClipped(origin - spread * 0.6667);
+            half4 g = sampleClipped(origin - spread);
             rgb = half3(
                 (a.r + b.r * 0.6667 + c.r * 0.3333) * 0.5,
                 (b.g * 0.3333 + c.g * 0.6667 + pixel.g + e.g * 0.6667 + f.g * 0.3333) / 3.0,

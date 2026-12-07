@@ -1,14 +1,12 @@
 package com.deepshawn.hwcounter.ui.liquid
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
@@ -25,23 +23,25 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.deepshawn.hwcounter.ui.theme.LocalUiPrefs
 
 private val PanelShape = RoundedCornerShape(24.dp)
-private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -96,10 +96,19 @@ internal fun SuperDialog(
 
 @Composable
 private fun LiquidDialog(onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val motion = LocalUiPrefs.current.motion
+    val opening = remember { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(motion) { if (motion) opening.animateTo(1f, LgSprings.dialog) else opening.snapTo(1f) }
     Dialog(onDismissRequest = onDismissRequest, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CompositionLocalProvider(LocalContentColor provides lg().foreground) {
             Column(
-                Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f).liquidSurface(PanelShape, tint = lg().overlayPanel, elevated = true)
+                Modifier.widthIn(max = 480.dp).fillMaxWidth(0.9f)
+                    .graphicsLayer {
+                        alpha = opening.value.coerceIn(0f, 1f)
+                        scaleX = 0.92f + 0.08f * opening.value
+                        scaleY = scaleX
+                    }
+                    .liquidSurface(PanelShape, tint = lg().overlayPanel, elevated = true)
                     .verticalScroll(rememberScrollState(), overscrollEffect = null).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 content = content,
@@ -111,22 +120,15 @@ private fun LiquidDialog(onDismissRequest: () -> Unit, content: @Composable Colu
 @Composable
 internal fun ModalBottomSheet(
     onDismissRequest: () -> Unit,
-    sheetState: SheetState = rememberModalBottomSheetState(),
+    skipPartiallyExpanded: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!liquidOn()) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = skipPartiallyExpanded)
         androidx.compose.material3.ModalBottomSheet(onDismissRequest, sheetState = sheetState, content = content)
         return
     }
-    val c = lg()
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest, sheetState = sheetState,
-        shape = SheetShape, containerColor = c.overlayPanel, contentColor = c.foreground, scrimColor = MaterialTheme.colorScheme.scrim,
-        dragHandle = {
-            Box(Modifier.padding(vertical = 12.dp).size(36.dp, 5.dp).background(c.track, CircleShape))
-        },
-        content = content,
-    )
+    LiquidBottomPanel(onDismissRequest, content = content)
 }
 
 @Composable
@@ -141,7 +143,7 @@ internal fun SuperBottomSheet(
         return
     }
     if (!show) return
-    ModalBottomSheet(onDismissRequest, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    LiquidBottomPanel(onDismissRequest, title) {
         Text(
             title, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
             color = lg().foreground, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleLarge,
@@ -162,11 +164,7 @@ internal fun DropdownMenu(
     }
     // 关闭菜单后，菜单项可以立刻打开新的弹层。
     if (!expanded) return
-    val c = lg()
-    androidx.compose.material3.DropdownMenu(
-        true, onDismissRequest, shape = RoundedCornerShape(18.dp), containerColor = c.overlayPanel,
-        shadowElevation = 6.dp, border = BorderStroke(0.5.dp, c.edge), content = content,
-    )
+    LiquidPopup(onDismissRequest, content)
 }
 
 @Composable

@@ -1,5 +1,6 @@
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import com.deepshawn.hwcounter.ui.liquid.liquidOn
 import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 import androidx.compose.ui.semantics.Role
@@ -8,7 +9,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -386,8 +386,8 @@ private fun Pill(q: AttentionStock.Quote, level: StockInfo?, ui: StockUi, sc: St
 @Composable
 private fun QuotePill(text: String, bg: Color, ui: StockUi) {
     val action = if (liquidOn()) Modifier.liquidSurface(CircleShape, tint = bg)
-        .clickable(role = Role.Button) { ui.pill = (ui.pill + 1) % 3 }
-    else Modifier.clip(RoundedCornerShape(7.dp)).background(bg).clickable { ui.pill = (ui.pill + 1) % 3 }
+        .controlClick(role = Role.Button) { ui.pill = (ui.pill + 1) % 3 }
+    else Modifier.clip(RoundedCornerShape(7.dp)).background(bg).controlClick { ui.pill = (ui.pill + 1) % 3 }
     Box(
         Modifier.width(78.dp).then(action).padding(vertical = 5.dp),
         contentAlignment = Alignment.Center,
@@ -405,7 +405,7 @@ private fun TickerTape(c: SchoolClass, b: AttentionStock.Board, sc: StockColors,
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(10.dp)).background(colors.secondaryContainer.copy(alpha = 0.6f)).padding(vertical = 7.dp).then(mod)) {
         (listOf(Triple(code, b.market, null as Student?)) + items.map { Triple(ticker(it.first), it.second, it.first) }).forEach { (t, q, s) ->
             Spacer(Modifier.width(14.dp))
-            Row(if (s != null) Modifier.clickable { onOpen(s.id) } else Modifier, verticalAlignment = Alignment.CenterVertically) {
+            Row(if (s != null) Modifier.controlClick { onOpen(s.id) } else Modifier, verticalAlignment = Alignment.CenterVertically) {
             Text(t, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             if (s != null) { Spacer(Modifier.width(3.dp)); Text(s.name, fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1) }
             Spacer(Modifier.width(5.dp))
@@ -491,7 +491,7 @@ fun LazyListScope.stockSections(
                         Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         if (list.isEmpty()) Text("无", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                         list.take(3).forEach { (s, q) ->
-                            Row(Modifier.fillMaxWidth().clickable { onOpen(s.id) }, verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().controlClick { onOpen(s.id) }, verticalAlignment = Alignment.CenterVertically) {
                                 Text(s.name, fontSize = 13.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(s2(q.change), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = sc.of(q.change))
                             }
@@ -522,7 +522,7 @@ fun LazyListScope.stockSections(
         val sc = stockColors()
         val colors = MiuixTheme.colorScheme
         Row(
-            Modifier.listCell(i, rows.size).clickable { onOpen(s.id + "#" + metric) }.padding(horizontal = 14.dp, vertical = 11.dp),
+            Modifier.listCell(i, rows.size).controlClick { onOpen(s.id + "#" + metric) }.padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -728,7 +728,7 @@ fun LazyListScope.groupStockSections(c: SchoolClass, board: AttentionStock.Board
         val colors = MiuixTheme.colorScheme
         val members = groupsOf(c)[g].orEmpty()
         val leader = c.leaderOf(g)
-        Row(Modifier.listCell(i, rows.size).clickable { onOpenGroup(g + "#" + metric) }.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.listCell(i, rows.size).controlClick { onOpenGroup(g + "#" + metric) }.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(g, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1)
                 Text("${members.size} 人" + (leader?.let { " · 组长 ${it.name}" } ?: ""), fontSize = 12.sp, color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
