@@ -2,6 +2,9 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.LgSearchField
+import com.deepshawn.hwcounter.ui.liquid.controlLongClick
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.MoreVert
@@ -14,8 +17,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,6 +49,8 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Search
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
+import com.deepshawn.hwcounter.ui.liquid.LgStepper
 import com.deepshawn.hwcounter.ui.liquid.AlertDialog
 import com.deepshawn.hwcounter.ui.liquid.AssistChip
 import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
@@ -197,7 +200,8 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
             return@MiuixPage
         }
         item(key = "search") {
-            com.deepshawn.hwcounter.ui.liquid.TextField(
+            if (liquidOn()) LgSearchField(query, { query = it }, "搜索姓名 / 学号 / 小组", Modifier.padding(horizontal = 12.dp).fillMaxWidth())
+            else com.deepshawn.hwcounter.ui.liquid.TextField(
                 query, { query = it }, label = "搜索姓名 / 学号 / 小组", useLabelAsPlaceholder = true, singleLine = true,
                 leadingIcon = { top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.Search, null, Modifier.padding(start = 12.dp, end = 4.dp), tint = colors.onSurfaceVariantSummary) },
                 trailingIcon = { if (query.isNotEmpty()) com.deepshawn.hwcounter.ui.liquid.MiuixIconButton(onClick = { query = "" }) { top.yukonga.miuix.kmp.basic.Icon(Icons.Filled.Close, "清除", tint = colors.onSurfaceVariantSummary) } },
@@ -215,7 +219,7 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
                         Triple("二维码贴纸", Icons.Filled.QrCode2, qrPdf),
                     ).forEach { (label, icon, go) ->
                         Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).clickable { go() }.padding(vertical = 8.dp),
+                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).controlClick { go() }.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(colors.primary.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
@@ -240,7 +244,7 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
         itemsIndexed(list, key = { _, s -> s.id }) { i, s ->
             Row(
                 Modifier.listCell(i, list.size)
-                    .combinedClickable(onClick = { kit.nav.push(Route.StudentDetail(s.id)) }, onLongClick = { rowMenu = s })
+                    .controlLongClick(onClick = { kit.nav.push(Route.StudentDetail(s.id)) }, onLongClick = { rowMenu = s })
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -456,7 +460,7 @@ fun StudentDetailScreen(vm: AppViewModel, data: AppData, studentId: String) {
                             top.yukonga.miuix.kmp.basic.Text(
                                 "关注度 ${at.index.toInt()} · ${at.level.label} · 个人分析 ›", fontSize = 12.sp, color = col,
                                 modifier = Modifier.padding(top = 4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(col.copy(alpha = 0.12f))
-                                    .clickable { kit.nav.push(com.deepshawn.hwcounter.ui.Route.Personal(s.id)) }.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    .controlClick { kit.nav.push(com.deepshawn.hwcounter.ui.Route.Personal(s.id)) }.padding(horizontal = 8.dp, vertical = 2.dp),
                             )
                         }
                     }
@@ -482,7 +486,7 @@ fun StudentDetailScreen(vm: AppViewModel, data: AppData, studentId: String) {
                     val st = a.statuses[s.id] ?: HwStatus.NONE
                     Box(
                         Modifier.size(30.dp).clip(MaterialTheme.shapes.small).background(statusColor(st).copy(alpha = if (st == HwStatus.NONE) 0.3f else 1f))
-                            .clickable { kit.nav.push(Route.Assign(a.id)) },
+                            .controlClick { kit.nav.push(Route.Assign(a.id)) },
                         contentAlignment = Alignment.Center,
                     ) { Text(st.short, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                 }
@@ -546,13 +550,15 @@ fun ScoreDialog(targets: List<Student>, reasons: List<String>, onDismiss: () -> 
             Column {
                 if (targets.size > 1) Text(targets.joinToString("、") { "${it.no} ${it.name}" }, modifier = Modifier.heightIn(max = 100.dp).verticalScroll(rememberScrollState()), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = { value -= 0.5 }) { Text("−") }
+                    val liquid = liquidOn()
+                    if (!liquid) OutlinedButton(onClick = { value -= 0.5 }) { Text("−") }
                     Text(
                         value.signed(), fontSize = 40.sp, fontWeight = FontWeight.Black,
                         color = if (value >= 0) statusColor(HwStatus.SUBMITTED) else statusColor(HwStatus.MISSING),
                         modifier = Modifier.padding(horizontal = 20.dp),
                     )
-                    OutlinedButton(onClick = { value += 0.5 }) { Text("+") }
+                    if (liquid) LgStepper({ value -= 0.5 }, { value += 0.5 })
+                    else OutlinedButton(onClick = { value += 0.5 }) { Text("+") }
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(-5.0, -2.0, -1.0, 1.0, 2.0, 5.0).forEach { v ->

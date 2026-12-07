@@ -38,8 +38,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -56,6 +58,8 @@ import com.deepshawn.hwcounter.ui.Route
 import com.deepshawn.hwcounter.ui.ShotHooks
 import com.deepshawn.hwcounter.ui.liquid.DatePicker
 import com.deepshawn.hwcounter.ui.liquid.LgSegmentedControl
+import com.deepshawn.hwcounter.ui.liquid.LgSlider
+import com.deepshawn.hwcounter.ui.liquid.LiquidBottomPanel
 import com.deepshawn.hwcounter.ui.theme.HwTheme
 import com.deepshawn.hwcounter.ui.theme.UiPrefs
 import com.deepshawn.hwcounter.ui.theme.UiPrefsStore
@@ -108,6 +112,50 @@ class LiquidUiShotsTest {
             assertEquals(2, selected)
             assertTrue(scroll.value > 0)
         }
+    }
+
+    @Test fun liquidSliderSnapsWithoutTakingVerticalScroll() {
+        var value by androidx.compose.runtime.mutableFloatStateOf(5f)
+        lateinit var scroll: ScrollState
+        rule.setContent {
+            HwTheme("hyper", 1, 1, false, UiPrefs(native = true, lowPerf = true)) {
+                scroll = rememberScrollState()
+                Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                    Spacer(Modifier.height(240.dp))
+                    LgSlider(value, { value = it }, Modifier.testTag("liquid-slider"), valueRange = 2f..10f, steps = 7)
+                    Spacer(Modifier.height(1000.dp))
+                }
+            }
+        }
+        val slider = rule.onNodeWithTag("liquid-slider")
+        slider.performTouchInput { swipe(Offset(centerX, centerY), Offset(width - 1f, centerY), durationMillis = 300) }
+        rule.runOnIdle { assertEquals(10f, value) }
+        slider.performTouchInput { swipeUp(startY = centerY, endY = centerY - 130.dp.toPx(), durationMillis = 360) }
+        rule.runOnIdle { assertEquals(10f, value); assertTrue(scroll.value > 0) }
+        slider.performSemanticsAction(SemanticsActions.SetProgress) { it(5.5f) }
+        rule.runOnIdle { assertEquals(6f, value) }
+    }
+
+    @Test fun liquidBottomPanelScrollsInsideAndDismissesFromItsHandle() {
+        var open by androidx.compose.runtime.mutableStateOf(true)
+        lateinit var scroll: ScrollState
+        rule.setContent {
+            HwTheme("hyper", 2, 1, false, UiPrefs(native = true, lowPerf = true)) {
+                if (open) LiquidBottomPanel(onDismiss = { open = false }) {
+                    scroll = rememberScrollState()
+                    Column(Modifier.fillMaxWidth().height(240.dp).testTag("sheet-body").verticalScroll(scroll)) {
+                        androidx.compose.material3.Text("面板内容")
+                        Spacer(Modifier.height(440.dp))
+                    }
+                }
+            }
+        }
+        rule.onNodeWithTag("sheet-body").performTouchInput { swipeUp(durationMillis = 350) }
+        rule.runOnIdle { assertTrue(open); assertTrue(scroll.value > 0) }
+        rule.onNode(hasContentDescription("面板拖动条")).performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 100.dp.toPx(), durationMillis = 400)
+        }
+        rule.runOnIdle { assertFalse(open) }
     }
 
     @OptIn(ExperimentalMaterial3Api::class)

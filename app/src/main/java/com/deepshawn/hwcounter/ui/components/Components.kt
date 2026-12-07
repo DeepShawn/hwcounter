@@ -2,6 +2,8 @@
 
 package com.deepshawn.hwcounter.ui.components
 
+import com.deepshawn.hwcounter.ui.liquid.controlSelect
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -9,7 +11,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -64,7 +65,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
-import androidx.compose.foundation.selection.selectable
 import com.deepshawn.hwcounter.ui.liquid.LiquidChromeOnDark
 import com.deepshawn.hwcounter.ui.liquid.lg
 import com.deepshawn.hwcounter.ui.liquid.liquidOn
@@ -213,7 +213,7 @@ fun StatTile(
     onClick: (() -> Unit)? = null,
 ) {
     Surface(
-        modifier = modifier.glassPanel(RoundedCornerShape(16.dp), tint = MaterialTheme.colorScheme.surfaceContainerLowest).then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
+        modifier = modifier.glassPanel(RoundedCornerShape(16.dp), tint = MaterialTheme.colorScheme.surfaceContainerLowest).then(if (onClick != null) Modifier.controlClick { onClick() } else Modifier),
         shape = RoundedCornerShape(16.dp),
         color = Color.Transparent,
     ) {
@@ -248,7 +248,7 @@ fun AppCard(
 ) {
     Column(
         modifier.glassPanel(RoundedCornerShape(16.dp), tint = MaterialTheme.colorScheme.surfaceContainerLowest)
-            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+            .then(if (onClick != null) Modifier.controlClick { onClick() } else Modifier)
             .padding(padding),
         content = content,
     )
@@ -376,7 +376,7 @@ fun Chip2(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifi
         val bg = if (selected) androidx.compose.ui.graphics.lerp(c.panel, color, if (c.dark) 0.28f else 0.15f) else c.panel
         Box(
             modifier.liquidSurface(CircleShape, tint = bg)
-                .selectable(selected, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)
+                .controlSelect(selected, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = onClick)
                 .padding(horizontal = 14.dp, vertical = 7.dp),
         ) {
             Text(text, color = if (selected) c.foreground else c.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -387,7 +387,7 @@ fun Chip2(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifi
         modifier
             .clip(CircleShape)
             .background(if (selected) color else MaterialTheme.colorScheme.surfaceVariant)
-            .clickable { onClick() }
+            .controlClick { onClick() }
             .padding(horizontal = 14.dp, vertical = 7.dp),
     ) {
         Text(text, color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

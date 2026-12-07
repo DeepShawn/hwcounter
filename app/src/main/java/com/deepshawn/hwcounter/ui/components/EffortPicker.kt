@@ -1,5 +1,6 @@
 package com.deepshawn.hwcounter.ui.components
 
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -11,7 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
@@ -79,6 +79,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deepshawn.hwcounter.ui.liquid.LgSprings
+import com.deepshawn.hwcounter.ui.liquid.lg
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
+import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 import com.deepshawn.hwcounter.ui.theme.LocalExtra
 import com.deepshawn.hwcounter.ui.theme.LocalUiPrefs
 import kotlinx.coroutines.delay
@@ -168,11 +172,17 @@ internal fun EffortPicker(
 ) {
     require(stops.size >= 2)
     val last = stops.lastIndex
-    val colors = effortColors(LocalExtra.current.isDark)
+    val native = liquidOn()
+    val glass = lg()
+    val colors = if (native) EffortColors(
+        glass.highlight, glass.muted, glass.fill, glass.text, glass.quiet, glass.text, glass.highlight,
+        Color(if (glass.dark) 0xFFA98AFF else 0xFF6A42D6), Color.Black.copy(alpha = .20f),
+    ) else effortColors(LocalExtra.current.isDark)
     val prefs = LocalUiPrefs.current
     val motion = prefs.motion && !prefs.lowPerf
     val scope = rememberCoroutineScope()
     val active = selected.coerceIn(0, last)
+    val current by rememberUpdatedState(active)
     val tick by rememberUpdatedState(onTick)
     val select by rememberUpdatedState(onSelect)
 
@@ -186,12 +196,15 @@ internal fun EffortPicker(
         if (i != shown) { shown = i; tick() }
     }
     fun snap(i: Int) {
-        scope.launch { if (motion) pos.animateTo(i.toFloat(), tween(260, easing = SNAP)) else pos.snapTo(i.toFloat()) }
+        scope.launch {
+            if (motion) pos.animateTo(i.toFloat(), if (native) LgSprings.settle else tween(260, easing = SNAP))
+            else pos.snapTo(i.toFloat())
+        }
     }
     fun commit(i: Int) {
         val v = i.coerceIn(0, last)
         show(v); snap(v)
-        if (v != active) select(v)
+        if (v != current) select(v)
     }
     LaunchedEffect(active) {
         if (!dragging) { shown = active; snap(active) }
@@ -227,7 +240,7 @@ internal fun EffortPicker(
                 ) { (text, link) ->
                     Row(
                         Modifier.padding(top = 1.dp).clip(RoundedCornerShape(6.dp))
-                            .then(if (link) Modifier.clickable(role = Role.Button) { onSubtitle?.invoke() } else Modifier)
+                            .then(if (link) Modifier.controlClick(role = Role.Button) { onSubtitle?.invoke() } else Modifier)
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
@@ -239,10 +252,12 @@ internal fun EffortPicker(
             if (onReset != null) {
                 val spin = remember { Animatable(0f) }
                 val flash = remember { Animatable(0f) }
+                val resetShape = RoundedCornerShape(9.dp)
+                val resetSurface = if (native) Modifier.liquidSurface(resetShape, glass.field) else Modifier.clip(resetShape)
                 Box(
-                    Modifier.size(30.dp).clip(RoundedCornerShape(9.dp))
+                    Modifier.size(30.dp).then(resetSurface)
                         .background(colors.hover.copy(alpha = colors.hover.alpha * flash.value))
-                        .clickable(role = Role.Button) {
+                        .controlClick(role = Role.Button) {
                             scope.launch { flash.snapTo(1f); flash.animateTo(0f, tween(350)) }
                             if (motion) scope.launch { spin.snapTo(0f); spin.animateTo(-360f, tween(450, easing = CubicBezierEasing(0f, 0f, 0.58f, 1f))) }
                             onReset()
@@ -254,14 +269,15 @@ internal fun EffortPicker(
         }
 
         // ---------- 轨道 ----------
-        BoxWithConstraints(Modifier.padding(start = 2.dp, end = 2.dp, top = 9.dp).fillMaxWidth().height(28.dp)) {
+        val railHeight = if (native) 44.dp else 28.dp
+        BoxWithConstraints(Modifier.padding(start = 2.dp, end = 2.dp, top = 9.dp).fillMaxWidth().height(railHeight)) {
             val density = LocalDensity.current
             val w = with(density) { maxWidth.toPx() }
             val dp = density.density
             val xMin = (THUMB / 2 - OVER) * dp
             val xMax = w - (THUMB / 2 - OVER) * dp
             fun xOf(p: Float) = xMin + (xMax - xMin) * p / last
-            fun posOf(x: Float) = ((x - xMin) / (xMax - xMin) * last).coerceIn(0f, last.toFloat())
+            fun posOf(x: Float) = ((x - xMin) / (xMax - xMin).coerceAtLeast(1f) * last).coerceIn(0f, last.toFloat())
 
             // 最高一档的渐变：扫入进度、光点可见度
             val sweep = remember { Animatable(if (ultra) 1f else 0f) }
@@ -294,16 +310,19 @@ internal fun EffortPicker(
                 }
             }
 
-            val thumbScale by animateFloatAsState(if (pressed) 1.08f else 1f, tween(150), label = "effortThumb")
+            val thumbScale by animateFloatAsState(
+                if (pressed && (motion || !native)) 1.08f else 1f,
+                if (native) LgSprings.sliderLift else tween(150), label = "effortThumb",
+            )
             Box(
-                Modifier.fillMaxWidth().height(28.dp)
+                Modifier.fillMaxWidth().height(railHeight)
                     .semantics {
                         contentDescription = title
                         stateDescription = stops[shown]
                         progressBarRangeInfo = ProgressBarRangeInfo(active.toFloat(), 0f..last.toFloat(), last - 1)
                         setProgress { v -> commit(v.roundToInt()); true }
                     }
-                    .pointerInput(last, w) {
+                    .pointerInput(last, w, native, motion) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             pressed = true
@@ -319,7 +338,7 @@ internal fun EffortPicker(
                             var x = drag.position.x
                             scope.launch { pos.snapTo(posOf(x)) }
                             show(posOf(x).roundToInt())
-                            horizontalDrag(drag.id) { ch ->
+                            val completed = horizontalDrag(drag.id) { ch ->
                                 x = ch.position.x
                                 ch.consume()
                                 val p = posOf(x)
@@ -328,7 +347,8 @@ internal fun EffortPicker(
                             }
                             dragging = false
                             pressed = false
-                            commit(posOf(x).roundToInt())
+                            if (completed) commit(posOf(x).roundToInt())
+                            else { shown = current; snap(current) }
                         }
                     },
             ) {
@@ -378,11 +398,14 @@ internal fun EffortPicker(
                 }
                 // 圆钮：28dp 白色，上下各超出轨道 2dp
                 val left = with(density) { (xOf(pos.value) - THUMB / 2 * dp).toDp() }
+                val lens = if (native) Modifier.liquidSurface(CircleShape, Color.White, elevated = true) else {
+                    Modifier.shadow(3.dp, CircleShape, ambientColor = colors.thumbShadow, spotColor = colors.thumbShadow)
+                        .background(Color.White, CircleShape)
+                }
                 Box(
                     Modifier.offset(x = left).size(THUMB.dp).align(Alignment.CenterStart)
                         .scale(thumbScale)
-                        .shadow(3.dp, CircleShape, ambientColor = colors.thumbShadow, spotColor = colors.thumbShadow)
-                        .background(Color.White, CircleShape),
+                        .then(lens),
                 )
             }
         }

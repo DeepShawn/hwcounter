@@ -7,11 +7,17 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ChipColors
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
@@ -64,8 +70,9 @@ private fun LgIconButton(onClick: () -> Unit, modifier: Modifier, filled: Boolea
 internal fun LiquidChromeOnDark(content: @Composable () -> Unit) {
     if (liquidOn()) {
         val c = lg().copy(
-            foreground = Color.White, panel = Color.Black.copy(alpha = 0.38f), glass = Color.Black.copy(alpha = 0.32f),
-            edge = Color.White.copy(alpha = 0.25f), dark = true,
+            foreground = Color.White, text = Color.White, panel = Color.Black.copy(alpha = 0.38f),
+            glass = Color.Black.copy(alpha = 0.32f), field = Color.Black.copy(alpha = 0.38f),
+            edge = Color.White.copy(alpha = 0.25f), fieldEdge = Color.White.copy(alpha = 0.25f), dark = true,
         )
         val motion = com.deepshawn.hwcounter.ui.theme.LocalUiPrefs.current.motion
         val indication = androidx.compose.runtime.remember(motion) {
@@ -108,15 +115,23 @@ internal fun Surface(
     border: BorderStroke? = null,
     content: @Composable () -> Unit,
 ) {
-    val active = liquidOn() && color != Color.Transparent
-    val outline = if (active && shape == RectangleShape) MaterialTheme.shapes.large else shape
-    val surface = if (active) modifier.liquidSurface(outline, tint = color, elevated = shadowElevation >= 4.dp, inline = shadowElevation < 4.dp) else modifier
-    androidx.compose.material3.Surface(
-        surface, shape = outline,
-        color = if (active) Color.Transparent else color, contentColor = contentColorFor(color),
-        tonalElevation = if (active) 0.dp else tonalElevation,
-        shadowElevation = if (active) 0.dp else shadowElevation, border = border, content = content,
-    )
+    if (!liquidOn()) {
+        androidx.compose.material3.Surface(modifier, shape, color, contentColorFor(color), tonalElevation, shadowElevation, border, content)
+        return
+    }
+    val outline = if (shape == RectangleShape && color != Color.Transparent) MaterialTheme.shapes.large else shape
+    val surface = if (color == Color.Transparent) modifier else {
+        modifier.liquidSurface(outline, tint = color, elevated = shadowElevation >= 4.dp, inline = shadowElevation < 4.dp)
+    }
+    CompositionLocalProvider(LocalContentColor provides contentColorFor(color)) {
+        Box(if (border != null) surface.border(border, outline) else surface, propagateMinConstraints = true) { content() }
+    }
+}
+
+@Composable
+internal fun HorizontalDivider(modifier: Modifier = Modifier, thickness: Dp = 1.dp, color: Color = MaterialTheme.colorScheme.outlineVariant) {
+    if (liquidOn()) Box(modifier.fillMaxWidth().height(thickness.coerceAtMost(0.6.dp)).background(color))
+    else androidx.compose.material3.HorizontalDivider(modifier, thickness, color)
 }
 
 @Composable
@@ -131,17 +146,19 @@ internal fun CircularProgressIndicator(
     }
     val phase = if (LocalUiPrefs.current.motion) {
         rememberInfiniteTransition(label = "LiquidUI spinner").animateFloat(
-            0f, 12f, infiniteRepeatable(tween(1000, easing = LinearEasing)), label = "LiquidUI spinner phase",
+            0f, 1f, infiniteRepeatable(tween(800, easing = LinearEasing)), label = "LiquidUI spinner phase",
         )
     } else null
     Canvas(modifier.size(24.dp).progressSemantics()) {
-        val spoke = (phase?.value?.toInt() ?: 0) % 12
         val diameter = size.minDimension
-        for (i in 0..11) {
-            val angle = i * (Math.PI / 6)
+        val width = diameter * 0.125f
+        for (i in 0..7) {
+            val angle = i * (Math.PI / 4)
             val axis = Offset(sin(angle).toFloat(), -cos(angle).toFloat()) * diameter
-            val opacity = 1f - 0.78f * ((spoke + 12 - i) % 12) / 11
-            drawLine(color.copy(alpha = color.alpha * opacity), center + axis * 0.23f, center + axis * 0.45f, diameter / 12, StrokeCap.Round)
+            val t = ((phase?.value ?: 0.125f) + 1f - 0.125f * i) % 1f
+            val opacity = if (t < 0.125f) 0.05f + 0.55f * LiquidEase.transform(t / 0.125f)
+            else 0.60f - 0.55f * LiquidEase.transform((t - 0.125f) / 0.875f)
+            drawLine(color.copy(alpha = color.alpha * opacity), center + axis * 0.2625f, center + axis * 0.4375f, width, StrokeCap.Round)
         }
     }
 }

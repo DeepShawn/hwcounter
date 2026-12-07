@@ -1,5 +1,6 @@
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import com.deepshawn.hwcounter.ui.liquid.controlSurface
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -7,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -282,7 +282,7 @@ private fun RangePicker(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton("‹", onClick = { onOffset(offset - 1) }, minWidth = 48.dp, minHeight = 36.dp)
                     Text(
-                        Analytics.periodLabel(spec.range, a, b, offset), Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onOffset(0) }.padding(vertical = 6.dp),
+                        Analytics.periodLabel(spec.range, a, b, offset), Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).controlClick { onOffset(0) }.padding(vertical = 6.dp),
                         textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     TextButton("›", onClick = { onOffset(offset + 1) }, enabled = offset < 0, minWidth = 48.dp, minHeight = 36.dp)
@@ -415,7 +415,7 @@ private fun LazyListScope.homeworkSections(
     if (report.risk.isNotEmpty()) group("缺交风险预警（下一次）", key = "risk") {
         Column(Modifier.padding(vertical = 6.dp)) {
             report.risk.forEach { r ->
-                Row(Modifier.fillMaxWidth().clickable { onOpenStudent(r.student.id) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().controlClick { onOpenStudent(r.student.id) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(r.student.name, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Text(r.why, fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, maxLines = 2)
@@ -433,7 +433,7 @@ private fun LazyListScope.homeworkSections(
     if (report.streakers.isNotEmpty()) group("连续交齐榜", key = "streak") {
         FlowRow(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             report.streakers.forEach { s ->
-                Text("${s.student.name} · ${s.handStreak} 次", fontSize = 13.sp, color = Color(0xFF0F7A52), modifier = Modifier.controlSurface(CircleShape, Color(0xFF169B68).copy(alpha = 0.12f)).clickable { onOpenStudent(s.student.id) }.padding(horizontal = 10.dp, vertical = 5.dp))
+                Text("${s.student.name} · ${s.handStreak} 次", fontSize = 13.sp, color = Color(0xFF0F7A52), modifier = Modifier.controlSurface(CircleShape, Color(0xFF169B68).copy(alpha = 0.12f)).controlClick { onOpenStudent(s.student.id) }.padding(horizontal = 10.dp, vertical = 5.dp))
             }
         }
     }
@@ -563,7 +563,7 @@ private fun ProgressCard(pg: Analytics.Progress, onOpen: (String) -> Unit, onSco
                     fontSize = 14.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 list.forEach { sp ->
-                    Row(Modifier.fillMaxWidth().clickable { onOpen(sp.student.id) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().controlClick { onOpen(sp.student.id) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(sp.student.name, size = 36.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
@@ -610,7 +610,7 @@ private fun TierCard(tiers: List<Analytics.Tier>, onOpen: (String) -> Unit) {
                     tiers.forEachIndexed { i, t -> if (t.students.isNotEmpty()) Box(Modifier.weight(t.students.size.toFloat()).height(12.dp).background(tierColors[i])) }
                 }
                 tiers.forEachIndexed { i, t ->
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { open = if (open == i) -1 else i }) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).controlClick { open = if (open == i) -1 else i }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(10.dp).clip(RoundedCornerShape(3.dp)).background(tierColors[i]))
                             Spacer(Modifier.width(8.dp))
@@ -621,7 +621,7 @@ private fun TierCard(tiers: List<Analytics.Tier>, onOpen: (String) -> Unit) {
                         if (t.students.isNotEmpty()) {
                             val shown = if (open == i) t.students else t.students.take(8)
                             FlowRow(Modifier.padding(top = 6.dp, start = 18.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                shown.forEach { s -> Text(s.student.name, fontSize = 12.sp, modifier = Modifier.controlSurface(CircleShape, tierColors[i].copy(alpha = 0.12f)).clickable { onOpen(s.student.id) }.padding(horizontal = 9.dp, vertical = 3.dp)) }
+                                shown.forEach { s -> Text(s.student.name, fontSize = 12.sp, modifier = Modifier.controlSurface(CircleShape, tierColors[i].copy(alpha = 0.12f)).controlClick { onOpen(s.student.id) }.padding(horizontal = 9.dp, vertical = 3.dp)) }
                                 if (t.students.size > shown.size) Text("+${t.students.size - shown.size}", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp))
                             }
                         }
@@ -678,7 +678,7 @@ private fun Movers(title: String, list: List<Analytics.StudentInsight>, color: C
         Text(title, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(bottom = 6.dp))
         if (list.isEmpty()) Text("—", color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
         list.forEach { s ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onOpen(s.student.id) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).controlClick { onOpen(s.student.id) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(s.student.name, Modifier.weight(1f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(s.scoreDelta.signed(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = color)
             }
@@ -713,7 +713,7 @@ private fun StudentTable(report: Analytics.Report, onOpen: (String) -> Unit) {
                     Text("积分", Modifier.weight(0.9f), fontSize = 11.sp, color = colors.onSurfaceVariantSummary, textAlign = TextAlign.End)
                 }
                 (if (all) rows else rows.take(10)).forEach { s ->
-                    Row(Modifier.fillMaxWidth().clickable { onOpen(s.student.id) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().controlClick { onOpen(s.student.id) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(s.student.name, Modifier.weight(1.3f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Row(Modifier.weight(1.5f), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(colors.secondaryContainer)) {
@@ -810,7 +810,7 @@ private fun LazyListScope.examSections(
                 Text("区分度", Modifier.weight(0.9f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
             }
             r.quality.asReversed().forEach { q ->
-                Row(Modifier.fillMaxWidth().clickable { onOpenExam(q.exam.id) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().controlClick { onOpenExam(q.exam.id) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${q.exam.subject} ${q.exam.title}".trim(), Modifier.weight(1.6f), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(pct(q.difficulty), Modifier.weight(1f), fontSize = 13.sp, textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold)
                     Text(Analytics.difficultyText(q.difficulty), Modifier.weight(0.6f), fontSize = 12.sp, textAlign = TextAlign.End, color = MiuixTheme.colorScheme.onSurfaceSecondary)
@@ -880,7 +880,7 @@ private fun LazyListScope.examSections(
                 Text("名次", Modifier.weight(0.7f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
             }
             r.students.filter { it.avgPct != null }.sortedByDescending { it.avgPct }.forEach { s ->
-                Row(Modifier.fillMaxWidth().clickable { onOpenStudent(s.student.id) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().controlClick { onOpenStudent(s.student.id) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(s.student.name, Modifier.weight(1.2f), fontSize = 14.sp, maxLines = 1)
                     Text(pct(s.avgPct!!), Modifier.weight(0.8f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, color = if (s.avgPct < 0.6) Color(0xFFE5384D) else MiuixTheme.colorScheme.onSurface)
                     Text("${pct(s.bestPct ?: 0.0)}/${pct(s.worstPct ?: 0.0)}", Modifier.weight(1.2f), fontSize = 12.sp, textAlign = TextAlign.End, color = MiuixTheme.colorScheme.onSurfaceSecondary)
@@ -908,7 +908,7 @@ private fun ExamProgressCard(r: Analytics.ExamReport, onOpen: (String) -> Unit, 
                 Text("比较最近一场与之前各场“比班级平均高/低多少”，消除各场难度不同的影响。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 if (list.isEmpty()) Text(if (tab == 0) "暂时没有明显进步的同学（相对位置提高 5 个百分点以上）。" else "没有明显退步的同学。", fontSize = 14.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 list.forEach { p ->
-                    Row(Modifier.fillMaxWidth().clickable { onOpen(p.student.id) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().controlClick { onOpen(p.student.id) }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Avatar(p.student.name, size = 36.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
@@ -972,7 +972,7 @@ fun NameChips(title: String, items: List<Pair<com.deepshawn.hwcounter.data.Stude
         Text(title, fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(bottom = 6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items.forEach { (s, tag) ->
-                Text("${s.name} · $tag", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurface, modifier = Modifier.controlSurface(CircleShape, color.copy(alpha = 0.13f)).clickable { onOpen(s.id) }.padding(horizontal = 10.dp, vertical = 4.dp))
+                Text("${s.name} · $tag", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurface, modifier = Modifier.controlSurface(CircleShape, color.copy(alpha = 0.13f)).controlClick { onOpen(s.id) }.padding(horizontal = 10.dp, vertical = 4.dp))
             }
         }
     }
@@ -980,7 +980,7 @@ fun NameChips(title: String, items: List<Pair<com.deepshawn.hwcounter.data.Stude
 
 @Composable
 private fun RankRow(name: String, tag: String, color: Color, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).controlClick(onClick = onClick).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f), fontSize = 14.sp, maxLines = 1)
         Text(tag, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = color)
     }

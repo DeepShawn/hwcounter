@@ -2,6 +2,8 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlLongClick
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.School
@@ -12,8 +14,6 @@ import com.deepshawn.hwcounter.ui.components.listCell
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +50,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
 import com.deepshawn.hwcounter.ui.liquid.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import com.deepshawn.hwcounter.ui.liquid.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import com.deepshawn.hwcounter.ui.liquid.Surface
@@ -232,7 +232,7 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
                         Row(Modifier.fillMaxWidth()) {
                             row.forEach { (label, icon, pair) ->
                                 Column(
-                                    Modifier.weight(1f).pressScale(0.92f).clip(RoundedCornerShape(14.dp)).clickable { kit.haptic(); pair.second() }.padding(vertical = 10.dp),
+                                    Modifier.weight(1f).pressScale(0.92f).clip(RoundedCornerShape(14.dp)).controlClick { kit.haptic(); pair.second() }.padding(vertical = 10.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(pair.first.copy(alpha = if (com.deepshawn.hwcounter.ui.theme.LocalExtra.current.isDark) 0.22f else 0.12f)), contentAlignment = Alignment.Center) {
@@ -352,7 +352,7 @@ fun QuickAction(label: String, icon: ImageVector, color: Color, modifier: Modifi
         modifier
             .clip(MaterialTheme.shapes.large)
             .background(color.copy(alpha = 0.12f))
-            .clickable { kit.haptic(); onClick() }
+            .controlClick { kit.haptic(); onClick() }
             .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -384,7 +384,7 @@ fun AssignmentRow(
             color = MaterialTheme.colorScheme.surfaceContainerLowest,
             tonalElevation = 1.dp,
             shadowElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).combinedClickable(onClick = onClick, onLongClick = { menu = true }),
+            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).controlLongClick(onClick = onClick, onLongClick = { menu = true }),
         ) {
             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(46.dp).clip(MaterialTheme.shapes.medium).background(sc.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
@@ -499,7 +499,7 @@ private fun CountDot(color: Color, label: String, n: Int) {
 
 @Composable
 private fun Overview(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.pressScale().clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.pressScale().controlClick(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         top.yukonga.miuix.kmp.basic.Text(com.deepshawn.hwcounter.ui.components.animatedText(value), fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         top.yukonga.miuix.kmp.basic.Text(label, fontSize = 12.sp, color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceVariantSummary)
     }
@@ -513,7 +513,7 @@ private fun CompactAssignmentRow(c: SchoolClass, a: Assignment, modifier: Modifi
     val sc = subjectColor(a.subject)
     val dateFmt = remember { SimpleDateFormat("M月d日", Locale.CHINA) }
     Row(
-        modifier.combinedClickable(onClick = onClick, onLongClick = onLong).padding(horizontal = 14.dp, vertical = 11.dp),
+        modifier.controlLongClick(onClick = onClick, onLongClick = onLong).padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(sc.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {

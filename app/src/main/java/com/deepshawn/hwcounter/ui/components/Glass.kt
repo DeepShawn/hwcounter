@@ -2,7 +2,6 @@ package com.deepshawn.hwcounter.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
 import com.deepshawn.hwcounter.ui.liquid.liquidOn
 import com.deepshawn.hwcounter.ui.liquid.liquidSurface
+import com.deepshawn.hwcounter.ui.liquid.controlLongClick
 
 /** 根布局记录下来的页面内容，悬浮的玻璃控件从这里取背景 */
 val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }
@@ -216,17 +216,12 @@ fun HCard(
             .then(if (onClick != null || onLongClick != null) Modifier.pressScale(0.98f) else Modifier)
             .glassPanel(shape)
             .then(
-                if (onClick != null || onLongClick != null) Modifier.combinedClickableCompat(onClick ?: {}, onLongClick) else Modifier,
+                if (onClick != null || onLongClick != null) Modifier.controlLongClick(onClick = onClick ?: {}, onLongClick = onLongClick) else Modifier,
             )
             .smoothSize(),
         content = content,
     )
 }
-
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
-private fun Modifier.combinedClickableCompat(onClick: () -> Unit, onLongClick: (() -> Unit)?): Modifier =
-    this.combinedClickable(onClick = onClick, onLongClick = onLongClick)
 
 /**
  * 分段选项卡：玻璃开启时整条为液态玻璃，选中项为浮起的亮色胶囊。

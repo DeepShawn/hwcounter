@@ -2,7 +2,10 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
-import androidx.compose.foundation.selection.selectable
+import com.deepshawn.hwcounter.ui.liquid.LgSearchField
+import com.deepshawn.hwcounter.ui.liquid.controlSelect
+import com.deepshawn.hwcounter.ui.liquid.controlLongClick
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.ui.semantics.Role
 import com.deepshawn.hwcounter.ui.liquid.LgIconSegments
 import com.deepshawn.hwcounter.ui.liquid.LgTab
@@ -21,8 +24,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,7 +77,7 @@ import com.deepshawn.hwcounter.ui.liquid.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
 import com.deepshawn.hwcounter.ui.liquid.TextButton
-import androidx.compose.material3.HorizontalDivider
+import com.deepshawn.hwcounter.ui.liquid.HorizontalDivider
 import androidx.compose.material3.Icon
 import com.deepshawn.hwcounter.ui.liquid.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -87,7 +88,6 @@ import com.deepshawn.hwcounter.ui.liquid.Surface
 import androidx.compose.material3.Text
 import com.deepshawn.hwcounter.ui.liquid.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -174,7 +174,7 @@ fun rememberTts(): (String) -> Unit {
 
 @Composable
 fun PhotoSourceSheet(onDismiss: () -> Unit, onCamera: () -> Unit, onGallery: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, skipPartiallyExpanded = true) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
             Text("拍照识别作业", style = MaterialTheme.typography.titleLarge)
             Text(
@@ -312,7 +312,7 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                 GradientHeader {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { kit.nav.pop() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = Color.White) }
-                        Column(Modifier.weight(1f).clickable { edit = true }) {
+                        Column(Modifier.weight(1f).controlClick { edit = true }) {
                             Text(a.subject, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp)
                             Text(a.title, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -445,7 +445,7 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
             if (myDraft != null) item(span = { GridItemSpan(maxLineSpan) }) {
                 Surface(
                     color = Color(0xFFFFF8E1), shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).clip(MaterialTheme.shapes.medium).clickable { kit.nav.push(Route.Draft(myDraft.id)) },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).clip(MaterialTheme.shapes.medium).controlClick { kit.nav.push(Route.Draft(myDraft.id)) },
                 ) {
                     Text("这次作业有一份未上传的草稿（改动 ${com.deepshawn.hwcounter.recog.StatTable.changes(myDraft).size} 人），上传后才会写进这里 ›", color = Color(0xFF5C4400), fontSize = 13.sp, modifier = Modifier.padding(10.dp))
                 }
@@ -490,7 +490,8 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
             }
             if (searching) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    TextField(
+                    if (liquidOn()) LgSearchField(query, { query = it; selected.value = emptySet() }, "搜索姓名或学号", Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+                    else TextField(
                         query, { query = it; selected.value = emptySet() },
                         placeholder = { Text("搜索姓名或学号") },
                         leadingIcon = { Icon(Icons.Filled.Search, null) },
@@ -634,8 +635,8 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                             TextButton("全选", selectAll, minHeight = 32.dp)
                             TextButton("清除", clear, minHeight = 32.dp)
                         } else {
-                            Text("全选", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = selectAll).padding(6.dp))
-                            Text("清除", color = MaterialTheme.colorScheme.primary, modifier = Modifier.clickable(onClick = clear).padding(6.dp))
+                            Text("全选", color = MaterialTheme.colorScheme.primary, modifier = Modifier.controlClick(onClick = selectAll).padding(6.dp))
+                            Text("清除", color = MaterialTheme.colorScheme.primary, modifier = Modifier.controlClick(onClick = clear).padding(6.dp))
                         }
                         TextButton(onClick = { batch = false; selected.value = emptySet() }) { Text("取消") }
                     }
@@ -747,7 +748,7 @@ fun LayoutToggle(layout: String, onChange: (String) -> Unit) {
             Box(
                 Modifier.size(34.dp).clip(CircleShape)
                     .background(if (sel) MaterialTheme.colorScheme.primary else Color.Transparent)
-                    .clickable { onChange(k) },
+                    .controlClick { onChange(k) },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(ic, k, Modifier.size(18.dp), tint = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -778,8 +779,8 @@ private fun ChoiceButton(emoji: String, label: String, col: Color, container: Co
     val tint = if (selected) col else container
     val shape = MaterialTheme.shapes.medium
     val action = if (liquidOn()) Modifier.liquidSurface(shape, tint = tint)
-        .selectable(selected, role = Role.RadioButton, onClick = onClick)
-    else Modifier.clip(shape).background(tint).clickable(onClick = onClick)
+        .controlSelect(selected, role = Role.RadioButton, onClick = onClick)
+    else Modifier.clip(shape).background(tint).controlClick(onClick = onClick)
     Column(
         action.padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -801,7 +802,7 @@ private fun StudentCard(s: Student, a: Assignment, delta: Double, batch: Boolean
         shape = MaterialTheme.shapes.medium,
         color = bg,
         border = if (sel) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else if (st == HwStatus.NONE) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-        modifier = Modifier.fillMaxWidth().scale(scale).clip(MaterialTheme.shapes.medium).combinedClickable(onClick = onTap, onLongClick = onLong),
+        modifier = Modifier.fillMaxWidth().scale(scale).clip(MaterialTheme.shapes.medium).controlLongClick(onClick = onTap, onLongClick = onLong),
     ) {
         Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box {
@@ -836,7 +837,7 @@ private fun StudentListRow(s: Student, a: Assignment, delta: Double, batch: Bool
     val bg by animateColorAsState(if (sel) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest, label = "bg")
     Row(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).background(bg)
-            .combinedClickable(onClick = onTap, onLongClick = onLong).padding(horizontal = 12.dp, vertical = 10.dp),
+            .controlLongClick(onClick = onTap, onLongClick = onLong).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val failed = a.failedReview(s.id)
@@ -877,7 +878,7 @@ private fun SeatCell(s: Student, st: HwStatus, failed: Boolean, plag: Boolean, b
     Box(
         Modifier.aspectRatio(1f).clip(MaterialTheme.shapes.small).background(bg)
             .then(if (sel) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small) else Modifier)
-            .combinedClickable(onClick = onTap, onLongClick = onLong),
+            .controlLongClick(onClick = onTap, onLongClick = onLong),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

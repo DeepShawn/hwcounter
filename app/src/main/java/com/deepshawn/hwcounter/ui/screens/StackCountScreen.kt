@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Remove
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
+import com.deepshawn.hwcounter.ui.liquid.LgStepper
 import com.deepshawn.hwcounter.ui.liquid.Button
 import com.deepshawn.hwcounter.ui.liquid.DropdownMenu
 import com.deepshawn.hwcounter.ui.liquid.DropdownMenuItem
@@ -152,8 +154,11 @@ fun StackCountScreen(vm: AppViewModel, data: AppData, assignmentId: String?) {
                     Text(if (p1 == null) "在照片上画一条穿过整摞本子的线" else "约 $count 本", style = MaterialTheme.typography.titleMedium)
                     Text("检测到 ${marks.size} 条分界线 · 点击照片上的线可增删标记", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                FilledIconButton(onClick = { extra-- }) { Icon(Icons.Filled.Remove, "减") }
-                FilledIconButton(onClick = { extra++ }) { Icon(Icons.Filled.Add, "加") }
+                if (liquidOn()) LgStepper({ extra-- }, { extra++ })
+                else {
+                    FilledIconButton(onClick = { extra-- }) { Icon(Icons.Filled.Remove, "减") }
+                    FilledIconButton(onClick = { extra++ }) { Icon(Icons.Filled.Add, "加") }
+                }
             }
             if (aiMsg.isNotBlank()) Text(aiMsg, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         }
@@ -241,9 +246,9 @@ fun StackCountScreen(vm: AppViewModel, data: AppData, assignmentId: String?) {
         // 参数
         AppCard(Modifier.padding(16.dp)) {
             Text("灵敏度 ${(sensitivity * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
-            Slider(sensitivity, { sensitivity = it })
+            Slider(sensitivity, { sensitivity = it }, label = "灵敏度")
             Text("采样带宽 ${band.toInt()} px（越宽越抗噪）", style = MaterialTheme.typography.labelLarge)
-            Slider(band, { band = it }, valueRange = 2f..40f)
+            Slider(band, { band = it }, valueRange = 2f..40f, label = "采样带宽")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("分界线是暗色缝隙", Modifier.weight(1f))
                 Switch(darkGaps, { darkGaps = it })

@@ -1,11 +1,11 @@
 package com.deepshawn.hwcounter.ui.liquid
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,12 +23,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
@@ -42,7 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -54,11 +55,32 @@ import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deepshawn.hwcounter.ui.theme.LocalUiPrefs
+
+@Composable
+internal fun LgSearchField(
+    value: String,
+    onChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value, onChange, modifier,
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(16.dp)) },
+        trailingIcon = if (value.isEmpty()) null else {
+            { IconButton({ onChange("") }) { Icon(Icons.Rounded.Close, "清除搜索", Modifier.size(16.dp)) } }
+        },
+        singleLine = true,
+        minHeight = 44.dp,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, autoCorrectEnabled = false),
+        inputDescription = placeholder,
+    )
+}
 
 /** LiquidUI 输入框。使用 Compose 的原生编辑器处理键盘、选区和复制粘贴。 */
 @Composable
@@ -99,7 +121,7 @@ internal fun OutlinedTextField(
     val border = when {
         errorMessage != null -> c.destructive
         focused -> c.fill
-        else -> c.edge
+        else -> c.fieldEdge
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         if (label != null) {
@@ -116,17 +138,17 @@ internal fun OutlinedTextField(
                 if (inputDescription.isNotEmpty()) contentDescription = inputDescription
                 if (errorMessage != null) error(errorMessage)
             },
-            textStyle = textStyle.copy(color = c.foreground),
+            textStyle = textStyle.copy(color = c.text),
             singleLine = singleLine, minLines = minLines, maxLines = maxLines,
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions, visualTransformation = visualTransformation,
             cursorBrush = SolidColor(c.fill), interactionSource = interactions,
             decorationBox = { editor ->
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = minHeight).clip(shape)
-                        .background(if (prefs.glassOn && !focused) c.glass else c.panel)
+                        .background(if (prefs.glassOn) c.field else c.panel)
                         .border(if (focused || errorMessage != null) 1.5.dp else 0.6.dp, border, shape)
                         .padding(horizontal = 14.dp, vertical = if (singleLine) 4.dp else 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
                 ) {
                     if (leadingIcon != null) {
@@ -134,7 +156,7 @@ internal fun OutlinedTextField(
                     }
                     Box(Modifier.weight(1f), propagateMinConstraints = true) {
                         if (value.isEmpty() && placeholder != null) {
-                            CompositionLocalProvider(LocalContentColor provides c.muted) {
+                            CompositionLocalProvider(LocalContentColor provides c.placeholder) {
                                 ProvideTextStyle(MaterialTheme.typography.bodyLarge, content = placeholder)
                             }
                         }
@@ -216,21 +238,32 @@ internal fun Checkbox(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, m
         return
     }
     val c = lg()
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val focused by interactions.collectIsFocusedAsState()
+    val scale = if (LocalUiPrefs.current.motion) {
+        animateFloatAsState(if (pressed) 0.92f else 1f, tween(120, easing = LiquidEase), label = "LiquidUI checkbox press")
+    } else null
     Box(
         modifier.then(if (onCheckedChange != null) Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .toggleable(checked, role = Role.Checkbox, onValueChange = onCheckedChange) else Modifier),
+            .toggleable(checked, interactions, indication = null, role = Role.Checkbox, onValueChange = onCheckedChange) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(16.dp)) {
-            val corner = CornerRadius(4.dp.toPx())
-            drawRoundRect(if (checked) c.fill else c.track, cornerRadius = corner)
-            drawRoundRect(c.edge, cornerRadius = corner, style = Stroke(0.6.dp.toPx()))
+        Canvas(Modifier.size(20.dp).graphicsLayer {
+            scaleX = scale?.value ?: if (pressed) 0.92f else 1f
+            scaleY = scaleX
+        }) {
+            val corner = CornerRadius(6.dp.toPx())
+            drawRoundRect(if (checked) c.fill else c.selection, cornerRadius = corner)
+            if (focused || !checked) {
+                drawRoundRect(if (focused) c.fill else c.edge, cornerRadius = corner, style = Stroke(if (focused) 1.5.dp.toPx() else 0.5.dp.toPx()))
+            }
             if (checked) {
-                val start = Offset(size.width * 0.24f, size.height * 0.5f)
-                val turn = Offset(size.width * 0.43f, size.height * 0.70f)
-                val end = Offset(size.width * 0.78f, size.height * 0.31f)
-                drawLine(Color.White, start, turn, 1.55.dp.toPx(), StrokeCap.Round)
-                drawLine(Color.White, turn, end, 1.55.dp.toPx(), StrokeCap.Round)
+                val start = Offset(size.width * 0.275f, size.height * 0.525f)
+                val turn = Offset(size.width * 0.425f, size.height * 0.675f)
+                val end = Offset(size.width * 0.725f, size.height * 0.325f)
+                drawLine(Color.White, start, turn, 2.2.dp.toPx(), StrokeCap.Round)
+                drawLine(Color.White, turn, end, 2.2.dp.toPx(), StrokeCap.Round)
             }
         }
     }
@@ -243,46 +276,11 @@ internal fun Slider(
     modifier: Modifier = Modifier,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
+    label: String? = null,
 ) {
     if (!liquidOn()) {
         androidx.compose.material3.Slider(value, onValueChange, modifier, valueRange = valueRange, steps = steps)
         return
     }
-    val c = lg()
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val dragged by interaction.collectIsDraggedAsState()
-    val focused by interaction.collectIsFocusedAsState()
-    val prefs = LocalUiPrefs.current
-    val lifting = (pressed || dragged) && !prefs.lowPerf
-    val scale = if (prefs.motion) {
-        animateFloatAsState(if (lifting) 1.34f else 1f, if (lifting) LgSprings.lift else LgSprings.lower, label = "LiquidUI slider")
-    } else null
-    androidx.compose.material3.Slider(
-        value, onValueChange, modifier,
-        valueRange = valueRange, steps = steps, interactionSource = interaction,
-        thumb = {
-            Box(
-                Modifier.size(width = 36.dp, height = 24.dp)
-                    .graphicsLayer { scaleX = scale?.value ?: if (lifting) 1.12f else 1f; scaleY = scaleX }
-                    .liquidSurface(CircleShape, tint = if (c.dark) Color(0xFFE7E7EA) else Color.White, elevated = true)
-                    .then(if (focused) Modifier.border(1.5.dp, c.fill, CircleShape) else Modifier),
-            )
-        },
-        track = { state ->
-            Canvas(Modifier.fillMaxWidth().height(6.dp)) {
-                val span = valueRange.endInclusive - valueRange.start
-                val fraction = if (span > 0f) ((state.value - valueRange.start) / span).coerceIn(0f, 1f) else 0f
-                val corner = CornerRadius(size.height / 2f)
-                val fillWidth = size.width * fraction
-                val start = if (layoutDirection == LayoutDirection.Rtl) size.width - fillWidth else 0f
-                drawRoundRect(c.track, cornerRadius = corner)
-                if (fillWidth > 0f) drawRoundRect(c.fill, Offset(start, 0f), Size(fillWidth, size.height), corner)
-                if (steps > 0) {
-                    val spacing = size.width / (steps + 1)
-                    for (i in 1..steps) drawCircle(c.foreground.copy(alpha = 0.25f), 1.dp.toPx(), Offset(spacing * i, center.y))
-                }
-            }
-        },
-    )
+    LgSlider(value, onValueChange, modifier, valueRange, steps, label = label)
 }

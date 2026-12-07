@@ -1,5 +1,6 @@
 package com.deepshawn.hwcounter.ui.components
 
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.ui.semantics.Role
 
 import androidx.compose.foundation.background
@@ -8,7 +9,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -119,7 +119,7 @@ fun ActionSheet(show: Boolean, title: String, actions: List<SheetAction>, onDism
                     items.forEachIndexed { i, a ->
                         val tint = if (a.danger) colors.error else a.tint ?: colors.primary
                         Row(
-                            Modifier.fillMaxWidth().clickable(enabled = a.enabled, role = Role.Button) { onDismiss(); a.onClick() }
+                            Modifier.fillMaxWidth().controlClick(enabled = a.enabled, role = Role.Button) { onDismiss(); a.onClick() }
                                 .alpha(if (a.enabled) 1f else 0.4f).padding(horizontal = 16.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

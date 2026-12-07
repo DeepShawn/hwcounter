@@ -1,8 +1,11 @@
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.LgSearchField
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import com.deepshawn.hwcounter.ui.liquid.LgStepper
 import com.deepshawn.hwcounter.ui.liquid.LgButton
 import com.deepshawn.hwcounter.ui.liquid.LgSegmentedControl
 import com.deepshawn.hwcounter.ui.liquid.liquidOn
@@ -10,7 +13,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -226,7 +228,7 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass?) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${me.name} 的账户", fontSize = 13.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.weight(1f))
                     if (liquidOn()) TextButton("刷新", { tick++ }, minHeight = 32.dp)
-                    else Text("刷新", fontSize = 13.sp, color = colors.primary, modifier = Modifier.clickable { tick++ }.padding(4.dp))
+                    else Text("刷新", fontSize = 13.sp, color = colors.primary, modifier = Modifier.controlClick { tick++ }.padding(4.dp))
                 }
                 Text("总资产 ${m2(equity)}", fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 if (profit != null) Text("累计盈亏 ${sgn(profit)}" + (if (invested > 0) "（${sgn(profit / invested * 100)}%）" else ""), fontSize = 14.sp, color = if (profit >= 0) Color(0xFF16A34A) else Color(0xFFDC2626), fontWeight = FontWeight.SemiBold)
@@ -256,7 +258,7 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass?) {
                     val px = priceOf[p.symbol]
                     val cur = px?.px ?: p.avgPrice
                     val pl = (cur - p.avgPrice) * p.qty
-                    Row(Modifier.fillMaxWidth().clickable { order(px, if (p.qty > 0) "sell" else "buy") }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().controlClick { order(px, if (p.qty > 0) "sell" else "buy") }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text((px?.name ?: p.symbol) + if (p.qty < 0) "（空）" else "", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${px?.kindLabel ?: ""} · ${abs(p.qty)} 股 · 成本 ${m2(p.avgPrice)} · 现价 ${m2(cur)}", fontSize = 11.sp, color = colors.onSurfaceVariantSummary)
@@ -284,7 +286,7 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass?) {
                                     scope.launch { runCatching { Trade.cancel(vm.sync.client, o.id) }.onSuccess { kit.toast("已撤单"); tick++ }.onFailure { kit.toast(it.message ?: "撤单失败") } }
                                 }
                                 if (liquidOn()) TextButton("撤单", cancel, minHeight = 32.dp)
-                                else Text("撤单", color = colors.primary, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = cancel).padding(6.dp))
+                                else Text("撤单", color = colors.primary, fontWeight = FontWeight.Bold, modifier = Modifier.controlClick(onClick = cancel).padding(6.dp))
                             }
                             "filled" -> Text("已成交 ${o.fillPrice?.let { m2(it) } ?: ""}", fontSize = 12.sp, color = Color(0xFF16A34A))
                             else -> Text("已撤销", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
@@ -311,7 +313,7 @@ private fun TradePanel(vm: AppViewModel, data: AppData, c: SchoolClass?) {
                     if (l.isNotEmpty()) {
                         Text(Trade.kindLabel(k), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
                         l.forEach { p ->
-                            Row(Modifier.fillMaxWidth().clickable { order(p, "buy") }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().controlClick { order(p, "buy") }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(p.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(m2(p.px), fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
                                 Text("交易", color = colors.primary, fontSize = 12.sp, modifier = Modifier.padding(start = 10.dp))
@@ -492,7 +494,8 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
         if (p == null) {
             // ---------- 选股 ----------
             item(key = "search") {
-                FormField(query, { query = it }, "", Icons.Rounded.Search, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), placeholder = "搜索同学或小组", height = 46.dp)
+                if (liquidOn()) LgSearchField(query, { query = it }, "搜索同学或小组", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                else FormField(query, { query = it }, "", Icons.Rounded.Search, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), placeholder = "搜索同学或小组", height = 46.dp)
             }
             item(key = "kinds") {
                 HTabs(listOf("个人信誉", "个人关注", "小组信誉", "小组关注"), filter, { filter = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), height = 40.dp)
@@ -509,7 +512,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                 item(key = "s-${x.symbol}") {
                     val h = positions[x.symbol]?.qty ?: 0L
                     Row(
-                        Modifier.listCell(i, l.size).clickable { focus.clearFocus(); sel = x.symbol; limitText = formatOrderLimit(x.px) }.padding(horizontal = 14.dp, vertical = 11.dp),
+                        Modifier.listCell(i, l.size).controlClick { focus.clearFocus(); sel = x.symbol; limitText = formatOrderLimit(x.px) }.padding(horizontal = 14.dp, vertical = 11.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("${i + 1}", Modifier.width(26.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = if (i < 3) colors.primary else colors.onSurfaceVariantSummary)
@@ -558,7 +561,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                         if (symbol == null) {
                             val choose = { sel = null; limitText = "" }
                             if (liquidOn()) TextButton("换一只", choose, minHeight = 32.dp)
-                            else Text("换一只", fontSize = 13.sp, color = colors.primary, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = choose).padding(6.dp))
+                            else Text("换一只", fontSize = 13.sp, color = colors.primary, modifier = Modifier.clip(RoundedCornerShape(8.dp)).controlClick(onClick = choose).padding(6.dp))
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -589,7 +592,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                         val on = side == k
                         val col = if (k == "buy") buyColor else sellColor
                         Box(
-                            Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) col else Color.Transparent).clickable { side = k },
+                            Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) col else Color.Transparent).controlClick { side = k },
                             contentAlignment = Alignment.Center,
                         ) { Text(t, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = if (on) Color.White else colors.onSurfaceVariantSummary) }
                     }
@@ -608,9 +611,13 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                     Column {
                         Text("数量（股）", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            StepButton("−") { qtyText = (qty.coerceIn(1, maxOrderQuantity + 1) - 1).coerceAtLeast(1).toString() }
+                            val decrease = { qtyText = (qty.coerceIn(1, maxOrderQuantity + 1) - 1).coerceAtLeast(1).toString() }
+                            val increase = { qtyText = (qty.coerceIn(0, maxOrderQuantity - 1) + 1).toString() }
+                            val liquid = liquidOn()
+                            if (!liquid) StepButton("−", decrease)
                             FormField(qtyText, { qtyText = it }, "", null, Modifier.weight(1f).padding(horizontal = 10.dp), keyboard = KeyboardType.Number, imeAction = ImeAction.Done, inputDescription = "数量（股）", mono = true, fontSize = 22.sp, textAlign = TextAlign.Center)
-                            StepButton("+") { qtyText = (qty.coerceIn(0, maxOrderQuantity - 1) + 1).toString() }
+                            if (liquid) LgStepper(decrease, increase, canDecrease = qty > 1, canIncrease = qty < maxOrderQuantity)
+                            else StepButton("+", increase)
                         }
                     }
                     // 快捷数量：买入按现金，卖出按持仓，做空按保证金（2 倍空头市值）
@@ -629,7 +636,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                                 )
                             } else {
                                 Box(
-                                    Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(12.dp)).background(colors.secondaryContainer).clickable(enabled = n > 0) { qtyText = n.toString() },
+                                    Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(12.dp)).background(colors.secondaryContainer).controlClick(enabled = n > 0) { qtyText = n.toString() },
                                     contentAlignment = Alignment.Center,
                                 ) { Text(t, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (n > 0) colors.onSurface else colors.onSurfaceVariantSummary.copy(alpha = 0.5f), maxLines = 1) }
                             }
@@ -717,7 +724,7 @@ private fun StepButton(text: String, onClick: () -> Unit) {
         ) { Text(text, fontSize = 24.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.primary) }
     } else {
         Box(
-            Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(MiuixTheme.colorScheme.secondaryContainer).clickable(onClick = onClick),
+            Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(MiuixTheme.colorScheme.secondaryContainer).controlClick(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) { Text(text, fontSize = 24.sp, fontWeight = FontWeight.Medium, color = MiuixTheme.colorScheme.primary) }
     }
@@ -734,7 +741,7 @@ private fun AccountAction(label: String, modifier: Modifier = Modifier, danger: 
             else ButtonDefaults.textButtonColors()
         TextButton(label, onClick, modifier, minHeight = 32.dp, colors = buttonColors)
     } else {
-        Text(label, color = tint, fontSize = 13.sp, modifier = Modifier.clickable(onClick = onClick).then(modifier))
+        Text(label, color = tint, fontSize = 13.sp, modifier = Modifier.controlClick(onClick = onClick).then(modifier))
     }
 }
 

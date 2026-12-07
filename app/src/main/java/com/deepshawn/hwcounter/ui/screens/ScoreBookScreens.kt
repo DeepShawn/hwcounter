@@ -2,6 +2,7 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import com.deepshawn.hwcounter.ui.liquid.liquidOn
 import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 import androidx.compose.ui.semantics.Role
@@ -9,7 +10,6 @@ import androidx.compose.ui.semantics.Role
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -146,8 +146,8 @@ fun LedgerScreen(vm: AppViewModel, data: AppData, studentId: String?) {
             Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val shape = RoundedCornerShape(14.dp)
                 val picker = if (liquidOn()) Modifier.liquidSurface(shape)
-                    .clickable(role = Role.Button) { pickWho = true }
-                else Modifier.clip(shape).background(colors.secondaryContainer).clickable { pickWho = true }
+                    .controlClick(role = Role.Button) { pickWho = true }
+                else Modifier.clip(shape).background(colors.secondaryContainer).controlClick { pickWho = true }
                 Row(
                     Modifier.fillMaxWidth().then(picker).padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -177,7 +177,7 @@ fun LedgerScreen(vm: AppViewModel, data: AppData, studentId: String?) {
         if (rows.isEmpty()) item { EmptyState("🧾", "没有符合条件的记录", "换个类型或时间范围看看") }
         itemsIndexed(rows, key = { _, (s, r) -> s.id + r.key }) { i, (s, r) ->
             Row(
-                Modifier.listCell(i, rows.size).clickable { kit.nav.push(Route.StudentDetail(s.id)) }.padding(horizontal = 14.dp, vertical = 9.dp),
+                Modifier.listCell(i, rows.size).controlClick { kit.nav.push(Route.StudentDetail(s.id)) }.padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -282,7 +282,7 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
                 HTabs(listOf("结算并开始新一轮", "只结算"), if (newRound) 0 else 1, { newRound = it == 0 }, height = 36.dp)
                 if (newRound) Text(
                     "新一轮从 ${target.fmt()} 分开始，结算分计入新一轮（点此修改分数）。",
-                    fontSize = 12.sp, color = colors.primary, modifier = Modifier.padding(start = 6.dp).clickable { editTarget = true },
+                    fontSize = 12.sp, color = colors.primary, modifier = Modifier.padding(start = 6.dp).controlClick { editTarget = true },
                 )
             }
         }
@@ -291,7 +291,7 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
         itemsIndexed(sorted, key = { _, l -> "l" + l.studentId }) { i, l ->
             val s = names[l.studentId] ?: return@itemsIndexed
             Row(
-                Modifier.listCell(i, sorted.size).clickable(enabled = !readOnly && !l.skipped) { editFor = l.studentId }.padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.listCell(i, sorted.size).controlClick(enabled = !readOnly && !l.skipped) { editFor = l.studentId }.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Avatar(s.name, size = 36.dp)
@@ -310,7 +310,7 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
             val hist = c.settlements.sortedByDescending { it.time }
             itemsIndexed(hist, key = { _, s -> "h" + s.id }) { i, s ->
                 val ok = s.lines.filter { !it.skipped }
-                Row(Modifier.listCell(i, hist.size).clickable { exportFor = s }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.listCell(i, hist.size).controlClick { exportFor = s }.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(s.title, fontWeight = FontWeight.Medium, fontSize = 15.sp)
                         Text("${fmtStamp(s.time)} · ${ok.size} 人 · 合计 ${ok.sumOf { it.delta }.signed()}" + if (s.resetId != null) " · 已开始新一轮" else "", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)

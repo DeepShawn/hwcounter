@@ -1,7 +1,8 @@
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlSelect
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import com.deepshawn.hwcounter.ui.liquid.IconButton
 import com.deepshawn.hwcounter.ui.liquid.OutlinedTextField
@@ -9,7 +10,6 @@ import com.deepshawn.hwcounter.ui.liquid.TextButton
 import com.deepshawn.hwcounter.ui.liquid.liquidSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -171,7 +171,7 @@ fun FormField(
                         innerTextField()
                     }
                     trailing?.invoke()
-                    if (password) Box(Modifier.size(44.dp).clip(CircleShape).clickable { show = !show }, contentAlignment = Alignment.Center) {
+                    if (password) Box(Modifier.size(44.dp).clip(CircleShape).controlClick { show = !show }, contentAlignment = Alignment.Center) {
                         Icon(if (show) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, if (show) "隐藏密码" else "显示密码",
                             tint = colors.onSurfaceVariantSummary, modifier = Modifier.size(22.dp))
                     }
@@ -197,7 +197,7 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     }
     Box(
         modifier.fillMaxWidth().height(52.dp).then(if (on) Modifier.pressScale() else Modifier).clip(RoundedCornerShape(16.dp))
-            .background(if (enabled) color else color.copy(alpha = 0.35f)).clickable(enabled = on, onClick = onClick),
+            .background(if (enabled) color else color.copy(alpha = 0.35f)).controlClick(enabled = on, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -316,7 +316,7 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
                                 }
                                 if (liquidOn()) TextButton("忘记密码？", recover, insideMargin = PaddingValues(horizontal = 12.dp))
                                 else Text("忘记密码？", fontSize = 13.sp, color = colors.primary,
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = recover).padding(horizontal = 6.dp, vertical = 2.dp))
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).controlClick(onClick = recover).padding(horizontal = 6.dp, vertical = 2.dp))
                             }
                             ErrorText(err)
                             BigButton("登录", ::login, enabled = account.isNotBlank() && pw.isNotEmpty(), busy = busy)
@@ -364,7 +364,7 @@ fun AuthScreen(vm: AppViewModel, initialMode: Int = 0) {
                 val changeMode = { mode = 1 - mode; err = "" }
                 if (liquidOn()) TextButton(label, changeMode, modifier = Modifier.padding(start = 8.dp))
                 else Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.primary,
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = changeMode).padding(horizontal = 6.dp, vertical = 4.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).controlClick(onClick = changeMode).padding(horizontal = 6.dp, vertical = 4.dp))
             }
         }
     }
@@ -385,7 +385,7 @@ private fun RoleCard(title: String, sub: String, icon: ImageVector, selected: Bo
     Column(
         modifier.heightIn(min = 104.dp).then(surface)
             .border(2.dp, if (selected) colors.primary else Color.Transparent, shape)
-            .then(if (liquidOn()) Modifier.selectable(selected, role = Role.RadioButton, onClick = onClick) else Modifier.clickable(onClick = onClick))
+            .then(if (liquidOn()) Modifier.controlSelect(selected, role = Role.RadioButton, onClick = onClick) else Modifier.controlClick(onClick = onClick))
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

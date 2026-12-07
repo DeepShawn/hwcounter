@@ -2,9 +2,10 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlLongClick
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,7 +52,6 @@ import com.deepshawn.hwcounter.data.leaderOf
 import com.deepshawn.hwcounter.data.signed
 import com.deepshawn.hwcounter.data.leaderPeriods
 import com.deepshawn.hwcounter.data.latestRecharges
-import androidx.compose.foundation.clickable
 import kotlin.math.roundToInt
 import com.deepshawn.hwcounter.data.studentStats
 import com.deepshawn.hwcounter.ui.LocalKit
@@ -228,7 +228,7 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
             Row(
                 Modifier.listCell(i, members.size)
                     .background(if (sel) colors.primary.copy(alpha = 0.10f) else Color.Transparent)
-                    .combinedClickable(
+                    .controlLongClick(
                         onClick = {
                             when {
                                 selecting -> selected = if (sel) selected - s.id else selected + s.id
@@ -314,7 +314,7 @@ fun GroupDetailScreen(vm: AppViewModel, data: AppData, name: String) {
                     HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                         Column(Modifier.padding(vertical = 6.dp)) {
                             (up.map { it to true } + down.map { it to false }).forEach { (p, good) ->
-                                Row(Modifier.fillMaxWidth().clickable { kit.nav.push(Route.StudentDetail(p.student.id)) }.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.fillMaxWidth().controlClick { kit.nav.push(Route.StudentDetail(p.student.id)) }.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                                     com.deepshawn.hwcounter.ui.components.LineIcon(if (good) "⭐" else "⚠️", if (good) Color(0xFFE8A400) else Color(0xFFE5384D), size = 16.dp); Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(p.student.name, fontWeight = FontWeight.Medium)

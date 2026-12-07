@@ -2,13 +2,13 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import com.deepshawn.hwcounter.ui.liquid.controlSurface
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -144,7 +144,7 @@ fun LazyListScope.attentionSections(c: SchoolClass, rules: ScoreRules, list: Lis
         val delta = if (w.size >= 2) r.index - w[w.size - 2] else 0.0
         val col = levelColor(r.level)
         Row(
-            Modifier.listCell(i, list.size).clickable { onOpen(r.student.id) }.padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.listCell(i, list.size).controlClick { onOpen(r.student.id) }.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("${i + 1}", Modifier.width(26.dp), fontWeight = FontWeight.Bold, color = if (i < 3 && r.level != Attention.Level.OK) col else colors.onSurfaceVariantSummary)
@@ -224,7 +224,7 @@ fun LazyListScope.creditSections(c: SchoolClass, list: List<com.deepshawn.hwcoun
         val delta = if (w.size >= 2 && r.hasData) r.index - w[w.size - 2] else 0.0
         val col = creditColor(r.level)
         Row(
-            Modifier.listCell(i, list.size).clickable { onOpen(r.student.id) }.padding(horizontal = 14.dp, vertical = 10.dp),
+            Modifier.listCell(i, list.size).controlClick { onOpen(r.student.id) }.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("${i + 1}", Modifier.width(26.dp), fontWeight = FontWeight.Bold, color = if (i < 3 && r.hasData) col else colors.onSurfaceVariantSummary)
@@ -376,7 +376,7 @@ fun PersonalReportScreen(vm: AppViewModel, data: AppData, studentId: String) {
         if (r.timeline.isNotEmpty()) group("作业足迹（最近 ${minOf(40, r.timeline.size)} 次，新 → 旧）", key = "tl") {
             FlowRow(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 r.timeline.take(40).forEach { (a, st) ->
-                    Box(Modifier.size(24.dp).controlSurface(RoundedCornerShape(6.dp), statusColor(st).copy(alpha = if (st == HwStatus.NONE) 0.25f else 0.9f)).clickable { kit.nav.push(Route.Assign(a.id)) }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(24.dp).controlSurface(RoundedCornerShape(6.dp), statusColor(st).copy(alpha = if (st == HwStatus.NONE) 0.25f else 0.9f)).controlClick { kit.nav.push(Route.Assign(a.id)) }, contentAlignment = Alignment.Center) {
                         Text(st.short, fontSize = 10.sp, color = Color.White)
                     }
                 }
@@ -428,7 +428,7 @@ fun PersonalReportScreen(vm: AppViewModel, data: AppData, studentId: String) {
                 val taken = r.exams.filter { it.pct != null }
                 if (taken.size >= 2) TrendLine(taken.map { it.pct!!.toFloat() }, taken.map { df.format(Date(it.exam.date)) }, taken.map { "${it.exam.title} ${pct(it.pct!!)} · 第 ${it.rank}/${it.of} 名 · 全班 ${pct(it.classAvgPct)}" }, Modifier.padding(16.dp), height = 110.dp)
                 r.exams.asReversed().forEach { e ->
-                    Row(Modifier.fillMaxWidth().clickable { kit.nav.push(Route.Exam(e.exam.id)) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().controlClick { kit.nav.push(Route.Exam(e.exam.id)) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${e.exam.subject} ${e.exam.title}".trim(), fontSize = 14.sp)
                             Text(df.format(Date(e.exam.date)) + " · 全班平均 ${pct(e.classAvgPct)}" + (e.z?.let { " · ${if (it >= 0) "高" else "低"}于平均 ${"%.1f".format(kotlin.math.abs(it))}σ" } ?: ""), fontSize = 11.sp, color = colors.onSurfaceVariantSummary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -468,7 +468,7 @@ fun PersonalReportScreen(vm: AppViewModel, data: AppData, studentId: String) {
             }
         }
         if (r.group.isNotBlank()) group("小组", key = "grp") {
-            Text("${r.group}（${r.groupSize} 人）" + (r.groupRank?.let { " · 小组交齐率排第 $it" } ?: "") + (r.groupAvgRate?.let { " · 小组交齐率 ${pct(it)}，本人 ${r.stats[0].text}" } ?: ""), fontSize = 13.sp, modifier = Modifier.padding(16.dp).clickable { kit.nav.push(Route.Group(r.group)) })
+            Text("${r.group}（${r.groupSize} 人）" + (r.groupRank?.let { " · 小组交齐率排第 $it" } ?: "") + (r.groupAvgRate?.let { " · 小组交齐率 ${pct(it)}，本人 ${r.stats[0].text}" } ?: ""), fontSize = 13.sp, modifier = Modifier.padding(16.dp).controlClick { kit.nav.push(Route.Group(r.group)) })
         }
     }
 

@@ -2,6 +2,9 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.liquidOn
+import com.deepshawn.hwcounter.ui.liquid.LgSearchField
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.net.Uri
@@ -14,7 +17,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -276,7 +278,8 @@ fun RecognizeScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String, uri
         item { RawTextPanel(results.flatMap { it.rawText }.distinct()) }
         item {
             SectionTitle("漏识别？点击手动补录", Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
-            OutlinedTextField(addQuery, { addQuery = it }, placeholder = { Text("搜索姓名/学号") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            if (liquidOn()) LgSearchField(addQuery, { addQuery = it }, "搜索姓名/学号", Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            else OutlinedTextField(addQuery, { addQuery = it }, placeholder = { Text("搜索姓名/学号") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
             Spacer(Modifier.height(8.dp))
             val rest = c.students.filter { it.id !in matchedIds && (addQuery.isBlank() || it.name.contains(addQuery) || it.no.contains(addQuery)) }
             FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -284,7 +287,7 @@ fun RecognizeScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String, uri
                     val already = (a.statuses[s.id] ?: HwStatus.NONE)
                     Box(
                         Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)
-                            .clickable { excluded -= s.id; if (allHits.none { it.studentId == s.id }) manual += s.id; kit.haptic() }
+                            .controlClick { excluded -= s.id; if (allHits.none { it.studentId == s.id }) manual += s.id; kit.haptic() }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     ) { Text(s.name + if (already != HwStatus.NONE) "·${already.short}" else "", fontSize = 13.sp) }
                 }
@@ -344,7 +347,7 @@ fun MatchChip(s: Student, tag: String, on: Boolean, onClick: () -> Unit) {
     Surface(
         shape = CircleShape,
         color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.clip(CircleShape).clickable { onClick() },
+        modifier = Modifier.clip(CircleShape).controlClick { onClick() },
     ) {
         Row(Modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(s.name, size = 26.dp)

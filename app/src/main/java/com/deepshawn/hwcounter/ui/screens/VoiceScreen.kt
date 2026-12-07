@@ -2,6 +2,7 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -12,7 +13,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -328,7 +328,7 @@ private fun MicPanel(listening: Boolean, state: VoiceListener.State, partial: St
             }
             Box(
                 Modifier.size(104.dp).clip(CircleShape).background(if (listening) gradientBrush() else androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.surfaceVariant))
-                    .clickable { onToggle() },
+                    .controlClick { onToggle() },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(if (listening) Icons.Filled.Mic else Icons.Filled.MicOff, null, Modifier.size(48.dp), tint = if (listening) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)

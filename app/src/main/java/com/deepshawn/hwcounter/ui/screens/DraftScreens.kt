@@ -2,6 +2,7 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlLongClick
 import com.deepshawn.hwcounter.ui.liquid.CalendarNumberField
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -9,7 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -263,7 +263,7 @@ fun DraftScreen(vm: AppViewModel, data: AppData, draftId: String) {
                     Column(Modifier.weight(1f)) {
                         Text("草稿 · 只保存在本机 · ${if (d.isNew) "新作业" else "已有作业"}", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
                         Text(d.title.ifBlank { "未命名作业" }, color = Color.White, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.combinedClickable(onClick = { edit = true }))
+                            modifier = Modifier.controlLongClick(onClick = { edit = true }))
                         Text("${d.subject} · ${c.name} · 编辑于 ${fmtEdited(d.updatedAt)}", color = Color.White.copy(alpha = 0.8f), fontSize = 11.sp)
                     }
                 }
@@ -403,7 +403,7 @@ private fun DraftStudentCard(s: Student, st: HwStatus, changed: Boolean, comment
         shape = MaterialTheme.shapes.medium,
         color = if (st == HwStatus.NONE) MaterialTheme.colorScheme.surfaceContainerLowest else statusContainer(st),
         border = if (st == HwStatus.NONE) BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant) else null,
-        modifier = modifier.combinedClickable(onClick = onTap, onLongClick = onLong),
+        modifier = modifier.controlLongClick(onClick = onTap, onLongClick = onLong),
     ) {
         Column(Modifier.padding(8.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Avatar(s.name, size = 38.dp)

@@ -335,7 +335,8 @@ fun App(vm: AppViewModel, data: AppData) {
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    SnackbarHost(snack) { GlassSnackbar(it) }
+                    if (ui.native) com.deepshawn.hwcounter.ui.liquid.LiquidNoticeHost(snack)
+                    else SnackbarHost(snack) { GlassSnackbar(it) }
                     if (readOnly && nav.current !is Route.Auth && nav.current !is Route.TradeOrder) { val mem = vm.sync.isMember; PreviewBanner(mem) { if (mem) nav.tab(Route.Stats) else nav.push(Route.Auth()) } }
                     if (topLevel) GlassTabBar(
                         tabs = tabs.filter { !(readOnly && it.route == Route.Students) },

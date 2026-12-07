@@ -1,7 +1,7 @@
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -61,7 +61,7 @@ fun LazyListScope.groupSections(c: SchoolClass, rules: ScoreRules, r: GroupAnaly
     item(key = "grp-board-title") { SmallTitle("小组对抗排名 · 综合分（交齐 50% · 少扣分 25% · 优秀 15% · 考试 10%）") }
     itemsIndexed(r.teams, key = { _, t -> "grp-" + t.name }) { i, t ->
         val colors = MiuixTheme.colorScheme
-        Row(Modifier.listCell(i, r.teams.size).clickable { onGroup(t.name) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.listCell(i, r.teams.size).controlClick { onGroup(t.name) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(30.dp)) { if (t.rank <= 3) com.deepshawn.hwcounter.ui.components.LineIcon("🏅", listOf(Color(0xFFE8A400), Color(0xFF9AA4B2), Color(0xFFC07A3A))[t.rank - 1], size = 20.dp) else Text("${t.rank}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = colors.onSurfaceVariantSummary) }
             Box(Modifier.size(10.dp).clip(CircleShape).background(colorOf.getValue(t.name)))
             Spacer(Modifier.width(8.dp))
@@ -85,7 +85,7 @@ fun LazyListScope.groupSections(c: SchoolClass, rules: ScoreRules, r: GroupAnaly
         val colors = MiuixTheme.colorScheme
         Column(Modifier.padding(vertical = 6.dp)) {
             r.periods.last().standings.forEach { st ->
-                Row(Modifier.fillMaxWidth().clickable { onGroup(st.group) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().controlClick { onGroup(st.group) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("第 ${st.rank} 名", Modifier.width(60.dp), fontWeight = FontWeight.SemiBold, color = colors.onSurfaceVariantSummary, fontSize = 13.sp)
                     Box(Modifier.size(10.dp).clip(CircleShape).background(colorOf[st.group] ?: colors.primary)); Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
@@ -156,7 +156,7 @@ fun LazyListScope.groupSections(c: SchoolClass, rules: ScoreRules, r: GroupAnaly
             r.progress.forEach { p ->
                 val shownIdx = (p.index * 100).roundToInt()
                 val up = shownIdx >= 2; val down = shownIdx <= -2
-                Row(Modifier.fillMaxWidth().clickable { onGroup(p.group) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().controlClick { onGroup(p.group) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     com.deepshawn.hwcounter.ui.components.LineIcon(if (up) "📈" else if (down) "📉" else "➖", if (up) Color(0xFF16A34A) else if (down) Color(0xFFE5384D) else colors.onSurfaceVariantSummary, size = 18.dp)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
@@ -224,7 +224,7 @@ fun LazyListScope.groupSections(c: SchoolClass, rules: ScoreRules, r: GroupAnaly
         Column(Modifier.padding(vertical = 6.dp)) {
             if (!rules.leader.enabled) Text("组长奖惩已关闭（设置 → 作业计分 → 组长奖惩）", fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(16.dp))
             else leaders.sortedByDescending { it.leaderPoints }.forEach { t ->
-                Row(Modifier.fillMaxWidth().clickable { onGroup(t.name) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().controlClick { onGroup(t.name) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("${t.leader!!.name} · ${t.name}", fontWeight = FontWeight.Medium)
                         Text("${t.leaderPeriods} 段 · 全部作业人均扣分 ${t.deductPerCapita.fmt()}", fontSize = 11.5.sp, color = colors.onSurfaceVariantSummary)

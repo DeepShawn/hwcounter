@@ -2,11 +2,11 @@
 
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.ui.liquid.controlClick
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
+import com.deepshawn.hwcounter.ui.liquid.LgStepper
 import com.deepshawn.hwcounter.ui.liquid.FilledTonalButton
 import androidx.compose.material3.Icon
 import com.deepshawn.hwcounter.ui.liquid.IconButton
@@ -167,7 +168,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                 item(key = "accounts") {
                     val st by vm.sync.state.collectAsState()
                     if (st.email != null && st.member == null) Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                        top.yukonga.miuix.kmp.basic.Card {
+                        com.deepshawn.hwcounter.ui.liquid.Card {
                             SuperArrow(title = "用户与邀请码", summary = "生成一次性邀请码、管理用户、发放模拟币（炒股模拟）", onClick = { kit.nav.push(com.deepshawn.hwcounter.ui.Route.Accounts) })
                         }
                     }
@@ -554,7 +555,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                         Text("学号最少位数：${s.minIdLength}", fontSize = 15.sp)
                         Spacer(Modifier.height(8.dp))
                         val change: (Float) -> Unit = { v -> vm.updateSettings { it.copy(minIdLength = v.roundToInt()) } }
-                        if (liquidOn()) Slider(s.minIdLength.toFloat(), change, valueRange = 2f..10f, steps = 7)
+                        if (liquidOn()) Slider(s.minIdLength.toFloat(), change, valueRange = 2f..10f, steps = 7, label = "学号最少位数")
                         else top.yukonga.miuix.kmp.basic.Slider(s.minIdLength.toFloat(), change, valueRange = 2f..10f, steps = 7)
                     }
                     SuperSwitch(checked = s.fuzzy, onCheckedChange = { v -> vm.updateSettings { it.copy(fuzzy = v) } }, title = "模糊匹配", summary = "允许 1 位误识（唯一匹配时才采纳）")
@@ -650,7 +651,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                                 Modifier.width(80.dp).clip(RoundedCornerShape(16.dp))
                                     .background(MiuixTheme.colorScheme.surfaceContainer)
                                     .then(if (sel) Modifier.border(2.dp, MiuixTheme.colorScheme.primary, RoundedCornerShape(16.dp)) else Modifier)
-                                    .clickable { vm.updateSettings { it.copy(theme = p.key) }; kit.haptic() }
+                                    .controlClick { vm.updateSettings { it.copy(theme = p.key) }; kit.haptic() }
                                     .padding(8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
@@ -866,14 +867,16 @@ private fun RuleRow(label: String, value: Double, step: Double = 0.5, onChange: 
     var text by remember(value) { mutableStateOf(value.fmt()) }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f))
-        OutlinedButton(onClick = { onChange(value - step) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), modifier = Modifier.size(40.dp)) { Text("−") }
+        val liquid = liquidOn()
+        if (!liquid) OutlinedButton(onClick = { onChange(value - step) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), modifier = Modifier.size(40.dp)) { Text("−") }
         OutlinedTextField(
             text, { t -> text = t; t.toDoubleOrNull()?.takeIf { !t.endsWith(".") }?.let(onChange) },
             singleLine = true, modifier = Modifier.width(80.dp).padding(horizontal = 6.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
         )
-        OutlinedButton(onClick = { onChange(value + step) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), modifier = Modifier.size(40.dp)) { Text("+") }
+        if (liquid) LgStepper({ onChange(value - step) }, { onChange(value + step) })
+        else OutlinedButton(onClick = { onChange(value + step) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), modifier = Modifier.size(40.dp)) { Text("+") }
     }
 }
 

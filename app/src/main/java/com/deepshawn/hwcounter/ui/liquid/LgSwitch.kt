@@ -103,8 +103,8 @@ internal fun LgSwitch(
             val topLeft = Offset(center - width / 2, (size.height - height) / 2)
             val thumb = Size(width, height)
             val pill = CornerRadius(height / 2)
-            drawRoundRect(Color.Black.copy(alpha = 0.14f), topLeft + Offset(0f, 2.dp.toPx()), thumb, pill)
-            val tint = if (prefs.glassOn) 1f - 0.80f * raised else 1f
+            if (!prefs.lowPerf) drawRoundRect(Color.Black.copy(alpha = 0.14f), topLeft + Offset(0f, 3.dp.toPx()), thumb, pill)
+            val tint = if (prefs.glassOn) 1f - 0.92f * raised else 1f
             drawRoundRect(Color.White.copy(alpha = tint), topLeft, thumb, pill)
             drawRoundRect(Color.White.copy(alpha = 0.64f), topLeft, thumb, pill, style = Stroke(0.8.dp.toPx()))
         }
