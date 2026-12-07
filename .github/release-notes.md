@@ -1,5 +1,13 @@
 ## 作业通 {{TAG}}
 
+### v2.33.0 Android 原生 LiquidUI 控件更新
+
+- 在「设置 → 主题与显示 → 原生 LiquidUI 样式」切换外观。原生 LiquidUI 模式更新了配色、玻璃折射和弹簧动效，升级沿用设备上已保存的外观选择。
+- 从主页面到深层页面和弹层，按钮、输入与搜索框、开关、步进器、滑条、菜单和日期控件统一使用新版实现。覆盖登录、模拟买卖、作业登记、识别和积分重置。
+- 横向拖动可调节滑条，纵向滑动继续滚动页面。长菜单支持滚动，底部面板可从拖动条下拉关闭。
+- Android 8.0 及以上的 64 位 ARM 设备可下载本页的 APK，已安装正式版也可在应用内检查更新。
+- [iPad 安装包](https://github.com/DeepShawn/hwcounter/releases/tag/v2.29.0) · [Windows 安装包](https://github.com/DeepShawn/hwcounter/releases/tag/v2.27.0) · [打开网页版](https://deepshawn.github.io/hwcounter/)
+
 ### v2.32.1 Android 惩戒强度选择器改版
 
 - 惩戒强度改成居中显示当前档位，下面是这一档的预设名（点它可排列预设），右上角 ↺ 回到 Medium。
