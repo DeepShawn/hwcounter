@@ -10,16 +10,20 @@ private struct ScoreValueRequest: Identifiable {
     let id = newId()
     let classId: String?
     let studentIds: [String]
+    var startMode = 0
+    var startsToday = false
 }
 
 struct ScoresView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.liquidAppearance) private var appearance
     @State private var scoreRequest: ScoreRequest? = nil
     @State private var selecting = false
     @State private var selected: Set<String> = []
     @State private var exportURL: URL? = nil
     @State private var scoreValueRequest: ScoreValueRequest? = nil
     @State private var showRecharges = false
+    @State private var showReset = false
     @AppStorage("scoresSortByNo") private var byNumber = false
 
     var body: some View {
@@ -29,16 +33,13 @@ struct ScoresView: View {
                 let stats = byNumber ? ranked.sorted { compareStudentNumbers($0.student.no, $1.student.no) < 0 } : ranked
                 let ranks = Dictionary(uniqueKeysWithValues: ranked.enumerated().map { ($0.element.id, $0.offset + 1) })
                 let picked = c.students.filter { selected.contains($0.id) }
-                List {
+                AppList {
                     Section {
                         podium(Array(ranked.prefix(3)))
                         Text("基准分：\(fmtNum(store.data.rules.initial))").font(.caption).foregroundStyle(.secondary)
                     }
                     Section {
-                        Picker("积分排序", selection: $byNumber) {
-                            Text("按积分").tag(false)
-                            Text("按学号").tag(true)
-                        }.pickerStyle(.segmented)
+                        AppSegmented("积分排序", selection: $byNumber, options: [(false, "按积分"), (true, "按学号")])
                     }
                     Section(selecting ? "点击学生选择或取消" : byNumber ? "学号升序（行首为积分名次）" : "排行（点学生加减分）") {
                         ForEach(Array(stats.enumerated()), id: \.element.id) { i, st in
@@ -47,8 +48,8 @@ struct ScoresView: View {
                                     if selected.contains(st.id) { selected.remove(st.id) } else { selected.insert(st.id) }
                                 } else { scoreRequest = ScoreRequest(classId: c.id, studentIds: [st.id]) }
                             } label: { row(ranks[st.id] ?? i + 1, st) }
-                            .buttonStyle(.plain)
-                            .listRowBackground(selecting && selected.contains(st.id) ? Color.accentColor.opacity(0.12) : Color(uiColor: .secondarySystemGroupedBackground))
+                            .appButton(.row)
+                            .listRowBackground(selecting && selected.contains(st.id) ? Color.accentColor.opacity(0.12) : appearance.enabled ? appearance.panel : Color(uiColor: .secondarySystemGroupedBackground))
                             .accessibilityValue(selecting ? (selected.contains(st.id) ? "已选" : "未选") : fmtNum(st.score))
                         }
                     }
@@ -58,9 +59,9 @@ struct ScoresView: View {
                         HStack {
                             if !store.readOnly {
                                 Button(selecting ? "退出多选" : "多选") { selecting.toggle(); selected.removeAll() }
-                                Menu {
+                                AppMenu {
                                     Button("修改基准分") { scoreValueRequest = ScoreValueRequest(classId: nil, studentIds: []) }
-                                    Button("全班积分重置") { scoreValueRequest = ScoreValueRequest(classId: c.id, studentIds: c.students.map(\.id)) }
+                                    Button("积分重置") { showReset = true }
                                         .disabled(selecting)
                                     Button("重置记录（\(c.recharges.count)）") { showRecharges = true }
                                         .disabled(c.recharges.isEmpty)
@@ -83,19 +84,21 @@ struct ScoresView: View {
                             Button {
                                 scoreRequest = ScoreRequest(classId: c.id, studentIds: picked.map(\.id))
                             } label: { Text("批量加减分").frame(maxWidth: .infinity) }
-                            .buttonStyle(.borderedProminent)
+                            .appButton(.filled)
                             .disabled(picked.isEmpty)
                             Button("积分重置") { scoreValueRequest = ScoreValueRequest(classId: c.id, studentIds: picked.map(\.id)) }
                                 .disabled(picked.isEmpty)
                         }
-                        .padding().background(.regularMaterial)
+                        .padding().appBarSurface()
                     }
                 }
             } else {
                 EmptyHint(emoji: "⭐️", title: "还没有学生", detail: "导入名单后，交作业情况会自动换算成积分")
             }
         }
+        .liquidPage()
         .navigationTitle("积分")
+        .navigationDestination(isPresented: $showReset) { PointsResetView() }
         .sheet(item: $scoreRequest) { request in
             let students = store.data.classes.first(where: { $0.id == request.classId })?.students.filter { request.studentIds.contains($0.id) } ?? []
             ScoreSheet(students: students, classId: request.classId) { cancelSelection() }
@@ -105,7 +108,7 @@ struct ScoresView: View {
             ScoreValueSheet(request: request, initial: store.data.rules.initial) { cancelSelection() }
         }
         .sheet(isPresented: $showRecharges) { RechargeHistorySheet() }
-        .onChange(of: store.data.currentClass?.id) { _ in cancelSelection(); scoreRequest = nil; scoreValueRequest = nil }
+        .onChange(of: store.data.currentClass?.id) { _ in cancelSelection(); scoreRequest = nil; scoreValueRequest = nil; showReset = false }
         .onChange(of: store.readOnly) { _ in cancelSelection(); scoreRequest = nil; scoreValueRequest = nil }
     }
 
@@ -144,6 +147,186 @@ struct ScoresView: View {
     }
 }
 
+private struct PointsResetView: View {
+    @EnvironmentObject private var store: Store
+    @State private var timing = ResetTiming.today
+    @State private var request: ScoreValueRequest?
+    @State private var history = false
+    @State private var editingSchedule = false
+
+    private enum ResetTiming: Int, CaseIterable {
+        case today, assignment, monthly
+
+        var label: String { ["从今天", "按作业或日期", "每月"][rawValue] }
+        var action: String { ["立即重置", "选择作业或日期", "设置每月重置"][rawValue] }
+    }
+
+    var body: some View {
+        AppForm {
+            if let classroom = store.data.currentClass {
+                let schedule = classroom.autoReset.flatMap { $0.enabled ? $0 : nil }
+                let target = schedule?.target ?? store.data.rules.initial
+                Section("本轮积分") {
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        round(classroom, schedule: schedule, date: context.date)
+                    }
+                }
+                Section {
+                    EffortRail(title: "重置方式", labels: ResetTiming.allCases.map(\.label), index: Binding(
+                        get: { timing.rawValue }, set: { if let mode = ResetTiming(rawValue: $0) { timing = mode } }
+                    ))
+                    Text(detail(target: target, schedule: schedule)).font(.callout).foregroundStyle(.secondary)
+                    if !store.readOnly {
+                        Button(timing.action) { choose(classroom) }
+                            .appButton(.filled)
+                            .disabled(timing != .monthly && classroom.students.isEmpty)
+                    }
+                } header: {
+                    Text("重置方式")
+                } footer: {
+                    Text("作业状态、加减分、未交次数和备注保留。可在重置记录中撤销。")
+                }
+                Section("重置记录") {
+                    let recent = classroom.recharges.sorted { ($0.start, $0.time) > ($1.start, $1.time) }.prefix(4)
+                    if recent.isEmpty { Text("还没有重置记录").foregroundStyle(.secondary) }
+                    ForEach(Array(recent)) { reset in
+                        Button { history = true } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("重置为 \(fmtNum(reset.target)) 分" + (reset.id.hasPrefix("auto-") ? " · 每月定期" : ""))
+                                Text("\(reset.startLabel) · \(reset.studentIds.count) 人").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }.appButton(.row)
+                    }
+                    if !recent.isEmpty { Button("查看全部 \(classroom.recharges.count) 次") { history = true } }
+                }
+            }
+        }
+        .navigationTitle("积分重置")
+        .sheet(item: $request) { request in
+            let reset = store.data.currentClass?.autoReset
+            ScoreValueSheet(request: request, initial: reset?.enabled == true ? reset?.target ?? store.data.rules.initial : store.data.rules.initial) {}
+        }
+        .sheet(isPresented: $history) { RechargeHistorySheet() }
+        .sheet(isPresented: $editingSchedule) {
+            if let classroom = store.data.currentClass {
+                MonthlyResetSheet(classroom: classroom, initial: store.data.rules.initial)
+            }
+        }
+    }
+
+    private func choose(_ classroom: SchoolClass) {
+        guard !store.readOnly else { return }
+        if timing == .monthly {
+            editingSchedule = true
+        } else {
+            let mode = classroom.assignments.isEmpty ? 2 : 1
+            request = ScoreValueRequest(classId: classroom.id, studentIds: classroom.students.map(\.id),
+                                        startMode: timing == .today ? 0 : mode, startsToday: timing == .today)
+        }
+    }
+
+    private func detail(target: Double, schedule: AutoReset?) -> String {
+        switch timing {
+        case .today: "从今天 0 点起重新计分，全班起始分为 \(fmtNum(target)) 分。"
+        case .assignment: "从指定作业（含）或某天 0 点起重新计分，可先预览分数。"
+        case .monthly:
+            if let schedule { "每月 \(schedule.day) 日 0 点将全班重置为 \(fmtNum(schedule.target)) 分。" }
+            else { "每月指定日期 0 点自动重置全班积分。" }
+        }
+    }
+
+    private func round(_ classroom: SchoolClass, schedule: AutoReset?, date: Date) -> some View {
+        let now = Int64(date.timeIntervalSince1970 * 1000)
+        let last = classroom.recharges.filter { $0.studentIds.count * 2 >= max(1, classroom.students.count) && $0.start <= now }
+            .max { ($0.start, $0.time) < ($1.start, $1.time) }
+        let start = last?.start ?? classroom.assignments.map(\.createdAt).min() ?? schedule?.since ?? now
+        let startDate = Date(timeIntervalSince1970: Double(start) / 1000)
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: date)
+        let elapsed = calendar.dateComponents([.day], from: calendar.startOfDay(for: startDate), to: today).day ?? 0
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Text("已进行 \(max(0, elapsed) + 1) 天").font(.headline)
+                Spacer()
+                if let last { Text("起始分 \(fmtNum(last.target))").foregroundStyle(.secondary) }
+            }
+            if let schedule, let next = schedule.next(after: now, calendar: calendar) {
+                let nextDate = Date(timeIntervalSince1970: Double(next) / 1000)
+                let remaining = calendar.dateComponents([.day], from: today, to: calendar.startOfDay(for: nextDate)).day ?? 0
+                let progress = min(1, max(0, Double(now - start) / Double(max(1, next - start))))
+                ProgressView(value: progress).tint(progress >= 0.85 ? Color.red : Color.accentColor)
+                    .accessibilityLabel("本轮积分进度")
+                Text("\(remaining) 天后重置 · \(fmtDate(nextDate)) 0:00 · \(fmtNum(schedule.target)) 分")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                Text("未开启每月重置").font(.callout).foregroundStyle(.secondary)
+            }
+            Text("从 \(fmtDate(startDate)) 起").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 5)
+    }
+}
+
+private struct MonthlyResetSheet: View {
+    @EnvironmentObject private var store: Store
+    @Environment(\.dismiss) private var dismiss
+    let classId: String
+    @State private var enabled: Bool
+    @State private var target: String
+    @State private var day: Int
+    @State private var note: String
+
+    init(classroom: SchoolClass, initial: Double) {
+        classId = classroom.id
+        let schedule = classroom.autoReset
+        _enabled = State(initialValue: schedule?.enabled ?? false)
+        _target = State(initialValue: fmtNum(schedule?.target ?? initial))
+        _day = State(initialValue: min(28, max(1, schedule?.day ?? 1)))
+        _note = State(initialValue: schedule?.note ?? "每月定期重置")
+    }
+
+    var body: some View {
+        let value = Double(target.trimmingCharacters(in: .whitespacesAndNewlines))
+        NavigationStack {
+            AppForm {
+                Section {
+                    Toggle("开启每月重置", isOn: $enabled)
+                    if enabled {
+                        AppStepper("每月 \(day) 日", value: $day, in: 1...28)
+                        TextField("重置分数", text: $target).keyboardType(.numbersAndPunctuation).appRoundedField()
+                        TextField("备注", text: $note).appRoundedField()
+                    }
+                }
+                Section {
+                    Button("保存计划") {
+                        guard !store.readOnly, store.data.classes.contains(where: { $0.id == classId }) else { return }
+                        let message = note.trimmingCharacters(in: .whitespacesAndNewlines)
+                        store.updateClass(classId) { classroom in
+                            let previous = classroom.autoReset
+                            var schedule = AutoReset(enabled: enabled, target: value ?? previous?.target ?? store.data.rules.initial,
+                                                     day: day, note: message.isEmpty ? "每月定期重置" : message)
+                            if let previous {
+                                schedule.skipped = previous.skipped
+                                if previous.enabled && enabled && previous.day == day { schedule.since = previous.since }
+                            }
+                            classroom.autoReset = schedule
+                        }
+                        store.applyAutoResets()
+                        store.say(enabled ? "已设置每月 \(day) 日重置" : "已关闭每月定期重置")
+                        dismiss()
+                    }
+                    .appButton(.filled)
+                    .disabled(store.readOnly || (enabled && value?.isFinite != true))
+                }
+            }
+            .navigationTitle("每月定期重置")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
 private struct ScoreValueSheet: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var dismiss
@@ -154,10 +337,12 @@ private struct ScoreValueSheet: View {
     @State private var startMode = 0
     @State private var startAssignment = ""
     @State private var startDay = Calendar.current.startOfDay(for: Date())
+    @State private var preview: [SchoolClass.Stat] = []
 
     init(request: ScoreValueRequest, initial: Double, onSaved: @escaping () -> Void) {
         self.request = request; self.onSaved = onSaved
         _text = State(initialValue: fmtNum(initial))
+        _startMode = State(initialValue: request.startMode)
     }
 
     var body: some View {
@@ -165,44 +350,58 @@ private struct ScoreValueSheet: View {
         let targets = store.data.classes.first(where: { $0.id == request.classId })?.students.filter { request.studentIds.contains($0.id) } ?? []
         let value = Double(text.trimmingCharacters(in: .whitespacesAndNewlines))
         NavigationStack {
-            Form {
+            AppForm {
                 Section {
-                    Text(editingBase ? "适用于所有班级。只修改计分基准，历史加减分继续计入，未交次数和记录保留。" : "只重置积分：把当前积分设为重置分数，并留下一条重置记录。原有加减分流水、作业状态、备注和未交次数全部保留，仍可查看；之后的新作业与加减分在重置分数上继续累计。可在“重置记录”中撤销。")
+                    Text(editingBase ? "适用于所有班级。历史加减分继续计入。" : "作业与加减分从所选时间起按新的基准分累计。重置记录可以撤销。")
                         .font(.callout).foregroundStyle(.secondary)
                     TextField(editingBase ? "基准分" : "重置为", text: $text)
                         .keyboardType(.numbersAndPunctuation)
                     if !editingBase { TextField("备注（可选，如：期中重新计分）", text: $note) }
                 }
-                if !editingBase, let cls = store.data.classes.first(where: { $0.id == request.classId }) {
+                if request.startsToday {
+                    Text("今天 0 点起，全班重新计分").foregroundStyle(.secondary)
+                } else if !editingBase, let cls = store.data.classes.first(where: { $0.id == request.classId }) {
                     let assigns = cls.assignments.sorted { $0.createdAt > $1.createdAt }
                     Section("从什么时候起重新计分") {
-                        Picker("生效时间", selection: $startMode) {
-                            Text("立即").tag(0)
-                            Text("从某次作业起").tag(1)
-                            Text("从某一天起").tag(2)
-                        }.pickerStyle(.segmented)
+                        AppSegmented("生效时间", selection: $startMode,
+                                     options: [(0, "立即")] + (assigns.isEmpty ? [] : [(1, "从某次作业起")]) + [(2, "从某一天起")])
                         if startMode == 1 {
-                            Picker("选择作业（含该作业）", selection: $startAssignment) {
-                                ForEach(assigns) { a in Text("\(fmtDate(a.date)) \(a.subject) \(a.title)").tag(a.id) }
-                            }
-                            .onAppear { if startAssignment.isEmpty { startAssignment = assigns.first?.id ?? "" } }
+                            AppChoices("选择作业（含该作业）", selection: $startAssignment,
+                                       options: assigns.map { ($0.id, "\(fmtDate($0.date)) \($0.subject) \($0.title)") })
                         } else if startMode == 2 {
-                            DatePicker("选择日期（当天 0 点起）", selection: $startDay, displayedComponents: .date)
+                            AppDateField("选择日期（当天 0 点起）", selection: $startDay, displayedComponents: .date)
                         }
                     }
                 }
                 if !editingBase {
                     Section("已选 \(targets.count) 人") { Text(targets.map { "\($0.no) \($0.name)" }.joined(separator: "、")) }
+                    Section {
+                        Button("预览重置后的积分") {
+                            guard let value, value.isFinite,
+                                  let classroom = store.data.classes.first(where: { $0.id == request.classId }), canReset(classroom) else { return }
+                            let ids = Set(targets.map(\.id))
+                            let rules = store.data.rules
+                            preview = classroom.recharging(rules, ids: Array(ids), target: value, note: note,
+                                                           effectiveAt: effectiveDay, assignmentId: selectedAssignment)
+                                .stats(rules).filter { ids.contains($0.id) }
+                        }.appButton(.glass)
+                            .disabled(value?.isFinite != true || targets.isEmpty || !validTiming)
+                    }
+                    if !preview.isEmpty {
+                        Section("重置后") {
+                            ForEach(preview) { row in
+                                HStack { Text(row.student.name); Spacer(); Text(fmtNum(row.score)).monospacedDigit() }
+                            }
+                        }
+                    }
                 }
                 Section {
                     Button(editingBase ? "保存" : "确认重置") {
                         guard !store.readOnly, let value, value.isFinite else { return }
                         if let classId = request.classId {
-                            guard !targets.isEmpty else { return }
-                            let day = Int64(Calendar.current.startOfDay(for: startDay).timeIntervalSince1970 * 1000)
+                            guard !targets.isEmpty, let classroom = store.data.classes.first(where: { $0.id == classId }), canReset(classroom) else { return }
                             store.rechargeScores(targets.map(\.id), target: value, note: note, classId: classId,
-                                                 effectiveAt: startMode == 2 ? day : nil,
-                                                 assignmentId: startMode == 1 && !startAssignment.isEmpty ? startAssignment : nil)
+                                                 effectiveAt: effectiveDay, assignmentId: selectedAssignment)
                             store.say("已为 \(targets.count) 人重置为 \(fmtNum(value)) 分，历史记录已保留")
                         } else {
                             store.update { var rules = $0.rules; rules.initial = value; $0.rules = rules }
@@ -210,13 +409,42 @@ private struct ScoreValueSheet: View {
                         }
                         onSaved(); dismiss()
                     }
-                    .disabled(store.readOnly || value?.isFinite != true || (!editingBase && targets.isEmpty) || (!editingBase && startMode == 1 && startAssignment.isEmpty))
+                    .appButton(.filled)
+                    .disabled(store.readOnly || value?.isFinite != true || (!editingBase && (targets.isEmpty || !validTiming)))
                 }
             }
-            .navigationTitle(editingBase ? "修改基准分" : "积分重置")
+            .navigationTitle(editingBase ? "修改基准分" : request.startsToday ? "从今天开始重置" : "积分重置")
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
         }
         .presentationDetents([.medium, .large])
+        .onChange(of: text) { _ in preview = [] }
+        .onChange(of: startMode) { _ in preview = [] }
+        .onChange(of: startAssignment) { _ in preview = [] }
+        .onChange(of: startDay) { _ in preview = [] }
+        .onChange(of: store.data.currentClass?.assignments.map(\.id)) { _ in selectAvailableAssignment() }
+        .onAppear { selectAvailableAssignment() }
+    }
+
+    private var selectedAssignment: String? { startMode == 1 ? startAssignment : nil }
+    private var validTiming: Bool { startMode != 1 || !startAssignment.isEmpty }
+
+    private var effectiveDay: Int64? {
+        guard startMode == 2 || request.startsToday else { return nil }
+        let date = request.startsToday ? Date() : startDay
+        return Int64(Calendar.current.startOfDay(for: date).timeIntervalSince1970 * 1000)
+    }
+
+    private func canReset(_ classroom: SchoolClass) -> Bool {
+        guard let selectedAssignment else { return true }
+        return classroom.assignments.contains { $0.id == selectedAssignment }
+    }
+
+    private func selectAvailableAssignment() {
+        let assignments = store.data.classes.first(where: { $0.id == request.classId })?.assignments ?? []
+        if !assignments.contains(where: { $0.id == startAssignment }) {
+            startAssignment = assignments.max(by: { $0.createdAt < $1.createdAt })?.id ?? ""
+        }
+        if assignments.isEmpty && startMode == 1 { startMode = 2 }
     }
 }
 
@@ -233,7 +461,7 @@ struct ScoreSheet: View {
     var body: some View {
         let entries = (store.data.classes.first(where: { $0.id == classId })?.scores ?? []).filter { students.count == 1 && $0.studentId == students.first?.id }.sorted { $0.time > $1.time }
         NavigationStack {
-            Form {
+            AppForm {
                 if students.count > 1 {
                     Section("已选 \(students.count) 人（每人应用相同分值）") {
                         Text(students.map { "\($0.no) \($0.name)" }.joined(separator: "、"))
@@ -244,16 +472,16 @@ struct ScoreSheet: View {
                         HStack {
                             ForEach([-2.0, -1, 1, 2, 5], id: \.self) { d in
                                 Button(signed(d)) { delta = d }
-                                    .buttonStyle(.bordered)
+                                    .appButton(.glass)
                                     .tint(delta == d ? (d > 0 ? Color.green : Color.red) : Color.gray)
                             }
                         }
-                        Stepper("分值：\(signed(delta))", value: $delta, in: -20...20, step: 0.5)
+                        AppStepper("分值 \(signed(delta))", value: $delta, in: -20...20, step: 0.5)
                         TextField("原因", text: $reason)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {
                                 ForEach(store.data.quickReasons, id: \.self) { r in
-                                    Button(r) { reason = r }.buttonStyle(.bordered).font(.caption)
+                                    Button(r) { reason = r }.appButton(.glass).font(.caption)
                                 }
                             }
                         }
@@ -265,7 +493,7 @@ struct ScoreSheet: View {
                             onSaved()
                             dismiss()
                         } label: { Text("确定 \(signed(delta))").frame(maxWidth: .infinity) }
-                        .buttonStyle(.borderedProminent)
+                        .appButton(.filled)
                         .disabled(delta == 0 || students.isEmpty)
                     }
                 }
@@ -298,7 +526,7 @@ private struct RechargeHistorySheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            AppList {
                 if let c = store.data.currentClass {
                     let names = Dictionary(uniqueKeysWithValues: c.students.map { ($0.id, $0.name) })
                     if c.recharges.isEmpty { Text("暂无重置记录").foregroundStyle(.secondary) }

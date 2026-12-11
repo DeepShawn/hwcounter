@@ -26,7 +26,7 @@ struct ScheduleSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 Section("快捷") {
                     HStack {
                         Button("45 分钟后") { at = Date().addingTimeInterval(45 * 60) }
@@ -34,9 +34,9 @@ struct ScheduleSheet: View {
                         Button("今晚 20:00") { at = clock(20, 0, Calendar.current.component(.hour, from: Date()) >= 20) }
                         Button("明早 7:00") { at = clock(7, 0, true) }
                     }
-                    .buttonStyle(.bordered)
+                    .appButton(.glass)
                 }
-                DatePicker("上传时间", selection: $at, in: Date()..., displayedComponents: [.date, .hourAndMinute])
+                AppDateField("上传时间", selection: $at, earliest: Date(), displayedComponents: [.date, .hourAndMinute])
                 Text("到时间自动写进作业并上传到云端。需要 App 开着（可以在后台短暂运行）；如果到点时 App 没开，下次打开会立即上传。").font(.caption).foregroundStyle(.secondary)
                 if initial != nil { Button("取消定时上传", role: .destructive) { onSave(nil); dismiss() } }
             }
@@ -103,7 +103,7 @@ struct DraftDetailView: View {
                     Ring(value: t.rate, color: .purple, line: 10).frame(width: 88, height: 88)
                     VStack(alignment: .leading, spacing: 6) {
                         Text("草稿 · 只保存在本机 · \(d.isNew ? "新作业" : "已有作业") · \(c.name)").font(.caption).foregroundStyle(.secondary)
-                        Button { editing = true } label: { Text(d.title.isEmpty ? "未命名作业" : d.title).font(.title2.bold()) }.buttonStyle(.plain)
+                        Button { editing = true } label: { Text(d.title.isEmpty ? "未命名作业" : d.title).font(.title2.bold()) }.appButton(.row)
                         Text("已交 \(t.handedIn) / 应交 \(t.expected) · 未交 \(t.count(.MISSING)) · 未登记 \(t.count(.NONE)) · 改动 \(changed.count) 人").font(.callout).foregroundStyle(.secondary)
                         Text(d.scheduledAt.map { "将在 \(fmtTime($0)) 自动上传" } ?? "还没上传：云端和其它设备暂时看不到这些登记").font(.callout)
                     }
@@ -112,8 +112,8 @@ struct DraftDetailView: View {
                 .padding(18)
                 .background(Color.purple.opacity(0.1), in: RoundedRectangle(cornerRadius: 22))
                 HStack {
-                    Button { if store.uploadDrafts([d.id]) > 0 { dismiss() } } label: { Label("上传到云端", systemImage: "icloud.and.arrow.up") }.buttonStyle(.borderedProminent)
-                    Button { schedule = true } label: { Label(d.scheduledAt == nil ? "定时上传" : "改时间", systemImage: "alarm") }.buttonStyle(.bordered)
+                    Button { if store.uploadDrafts([d.id]) > 0 { dismiss() } } label: { Label("上传到云端", systemImage: "icloud.and.arrow.up") }.appButton(.filled)
+                    Button { schedule = true } label: { Label(d.scheduledAt == nil ? "定时上传" : "改时间", systemImage: "alarm") }.appButton(.glass)
                 }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
@@ -127,7 +127,7 @@ struct DraftDetailView: View {
                 }
                 typedBar(d, c)
                 HStack {
-                    if c.seating != nil { Toggle(isOn: $seatMode) { Label("座位表", systemImage: "rectangle.grid.3x2") }.toggleStyle(.button) }
+                    if c.seating != nil { Toggle(isOn: $seatMode) { Label("座位表", systemImage: "rectangle.grid.3x2") }.appToggleButton() }
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             ForEach(Array(["全部", "未登记", "未交", "已交", "改动"].enumerated()), id: \.offset) { i, l in
@@ -155,24 +155,31 @@ struct DraftDetailView: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack {
                                 Text("未入座").font(.caption).foregroundStyle(.secondary)
-                                ForEach(unseated) { st in Button("\(st.name) · \(d.status(st.id).label)") { toggle(d, st) }.buttonStyle(.bordered) }
+                                ForEach(unseated) { st in Button("\(st.name) · \(d.status(st.id).label)") { toggle(d, st) }.appButton(.glass) }
                             }
                         }
                     }
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 12) {
                         ForEach(list) { st in
-                            StudentTile(st: st, status: d.status(st.id), comment: d.comments[st.id])
-                                .overlay(alignment: .topLeading) { if changed.contains(st.id) { Image(systemName: "pencil").font(.caption2).foregroundStyle(Color.accentColor).padding(6) } }
-                                .onTapGesture { toggle(d, st) }
-                                .contextMenu { ForEach(HwStatus.allCases) { s in Button("\(s.label)") { store.setDraftStatus(d.id, [st.id], s) } } }
-                                .onLongPressGesture { picked = st }
+                            Button { toggle(d, st) } label: {
+                                StudentTile(st: st, status: d.status(st.id), comment: d.comments[st.id])
+                                    .overlay(alignment: .topLeading) {
+                                        if changed.contains(st.id) { Image(systemName: "pencil").font(.caption2).foregroundStyle(Color.accentColor).padding(6) }
+                                    }
+                            }
+                            .appButton(.row)
+                            .contextMenu {
+                                ForEach(HwStatus.allCases) { s in Button("\(s.label)") { store.setDraftStatus(d.id, [st.id], s) } }
+                                Button("编辑备注") { picked = st }
+                            }
                         }
                     }
                 }
             }
             .padding()
         }
+        .liquidPage()
         .navigationTitle("草稿")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
@@ -203,18 +210,18 @@ struct DraftDetailView: View {
                 TextField("输入拼音首字母登记：zjy lzh wf（也可写学号、姓名）", text: $typed)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .onSubmit { submitTyped(d, c) }
-                Picker("登记为", selection: $typedAs) { ForEach(regStatuses) { st in Text(st.label).tag(st) } }.pickerStyle(.menu)
-                Button("登记") { submitTyped(d, c) }.buttonStyle(.borderedProminent).disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
+                AppChoices("登记为", selection: $typedAs, options: regStatuses.map { ($0, $0.label) })
+                Button("登记") { submitTyped(d, c) }.appButton(.filled).disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             .padding(10)
-            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            .appSurface(radius: 14)
             ForEach(ambiguous) { m in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
                         Text("“\(m.heard)”是谁？").font(.caption)
                         ForEach(m.ids, id: \.self) { id in
                             if let st = c.students.first(where: { $0.id == id }) {
-                                Button("\(st.name) \(st.no)") { store.setDraftStatus(d.id, [id], typedAs); ambiguous.removeAll { $0.id == m.id } }.buttonStyle(.bordered)
+                                Button("\(st.name) \(st.no)") { store.setDraftStatus(d.id, [id], typedAs); ambiguous.removeAll { $0.id == m.id } }.appButton(.glass)
                             }
                         }
                     }
@@ -247,11 +254,11 @@ struct DraftInfoSheet: View {
     @State private var subject = ""
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 TextField("作业名称", text: $title)
                 Section("科目") {
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack { ForEach(store.data.subjects, id: \.self) { s in Button(s) { subject = s }.buttonStyle(.bordered).tint(subject == s ? .accentColor : .gray) } }
+                        HStack { ForEach(store.data.subjects, id: \.self) { s in Button(s) { subject = s }.appButton(.glass).tint(subject == s ? .accentColor : .gray) } }
                     }
                 }
             }
@@ -276,7 +283,7 @@ struct DraftStudentSheet: View {
         let d = store.drafts.first { $0.id == draftId }
         let cur = d?.status(student.id) ?? .NONE
         NavigationStack {
-            Form {
+            AppForm {
                 Section("草稿里的状态") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 10) {
                         ForEach(HwStatus.allCases) { s in
@@ -284,7 +291,7 @@ struct DraftStudentSheet: View {
                                 VStack { Image(systemName: lineSymbol(s.emoji)).font(.title2).foregroundStyle(s.color); Text(s.label).font(.caption) }
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
                                     .background(s == cur ? s.color.opacity(0.25) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
-                            }.buttonStyle(.plain)
+                            }.appButton(.row)
                         }
                     }
                     if let d, !d.isNew { Text("云端现在：\((HwStatus(rawValue: d.baseStatuses[student.id] ?? "") ?? .NONE).label)").font(.caption).foregroundStyle(.secondary) }
@@ -308,7 +315,7 @@ struct DraftListView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            AppList {
                 if store.drafts.isEmpty {
                     EmptyHint(emoji: "📭", title: "没有草稿", detail: "布置作业时打开“先存为草稿”，或在作业页点“草稿登记”，也可以用“统计表识别”导入")
                 }
@@ -379,6 +386,7 @@ struct StatTableView: View {
             Group {
                 if let c = cls { content(c) } else { EmptyHint(emoji: "🏫", title: "还没有班级", detail: "先建立班级、导入名单") }
             }
+            .liquidPage()
             .navigationTitle("统计表识别")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
@@ -396,15 +404,15 @@ struct StatTableView: View {
                     Text("拍照（登记表、点名册）、Excel（.xlsx）、CSV，或直接粘贴表格。每行一个同学（姓名或学号），后面是标记：").font(.callout)
                     Text("✓ √ 交 1 → 已交 · 优 A ★ → 优秀 · 迟 补 → 迟交 · × X 未交 缺 0 → 未交 · ○ 假 病 → 请假 · 空白 → 未登记。拍照时手写的勾、叉、圈按格子里的笔迹认。多列（多次作业）时可以选用哪一列。").font(.caption).foregroundStyle(.secondary)
                     HStack {
-                        PhotosPicker(selection: $item, matching: .images) { Label("相册", systemImage: "photo") }.buttonStyle(.borderedProminent)
-                        if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { showCamera = true } label: { Label("拍照", systemImage: "camera") }.buttonStyle(.bordered) }
-                        Button { importing = true } label: { Label("Excel / CSV", systemImage: "doc") }.buttonStyle(.bordered)
-                        Button { pasting = true } label: { Label("粘贴", systemImage: "doc.on.clipboard") }.buttonStyle(.bordered)
+                        PhotosPicker(selection: $item, matching: .images) { Label("相册", systemImage: "photo") }.appButton(.filled)
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) { Button { showCamera = true } label: { Label("拍照", systemImage: "camera") }.appButton(.glass) }
+                        Button { importing = true } label: { Label("Excel / CSV", systemImage: "doc") }.appButton(.glass)
+                        Button { pasting = true } label: { Label("粘贴", systemImage: "doc.on.clipboard") }.appButton(.glass)
                     }
                     if busy { HStack { ProgressView(); Text("正在识别照片…").font(.callout) } }
                 }
                 .padding(16)
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                .appSurface(radius: 18)
                 if let r = res {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("\(src) · 认出 \(r.rows.count) 人\(r.unmatched.isEmpty ? "" : " · \(r.unmatched.count) 行没对上名单")").font(.caption).foregroundStyle(.secondary)
@@ -424,18 +432,18 @@ struct StatTableView: View {
                             }
                         }
                         HStack {
-                            Button { share = Xlsx.file("\(header)_统计名单", Xlsx.statListSheets(c, title: header, subject: "", date: Date(), statuses: st)).map { ShareFile(url: $0) } } label: { Label("导出统计名单", systemImage: "square.and.arrow.up") }.buttonStyle(.bordered)
+                            Button { share = Xlsx.file("\(header)_统计名单", Xlsx.statListSheets(c, title: header, subject: "", date: Date(), statuses: st)).map { ShareFile(url: $0) } } label: { Label("导出统计名单", systemImage: "square.and.arrow.up") }.appButton(.glass)
                             if let tg = target {
-                                Button("写入这份草稿") { store.editDraft(tg.id) { $0.statuses.merge(st) { _, n in n } }; store.say("已导入 \(st.count) 人到草稿"); dismiss() }.buttonStyle(.borderedProminent)
+                                Button("写入这份草稿") { store.editDraft(tg.id) { $0.statuses.merge(st) { _, n in n } }; store.say("已导入 \(st.count) 人到草稿"); dismiss() }.appButton(.filled)
                             } else {
                                 if r.columns.count > 1 {
                                     Button("每列各存一份草稿") {
                                         store.addDrafts(r.columns.enumerated().map { k, cc in StatTable.newDraft(c, nil, title: cc.header.hasPrefix("第") && cc.header.hasSuffix("列") ? "\(fmtDate(Date())) 作业 \(k + 1)" : cc.header, statuses: StatTable.columnStatuses(r, k)) })
                                         store.say("已存为 \(r.columns.count) 份草稿，在草稿箱里查看"); dismiss()
-                                    }.buttonStyle(.bordered)
+                                    }.appButton(.glass)
                                 }
-                                if !c.assignments.isEmpty { Button("写入已有作业") { intoPick = c.assignments.sorted { $0.createdAt > $1.createdAt }.first?.id }.buttonStyle(.bordered) }
-                                Button("存为新作业草稿") { saveTitle = header.isEmpty || (header.hasPrefix("第") && header.hasSuffix("列")) ? "\(fmtDate(Date())) 作业" : header; saveSubject = store.data.subjects.first ?? "" }.buttonStyle(.borderedProminent)
+                                if !c.assignments.isEmpty { Button("写入已有作业") { intoPick = c.assignments.sorted { $0.createdAt > $1.createdAt }.first?.id }.appButton(.glass) }
+                                Button("存为新作业草稿") { saveTitle = header.isEmpty || (header.hasPrefix("第") && header.hasSuffix("列")) ? "\(fmtDate(Date())) 作业" : header; saveSubject = store.data.subjects.first ?? "" }.appButton(.filled)
                             }
                         }
                     }
@@ -451,12 +459,12 @@ struct StatTableView: View {
                                     Text(s.no + (inTable.contains(s.id) ? "" : " · 表里没有")).font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Menu {
+                                AppMenu {
                                     ForEach(HwStatus.allCases) { x in Button("\(x.label)") { if x == .NONE { st.removeValue(forKey: s.id) } else { st[s.id] = x.rawValue } } }
                                 } label: { Text("\(k.label)").font(.callout.bold()).foregroundStyle(k.color) }
                             }
                             .padding(10)
-                            .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+                            .appSurface(radius: 12)
                         }
                     }
                     if !r.unmatched.isEmpty {
@@ -491,7 +499,7 @@ struct StatTableView: View {
             NavigationStack {
                 VStack(alignment: .leading) {
                     Text("从 Excel / WPS / 在线表格里选中整张表复制，粘贴到这里").font(.callout).foregroundStyle(.secondary)
-                    TextEditor(text: $pasteText).font(.body.monospaced()).border(Color.secondary.opacity(0.3))
+                    TextEditor(text: $pasteText).liquidEditor().font(.body.monospaced()).border(Color.secondary.opacity(0.3))
                 }
                 .padding()
                 .navigationTitle("粘贴统计表")
@@ -503,11 +511,11 @@ struct StatTableView: View {
         }
         .sheet(isPresented: Binding(get: { saveTitle != nil }, set: { if !$0 { saveTitle = nil } })) {
             NavigationStack {
-                Form {
+                AppForm {
                     TextField("作业名称", text: Binding(get: { saveTitle ?? "" }, set: { saveTitle = $0 }))
                     Section("科目") {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack { ForEach(store.data.subjects, id: \.self) { s in Button(s) { saveSubject = s }.buttonStyle(.bordered).tint(saveSubject == s ? .accentColor : .gray) } }
+                            HStack { ForEach(store.data.subjects, id: \.self) { s in Button(s) { saveSubject = s }.appButton(.glass).tint(saveSubject == s ? .accentColor : .gray) } }
                         }
                     }
                 }
@@ -528,13 +536,15 @@ struct StatTableView: View {
         }
         .sheet(isPresented: Binding(get: { intoPick != nil }, set: { if !$0 { intoPick = nil } })) {
             NavigationStack {
-                List(c.assignments.sorted { $0.createdAt > $1.createdAt }) { a in
-                    Button {
-                        intoPick = nil
-                        if let ex = store.drafts.first(where: { $0.assignmentId == a.id }) { store.editDraft(ex.id) { $0.statuses.merge(st) { _, n in n } }; dismiss(); onDraft?(ex.id) }
-                        else { let d = StatTable.newDraft(c, a, statuses: st); store.addDraft(d); dismiss(); onDraft?(d.id) }
-                        store.say("已写入“\(a.title)”的草稿，确认后再上传")
-                    } label: { Text("\(fmtDate(a.date)) \(a.subject) \(a.title)") }
+                AppList {
+                    ForEach(c.assignments.sorted { $0.createdAt > $1.createdAt }) { a in
+                        Button {
+                            intoPick = nil
+                            if let ex = store.drafts.first(where: { $0.assignmentId == a.id }) { store.editDraft(ex.id) { $0.statuses.merge(st) { _, n in n } }; dismiss(); onDraft?(ex.id) }
+                            else { let d = StatTable.newDraft(c, a, statuses: st); store.addDraft(d); dismiss(); onDraft?(d.id) }
+                            store.say("已写入“\(a.title)”的草稿，确认后再上传")
+                        } label: { Text("\(fmtDate(a.date)) \(a.subject) \(a.title)") }
+                    }
                 }
                 .navigationTitle("写入哪次作业（先存为草稿）")
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { intoPick = nil } } }

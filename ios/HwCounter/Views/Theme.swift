@@ -40,24 +40,27 @@ struct Ring: View {
     var value: Double
     var color: Color
     var line: CGFloat = 6
+    var showsPercentage = true
     var body: some View {
         ZStack {
             Circle().stroke(color.opacity(0.15), lineWidth: line)
             Circle().trim(from: 0, to: max(0.001, min(1, value)))
                 .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text("\(Int((value * 100).rounded()))%").font(.system(size: 11, weight: .bold, design: .rounded))
+            if showsPercentage { Text("\(Int((value * 100).rounded()))%").font(.system(size: 11, weight: .bold, design: .rounded)) }
         }
     }
 }
 
 struct Chip: View {
+    @Environment(\.liquidAppearance) private var appearance
     var text: String
     var color: Color
     var body: some View {
         Text(text).font(.caption.weight(.semibold))
             .padding(.horizontal, 8).padding(.vertical, 4)
             .background(color.opacity(0.15), in: Capsule())
+            .overlay { if appearance.enabled { Capsule().strokeBorder(color.opacity(0.29), lineWidth: 1) } }
             .foregroundStyle(color)
     }
 }
@@ -77,10 +80,10 @@ struct PreviewBanner: View {
             }
             Spacer()
             // 登录入口默认隐藏：设置页底部的作业通图标连续点三下才显示
-            if loginUnlocked && !store.isMember { Button("登录", action: onLogin).buttonStyle(.borderedProminent) }
+            if loginUnlocked && !store.isMember { Button("登录", action: onLogin).appButton(.filled) }
         }
         .padding(12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+        .appBarSurface(radius: 16, fallback: .ultraThin)
         .padding(.horizontal).padding(.bottom, 8)
     }
 }

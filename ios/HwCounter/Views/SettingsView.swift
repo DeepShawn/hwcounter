@@ -1,9 +1,43 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum SettingsSection: String, CaseIterable, Identifiable {
+    case appearance, scoring, recognition, account, data, help
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .appearance: "主题与显示"
+        case .scoring: "计分规则"
+        case .recognition: "语音登记"
+        case .account: "云端同步"
+        case .data: "数据"
+        case .help: "帮助与关于"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .appearance: "paintpalette"
+        case .scoring: "slider.horizontal.3"
+        case .recognition: "mic"
+        case .account: "icloud"
+        case .data: "externaldrive"
+        case .help: "questionmark.circle"
+        }
+    }
+}
+
 struct SettingsView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.liquidAppearance) private var appearance
     @AppStorage("onboarded") private var onboarded = false
+    @AppStorage(LiquidPreferences.enabled) private var liquidEnabled = false
+    @AppStorage(LiquidPreferences.glass) private var liquidGlass = true
+    @AppStorage(LiquidPreferences.motion) private var liquidMotion = false
+    @AppStorage(LiquidPreferences.lowPerformance) private var liquidLowPerformance = false
+    @AppStorage(LiquidPreferences.darkMode) private var darkMode = 0
     /// 登录入口默认隐藏：底部的作业通图标连续点三下才显示（只存本机）；已登录时总是显示，方便退出
     @AppStorage(Store.loginUnlockedKey) private var loginUnlocked = false
     @State private var logoTip = ""
@@ -14,167 +48,202 @@ struct SettingsView: View {
     @State private var restoring: HistoryItem? = nil
     @State private var changingPw = false
     @State private var backupURL: URL? = nil
+    private let section: SettingsSection?
+
+    init(section: SettingsSection? = nil) { self.section = section }
 
     var body: some View {
-        Form {
-            if store.sync.email != nil || loginUnlocked { cloudSection }
-            Section("主题") {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
-                    ForEach(Palette.all) { p in
-                        Button { store.setSetting { $0.theme = p.id } } label: {
-                            Text(p.name).font(.callout.bold()).foregroundStyle(.white)
-                                .frame(maxWidth: .infinity).padding(.vertical, 12)
-                                .background(p.gradient, in: RoundedRectangle(cornerRadius: 12))
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary, lineWidth: store.data.theme == p.id ? 3 : 0))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .padding(.vertical, 4)
-            }
-            Section("计分规则") {
-                ruleRow("初始分", \.initial)
-                ruleRow("已交", \.submitted)
-                ruleRow("优秀", \.excellent)
-                ruleRow("迟交", \.late)
-                if !store.data.rules.escalation.enabled { ruleRow("未交", \.missing) }
-                ruleRow("请假", \.leave)
-                Toggle(isOn: Binding(get: { store.data.rules.streakBonus.enabled }, set: { v in store.setSetting { d in var r = d.rules; r.streakBonus.enabled = v; d.rules = r } })) {
-                    VStack(alignment: .leading) {
-                        Text("连续交满后每次加分")
-                        Text("本轮连续按时交满 \(store.data.rules.streakBonus.after) 次后，之后每连续交一次 +\(fmtNum(store.data.rules.streakBonus.bonus))；请假不打断，未交、迟交打断；每次积分重置后重新计").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Toggle(isOn: Binding(get: { store.data.rules.roundPoints }, set: { v in store.setSetting { d in var r = d.rules; r.roundPoints = v; d.rules = r } })) {
-                    VStack(alignment: .leading) {
-                        Text("积分取整")
-                        Text("最终显示的积分：正分向上取整、负分向下取整；单笔加减分保留原值").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Toggle(isOn: Binding(get: { store.data.rules.escalation.enabled }, set: { v in store.setSetting { d in var r = d.rules; r.escalation.enabled = v; d.rules = r } })) {
-                    VStack(alignment: .leading) {
-                        Text("连续未交自动扣分")
-                        Text("\(store.data.rules.escalation.describe())；请假不打断，交过一次就重新算；本轮累计超过 \(store.data.rules.escalation.heavyAfter) 次后底数变为 \(fmtNum(store.data.rules.escalation.heavyBase))；每次积分重置后重新开始").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                if store.data.rules.escalation.enabled {
-                    let e = store.data.rules.escalation
-                    Picker("扣分方式", selection: escBinding(\.mode)) {
-                        Text("① 正常加倍（\(MissingEscalationAmount.seq(e.base, 1))）").tag(1)
-                        Text("② 第 2 次起加倍（\(MissingEscalationAmount.seq(e.base, 2))）").tag(2)
-                        Text("③ 分段倍率（在 ① 或 ② 上分段乘倍率）").tag(3)
-                    }
-                    if e.mode == 3 {
-                        Picker("分段基于", selection: escBinding(\.tierBase)) {
-                            Text("① 正常加倍").tag(1)
-                            Text("② 第 2 次起加倍").tag(2)
-                        }
-                        Picker("分段按", selection: escBinding(\.tierBy)) {
-                            Text("连续未交次数").tag("streak")
-                            Text("本轮累计未交次数").tag("total")
-                        }
-                        let tiers = e.tiers.sorted { $0.from < $1.from }
-                        ForEach(Array(tiers.enumerated()), id: \.offset) { i, t in
-                            HStack {
-                                Stepper("第 \(i + 1) 段：从第 \(t.from) 次起", value: Binding(get: { t.from }, set: { v in
-                                    guard v >= 1, !tiers.enumerated().contains(where: { $0.offset != i && $0.element.from == v }) else { return }
-                                    setTiers(tiers.enumerated().map { $0.offset == i ? EscalationTier(from: v, factor: t.factor) : $0.element })
-                                }), in: 1...50)
-                                Stepper("×\(fmtNum(t.factor))", value: Binding(get: { t.factor }, set: { v in
-                                    setTiers(tiers.enumerated().map { $0.offset == i ? EscalationTier(from: t.from, factor: v) : $0.element })
-                                }), in: 0...20, step: 0.5).frame(maxWidth: 170)
-                                if tiers.count > 1 {
-                                    Button(role: .destructive) { setTiers(tiers.enumerated().filter { $0.offset != i }.map { $0.element }) } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
-                                }
-                            }
-                        }
-                        HStack {
-                            Button("添加一段") { let last = tiers.last; setTiers(tiers + [EscalationTier(from: (last?.from ?? 0) + 2, factor: (last?.factor ?? 1) + 0.5)]) }
-                            Spacer()
-                            Button("恢复默认分段") { setTiers(MissingEscalation.defaultTiers) }
-                        }.buttonStyle(.borderless)
-                        Text("当前：\(e.tiersText())；连续未交依次扣 \(e.sample(nil, 6))；分段倍率乘完后再按单次上限封顶").font(.caption).foregroundStyle(.secondary)
-                    }
-                    Stepper("底数（第 1\(e.shape == 1 ? "" : "、2") 次扣）\(fmtNum(e.base))", value: escBinding(\.base), in: 1...10, step: 0.5)
-                    Stepper("累计超过 \(e.heavyAfter) 次后加重", value: escBinding(\.heavyAfter), in: 1...50)
-                    Stepper("加重后的底数 \(fmtNum(e.heavyBase))", value: escBinding(\.heavyBase), in: 1...10, step: 0.5)
-                    Stepper("单次最多扣 \(e.cap > 0 ? fmtNum(e.cap) : "不限")", value: escBinding(\.cap), in: 0...200, step: 1)
-                    Toggle(isOn: escBinding(\.gapBalance)) {
-                        VStack(alignment: .leading) {
-                            Text("间断未交平衡")
-                            Text(e.gapBalance ? "隔几次不交一次也会逐次加重：次数取连续未交次数和最近 \(e.gapWindow) 次作业里的未交次数中较大的（请假、未登记不算），间断未交最多按第 \(e.gapMax) 次算" : "已关闭：只看连续未交，交过一次就从第 1 次重新算").font(.caption).foregroundStyle(.secondary)
+        Group {
+            if appearance.enabled && section == nil {
+                AppList {
+                    ForEach(SettingsSection.allCases.filter { $0 != .account || showAccount }) { destination in
+                        NavigationLink { SettingsView(section: destination) } label: {
+                            Label(destination.title, systemImage: destination.icon)
                         }
                     }
-                    if e.gapBalance {
-                        Stepper("看最近 \(e.gapWindow) 次作业", value: escBinding(\.gapWindow), in: 2...30)
-                        Stepper("间断最多按第 \(e.gapMax) 次算", value: escBinding(\.gapMax), in: 1...20)
+                }
+            } else {
+                AppForm {
+                    if includes(.account) && showAccount { cloudSection }
+                    if includes(.appearance) { appearanceSection }
+                    if includes(.scoring) { scoreSection }
+                    if includes(.recognition) { voiceSection }
+                    if includes(.help) {
+                        Section("帮助") {
+                            Button { onboarded = false } label: { Label("重新查看新手引导", systemImage: "questionmark.circle") }
+                        }
                     }
+                    if includes(.data) { dataSection }
+                    if includes(.help) { Section { aboutRow } }
                 }
-                Toggle(isOn: Binding(get: { store.data.rules.review.enabled }, set: { v in store.setSetting { d in var r = d.rules; r.review.enabled = v; d.rules = r } })) {
-                    VStack(alignment: .leading) {
-                        Text("作业复审")
-                        Text("老师复审不合格：记一次未交（参与连续 / 累计未交），这一次扣分 ×\(fmtNum(store.data.rules.review.multiplier))；没有复审的默认合格").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                if store.data.rules.review.enabled {
-                    Stepper("复审不合格扣分倍数 ×\(fmtNum(store.data.rules.review.multiplier))", value: Binding(get: { store.data.rules.review.multiplier }, set: { v in store.setSetting { d in var r = d.rules; r.review.multiplier = v; d.rules = r } }), in: 1...5, step: 0.5)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("信誉分加减分")
-                    Text("信誉分 0–100，越优秀越高：交齐 25%、按时 15%、优秀 10%、连续交 10%、诚信（复审、抄袭）20%、进步 5%、考试 15%；小组信誉分为组员平均").font(.caption).foregroundStyle(.secondary)
-                }
-                Picker("个人信誉分", selection: creditBinding(\.personal)) { ForEach(CreditRules.modes.map { $0.0 }, id: \.self) { m in Text(CreditRules.label(m)).tag(m) } }
-                Picker("小组信誉分", selection: creditBinding(\.group)) { ForEach(CreditRules.modes.map { $0.0 }, id: \.self) { m in Text(CreditRules.label(m)).tag(m) } }
-                if store.data.rules.credit.active {
-                    Picker("结算周期", selection: creditBinding(\.period)) {
-                        Text("每次作业").tag("assignment"); Text("每天").tag("day"); Text("每周").tag("week"); Text("每月").tag("month")
-                    }
-                    Text("\(store.data.rules.credit.bandsText)，其余 0；只加不扣：扣分的段记 0；只扣不加：加分的段记 0；修改后历史积分自动重算（分档可在安卓上调整）").font(.caption).foregroundStyle(.secondary)
-                }
-                Toggle(isOn: Binding(get: { store.data.rules.plagiarism.enabled }, set: { v in store.setSetting { d in var r = d.rules; r.plagiarism.enabled = v; d.rules = r } })) {
-                    VStack(alignment: .leading) {
-                        Text("抄袭处罚")
-                        Text(store.data.rules.plagiarism.text + "；在作业里长按同学选「抄袭」，侧边栏「抄袭关系」看关系图").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                if store.data.rules.plagiarism.enabled {
-                    Stepper("抄袭扣分倍数 ×\(fmtNum(store.data.rules.plagiarism.multiplier))", value: Binding(get: { store.data.rules.plagiarism.multiplier }, set: { v in store.setSetting { d in var r = d.rules; r.plagiarism.multiplier = v; d.rules = r } }), in: 1...5, step: 0.5)
-                    Toggle("累犯逐次加重（每轮重新计次）", isOn: Binding(get: { store.data.rules.plagiarism.escalate }, set: { v in store.setSetting { d in var r = d.rules; r.plagiarism.escalate = v; d.rules = r } }))
-                    if store.data.rules.plagiarism.escalate {
-                        Stepper("累犯最多再乘 ×\(store.data.rules.plagiarism.maxTimes)", value: Binding(get: { store.data.rules.plagiarism.maxTimes }, set: { v in store.setSetting { d in var r = d.rules; r.plagiarism.maxTimes = v; d.rules = r } }), in: 1...10)
-                    }
-                }
-            }
-            .disabled(store.readOnly)
-            Section("语音登记") {
-                Picker("模糊程度", selection: Binding(get: { store.data.voiceFuzzy }, set: { v in store.setSetting { $0.voiceFuzzy = v } })) {
-                    Text("严格").tag(0); Text("标准").tag(1); Text("宽松").tag(2)
-                }
-                .pickerStyle(.segmented)
-                Toggle(isOn: Binding(get: { store.data.voiceInitials }, set: { v in store.setSetting { $0.voiceInitials = v } })) {
-                    VStack(alignment: .leading) {
-                        Text("拼音首字母匹配")
-                        Text("首字母一致即登记，如 张锦宇 = ZJY；可直接念字母“Z J Y”，连着念几个人也行").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Section("帮助") {
-                Button { onboarded = false } label: { Label("重新查看新手引导", systemImage: "questionmark.circle") }
-            }
-            Section("数据") {
-                Button { backupURL = writeBackup() } label: { Label("备份全部数据（JSON，与安卓/网页通用）", systemImage: "externaldrive") }
-                if let c = store.data.currentClass {
-                    Button { backupURL = Exporter.classCSV(c, store.data.rules) } label: { Label("导出本班统计表（CSV）", systemImage: "tablecells") }
-                }
-            }
-            Section {
-                aboutRow
             }
         }
-        .navigationTitle("设置")
+        .navigationTitle(section?.title ?? "设置")
         .sheet(item: Binding(get: { backupURL.map { ShareFile(url: $0) } }, set: { backupURL = $0?.url })) { f in ShareSheet(items: [f.url]) }
         .sheet(isPresented: $changingPw) { ChangePasswordSheet() }
         .sheet(isPresented: Binding(get: { history != nil }, set: { if !$0 { history = nil } })) { historySheet }
+    }
+
+    private var showAccount: Bool { store.sync.email != nil || loginUnlocked }
+    private func includes(_ page: SettingsSection) -> Bool { section == nil || section == page }
+
+    private var appearanceSection: some View {
+        Section(SettingsSection.appearance.title) {
+            Toggle("原生 LiquidUI 样式", isOn: $liquidEnabled)
+            if liquidEnabled {
+                Toggle("毛玻璃效果", isOn: $liquidGlass).disabled(liquidLowPerformance)
+                Toggle("LiquidUI 动效", isOn: $liquidMotion).disabled(liquidLowPerformance)
+                Toggle("低性能模式", isOn: $liquidLowPerformance)
+                AppSegmented("显示模式", selection: $darkMode, options: [(0, "跟随系统"), (1, "浅色"), (2, "深色")])
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
+                ForEach(Palette.all) { p in
+                    Button { store.setSetting { $0.theme = p.id } } label: {
+                        Text(p.name).font(.callout.bold()).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity).padding(.vertical, 12)
+                            .background(p.gradient, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary, lineWidth: store.data.theme == p.id ? 3 : 0))
+                    }
+                    .appButton(.row)
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private var scoreSection: some View {
+        Section("计分规则") {
+            if !store.readOnly {
+                NavigationLink { HomeworkIntensityView() } label: { Label("惩戒强度", systemImage: "slider.horizontal.below.rectangle") }
+            }
+            ruleRow("初始分", \.initial)
+            ruleRow("已交", \.submitted)
+            ruleRow("优秀", \.excellent)
+            ruleRow("迟交", \.late)
+            if !store.data.rules.escalation.enabled { ruleRow("未交", \.missing) }
+            ruleRow("请假", \.leave)
+            Toggle(isOn: Binding(get: { store.data.rules.streakBonus.enabled }, set: { v in store.setSetting { d in var r = d.rules; r.streakBonus.enabled = v; d.rules = r } })) {
+                VStack(alignment: .leading) {
+                    Text("连续交满后每次加分")
+                    Text("本轮连续按时交满 \(store.data.rules.streakBonus.after) 次后，之后每连续交一次 +\(fmtNum(store.data.rules.streakBonus.bonus))；请假不打断，未交、迟交打断；每次积分重置后重新计").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Toggle(isOn: Binding(get: { store.data.rules.roundPoints }, set: { v in store.setSetting { d in var r = d.rules; r.roundPoints = v; d.rules = r } })) {
+                VStack(alignment: .leading) {
+                    Text("积分取整")
+                    Text("最终显示的积分：正分向上取整、负分向下取整；单笔加减分保留原值").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            Toggle(isOn: Binding(get: { store.data.rules.escalation.enabled }, set: { v in store.setSetting { d in var r = d.rules; r.escalation.enabled = v; d.rules = r } })) {
+                VStack(alignment: .leading) {
+                    Text("连续未交自动扣分")
+                    Text("\(store.data.rules.escalation.describe())；请假不打断，交过一次就重新算；本轮累计超过 \(store.data.rules.escalation.heavyAfter) 次后底数变为 \(fmtNum(store.data.rules.escalation.heavyBase))；每次积分重置后重新开始").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if store.data.rules.escalation.enabled {
+                let e = store.data.rules.escalation
+                AppChoices("扣分方式", selection: escBinding(\.mode), options: [
+                    (1, "① 正常加倍（\(MissingEscalationAmount.seq(e.base, 1))）"),
+                    (2, "② 第 2 次起加倍（\(MissingEscalationAmount.seq(e.base, 2))）"),
+                    (3, "③ 分段倍率（在 ① 或 ② 上分段乘倍率）")
+                ])
+                if e.mode == 3 {
+                    AppChoices("分段基于", selection: escBinding(\.tierBase), options: [(1, "① 正常加倍"), (2, "② 第 2 次起加倍")])
+                    AppChoices("分段按", selection: escBinding(\.tierBy), options: [("streak", "连续未交次数"), ("total", "本轮累计未交次数")])
+                    let tiers = e.tiers.sorted { $0.from < $1.from }
+                    ForEach(Array(tiers.enumerated()), id: \.offset) { i, t in
+                        HStack {
+                            AppStepper("第 \(i + 1) 段：从第 \(t.from) 次起", value: Binding(get: { t.from }, set: { v in
+                                guard v >= 1, !tiers.enumerated().contains(where: { $0.offset != i && $0.element.from == v }) else { return }
+                                setTiers(tiers.enumerated().map { $0.offset == i ? EscalationTier(from: v, factor: t.factor) : $0.element })
+                            }), in: 1...50)
+                            AppStepper("×\(fmtNum(t.factor))", value: Binding(get: { t.factor }, set: { v in
+                                setTiers(tiers.enumerated().map { $0.offset == i ? EscalationTier(from: t.from, factor: v) : $0.element })
+                            }), in: 0...20, step: 0.5).frame(maxWidth: 170)
+                            if tiers.count > 1 {
+                                Button(role: .destructive) { setTiers(tiers.enumerated().filter { $0.offset != i }.map { $0.element }) } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
+                            }
+                        }
+                    }
+                    HStack {
+                        Button("添加一段") { let last = tiers.last; setTiers(tiers + [EscalationTier(from: (last?.from ?? 0) + 2, factor: (last?.factor ?? 1) + 0.5)]) }
+                        Spacer()
+                        Button("恢复默认分段") { setTiers(MissingEscalation.defaultTiers) }
+                    }.buttonStyle(.borderless)
+                    Text("当前：\(e.tiersText())；连续未交依次扣 \(e.sample(nil, 6))；分段倍率乘完后再按单次上限封顶").font(.caption).foregroundStyle(.secondary)
+                }
+                AppStepper("底数（第 1\(e.shape == 1 ? "" : "、2") 次扣）\(fmtNum(e.base))", value: escBinding(\.base), in: 1...10, step: 0.5)
+                AppStepper("累计超过 \(e.heavyAfter) 次后加重", value: escBinding(\.heavyAfter), in: 1...50)
+                AppStepper("加重后的底数 \(fmtNum(e.heavyBase))", value: escBinding(\.heavyBase), in: 1...10, step: 0.5)
+                AppStepper("单次最多扣 \(e.cap > 0 ? fmtNum(e.cap) : "不限")", value: escBinding(\.cap), in: 0...200, step: 1)
+                Toggle(isOn: escBinding(\.gapBalance)) {
+                    VStack(alignment: .leading) {
+                        Text("间断未交平衡")
+                        Text(e.gapBalance ? "隔几次不交一次也会逐次加重：次数取连续未交次数和最近 \(e.gapWindow) 次作业里的未交次数中较大的（请假、未登记不算），间断未交最多按第 \(e.gapMax) 次算" : "已关闭：只看连续未交，交过一次就从第 1 次重新算").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if e.gapBalance {
+                    AppStepper("看最近 \(e.gapWindow) 次作业", value: escBinding(\.gapWindow), in: 2...30)
+                    AppStepper("间断最多按第 \(e.gapMax) 次算", value: escBinding(\.gapMax), in: 1...20)
+                }
+            }
+            Toggle(isOn: Binding(get: { store.data.rules.review.enabled }, set: { v in store.setSetting { d in var r = d.rules; r.review.enabled = v; d.rules = r } })) {
+                VStack(alignment: .leading) {
+                    Text("作业复审")
+                    Text("老师复审不合格：记一次未交（参与连续 / 累计未交），这一次扣分 ×\(fmtNum(store.data.rules.review.multiplier))；没有复审的默认合格").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if store.data.rules.review.enabled {
+                AppStepper("复审不合格扣分倍数 ×\(fmtNum(store.data.rules.review.multiplier))", value: Binding(get: { store.data.rules.review.multiplier }, set: { v in store.setSetting { d in var r = d.rules; r.review.multiplier = v; d.rules = r } }), in: 1...5, step: 0.5)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("信誉分加减分")
+                Text("信誉分 0–100，越优秀越高：交齐 25%、按时 15%、优秀 10%、连续交 10%、诚信（复审、抄袭）20%、进步 5%、考试 15%；小组信誉分为组员平均").font(.caption).foregroundStyle(.secondary)
+            }
+            AppChoices("个人信誉分", selection: creditBinding(\.personal), options: CreditRules.modes)
+            AppChoices("小组信誉分", selection: creditBinding(\.group), options: CreditRules.modes)
+            if store.data.rules.credit.active {
+                AppChoices("结算周期", selection: creditBinding(\.period),
+                           options: [("assignment", "每次作业"), ("day", "每天"), ("week", "每周"), ("month", "每月")])
+                Text("\(store.data.rules.credit.bandsText)，其余 0；只加不扣：扣分的段记 0；只扣不加：加分的段记 0；修改后历史积分自动重算（分档可在安卓上调整）").font(.caption).foregroundStyle(.secondary)
+            }
+            Toggle(isOn: Binding(get: { store.data.rules.plagiarism.enabled }, set: { v in store.setSetting { d in var r = d.rules; r.plagiarism.enabled = v; d.rules = r } })) {
+                VStack(alignment: .leading) {
+                    Text("抄袭处罚")
+                    Text(store.data.rules.plagiarism.text + "；在作业里长按同学选「抄袭」，侧边栏「抄袭关系」看关系图").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if store.data.rules.plagiarism.enabled {
+                AppStepper("抄袭扣分倍数 ×\(fmtNum(store.data.rules.plagiarism.multiplier))", value: Binding(get: { store.data.rules.plagiarism.multiplier }, set: { v in store.setSetting { d in var r = d.rules; r.plagiarism.multiplier = v; d.rules = r } }), in: 1...5, step: 0.5)
+                Toggle("累犯逐次加重（每轮重新计次）", isOn: Binding(get: { store.data.rules.plagiarism.escalate }, set: { v in store.setSetting { d in var r = d.rules; r.plagiarism.escalate = v; d.rules = r } }))
+                if store.data.rules.plagiarism.escalate {
+                    AppStepper("累犯最多再乘 ×\(store.data.rules.plagiarism.maxTimes)", value: Binding(get: { store.data.rules.plagiarism.maxTimes }, set: { v in store.setSetting { d in var r = d.rules; r.plagiarism.maxTimes = v; d.rules = r } }), in: 1...10)
+                }
+            }
+        }
+        .disabled(store.readOnly)
+    }
+
+    private var voiceSection: some View {
+        Section("语音登记") {
+            AppSegmented("模糊程度", selection: Binding(get: { store.data.voiceFuzzy }, set: { v in store.setSetting { $0.voiceFuzzy = v } }),
+                         options: [(0, "严格"), (1, "标准"), (2, "宽松")])
+            Toggle(isOn: Binding(get: { store.data.voiceInitials }, set: { v in store.setSetting { $0.voiceInitials = v } })) {
+                VStack(alignment: .leading) {
+                    Text("拼音首字母匹配")
+                    Text("首字母一致即登记，如 张锦宇 = ZJY；可直接念字母“Z J Y”，连着念几个人也行").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var dataSection: some View {
+        Section("数据") {
+            Button { backupURL = writeBackup() } label: { Label("备份全部数据（JSON，与安卓/网页通用）", systemImage: "externaldrive") }
+            if let c = store.data.currentClass {
+                Button { backupURL = Exporter.classCSV(c, store.data.rules) } label: { Label("导出本班统计表（CSV）", systemImage: "tablecells") }
+            }
+        }
     }
 
     // ---------- 关于：作业通图标（连续点三下 显示 / 隐藏登录入口） ----------
@@ -185,9 +254,9 @@ struct SettingsView: View {
                 .background(Palette.of(store.data.theme).gradient, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .contentShape(Rectangle())
                 .onTapGesture(count: 3) {
-                    if store.sync.email != nil { showLogoTip("已登录：可在页面顶部的「云端同步」退出登录"); return }
+                    if store.sync.email != nil { showLogoTip("可在「设置 → 云端同步」退出登录"); return }
                     loginUnlocked.toggle()
-                    showLogoTip(loginUnlocked ? "已显示登录入口（在页面顶部）" : "已隐藏登录入口")
+                    showLogoTip(loginUnlocked ? "已显示「设置 → 云端同步」登录入口" : "已隐藏登录入口")
                 }
                 .accessibilityLabel("作业通")
             Text("作业通 iPad 版 \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")").font(.footnote).foregroundStyle(.secondary)
@@ -218,10 +287,10 @@ struct SettingsView: View {
                     if store.sync.previewState == "loading" { ProgressView() }
                 }
                 HStack {
-                    Button("刷新数据") { Task { await store.refreshPreview() } }.buttonStyle(.borderedProminent)
-                    Button("修改密码") { changingPw = true }.buttonStyle(.bordered)
+                    Button("刷新数据") { Task { await store.refreshPreview() } }.appButton(.filled)
+                    Button("修改密码") { changingPw = true }.appButton(.glass)
                     Spacer()
-                    Button("退出登录", role: .destructive) { Task { await store.signOut() } }.buttonStyle(.bordered)
+                    Button("退出登录", role: .destructive) { Task { await store.signOut() } }.appButton(.glass)
                 }
             } else if let mail = store.sync.email {
                 HStack {
@@ -248,11 +317,11 @@ struct SettingsView: View {
                 }
                 .disabled(store.sync.publicRead == nil || store.sync.busy)
                 HStack {
-                    Button("立即同步") { Task { await store.runSync() } }.buttonStyle(.borderedProminent).disabled(store.sync.busy)
-                    Button("历史版本") { Task { history = await store.history() } }.buttonStyle(.bordered)
-                    Button("修改密码") { changingPw = true }.buttonStyle(.bordered)
+                    Button("立即同步") { Task { await store.runSync() } }.appButton(.filled).disabled(store.sync.busy)
+                    Button("历史版本") { Task { history = await store.history() } }.appButton(.glass)
+                    Button("修改密码") { changingPw = true }.appButton(.glass)
                     Spacer()
-                    Button("退出登录", role: .destructive) { Task { await store.signOut() } }.buttonStyle(.bordered)
+                    Button("退出登录", role: .destructive) { Task { await store.signOut() } }.appButton(.glass)
                 }
             } else {
                 Text("现在是**预览模式**（只读）。老师用邮箱登录后才能修改，数据自动在安卓、iPad、网页、Windows 之间同步；凭邀请码注册的同学、家长用用户名登录，只读查看。").font(.callout)
@@ -260,8 +329,8 @@ struct SettingsView: View {
                 SecureField("密码", text: $password)
                 HStack {
                     Button("登录") { Task { await store.signIn(email, password); if store.sync.email != nil { password = "" } } }
-                        .buttonStyle(.borderedProminent).disabled(store.sync.busy || email.isEmpty || password.isEmpty)
-                    Button("注册老师账号") { Task { await store.signUp(email, password) } }.buttonStyle(.bordered)
+                        .appButton(.filled).disabled(store.sync.busy || email.isEmpty || password.isEmpty)
+                    Button("注册老师账号") { Task { await store.signUp(email, password) } }.appButton(.glass)
                         .disabled(store.sync.busy || !email.contains("@") || password.count < 6)
                     Spacer()
                     Button("忘记密码？") { Task { await store.recover(email) } }.buttonStyle(.borderless).disabled(!email.contains("@"))
@@ -275,7 +344,7 @@ struct SettingsView: View {
 
     private var historySheet: some View {
         NavigationStack {
-            List {
+            AppList {
                 if history?.isEmpty ?? true { Text("还没有历史版本（云端数据被覆盖前自动保存，保留最近 50 份 + 90 天内每天一份）").foregroundStyle(.secondary) }
                 ForEach(history ?? []) { h in
                     Button { restoring = h } label: {
@@ -310,9 +379,16 @@ struct SettingsView: View {
         store.setSetting { d in var r = d.rules; r.escalation.tiers = t.sorted { $0.from < $1.from }; d.rules = r }
     }
 
-    private func ruleRow(_ title: String, _ key: WritableKeyPath<Rules, Double>) -> some View {
-        Stepper(value: Binding(get: { store.data.rules[keyPath: key] }, set: { v in store.setSetting { d in var r = d.rules; r[keyPath: key] = v; d.rules = r } }), in: -20...200, step: 0.5) {
-            HStack { Text(title); Spacer(); Text(signed(store.data.rules[keyPath: key])).monospacedDigit().foregroundStyle(.secondary) }
+    @ViewBuilder private func ruleRow(_ title: String, _ key: WritableKeyPath<Rules, Double>) -> some View {
+        let value = Binding(get: { store.data.rules[keyPath: key] }, set: { v in
+            store.setSetting { d in var rules = d.rules; rules[keyPath: key] = v; d.rules = rules }
+        })
+        if appearance.enabled {
+            AppStepper("\(title)  \(signed(value.wrappedValue))", value: value, in: -20...200, step: 0.5)
+        } else {
+            Stepper(value: value, in: -20...200, step: 0.5) {
+                HStack { Text(title); Spacer(); Text(signed(value.wrappedValue)).monospacedDigit().foregroundStyle(.secondary) }
+            }
         }
     }
 
@@ -334,7 +410,7 @@ struct ChangePasswordSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AppForm {
                 Section {
                     SecureField("旧密码", text: $old)
                     SecureField("新密码（至少 6 位）", text: $new1)
