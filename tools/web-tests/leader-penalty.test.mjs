@@ -22,6 +22,11 @@ test('an intermittent miss may cost more without becoming a consecutive miss', (
   const c = classroom('MISSING', 'SUBMITTED', 'MISSING');
   assert.equal(autoPoints(c, rules, 'member').a2, -4);
   assert.deepEqual(Object.keys(leaderPenaltyPoints(c, rules)), []);
+  for (const status of ['LEAVE', 'NONE']) {
+    const interrupted = classroom('MISSING', status, 'MISSING');
+    assert.equal(autoPoints(interrupted, rules, 'member').a2, -4);
+    assert.deepEqual(Object.keys(leaderPenaltyPoints(interrupted, rules)), []);
+  }
   assert.deepEqual(Object.keys(leaderPenaltyPoints({ ...c, groupLeaders: { 一组: 'not-enrolled' } }, rules)), []);
 });
 

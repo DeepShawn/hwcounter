@@ -587,7 +587,7 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
     await p3.goBack(); await p3.waitForSelector('.tabbar');
   }
   await p3.click('.tabbar button:has-text("设置")');
-  await p3.locator('button[aria-label="组长惩罚积分"]').click();
+  await p3.locator('.cell:has(.cell-title:text-is("组长惩罚积分"))').locator('label.sw, [role="switch"]').click();
   await p3.click('.tabbar button:has-text("名单")');
   await p3.click('.cell:has-text("张锦宇")');
   check(await p3.isVisible('.cell:has-text("组长惩罚积分 · 「练习12（订正）」")'), '开启组长惩罚后，组员连续未交单独计入组长的积分流水');

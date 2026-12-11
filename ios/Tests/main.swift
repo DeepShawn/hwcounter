@@ -667,6 +667,10 @@ do {
     check(c.assignmentPointNote(rules, "a2", "leader") == "本次 -6 · 本人 -2 · 组长惩罚积分 -4", "作业详情分列本人和组长惩罚积分")
     let intermittent = classroom([.MISSING, .SUBMITTED, .MISSING])
     check(intermittent.autoPoints(rules, "member")["a2"] == -4 && intermittent.leaderPenaltyPoints(rules).isEmpty, "间断加重不会触发组长扣分")
+    check([HwStatus.LEAVE, .NONE].allSatisfy { middle in
+        let interrupted = classroom([.MISSING, middle, .MISSING])
+        return interrupted.autoPoints(rules, "member")["a2"] == -4 && interrupted.leaderPenaltyPoints(rules).isEmpty
+    }, "请假和未登记中断组长连带扣分的连续未交次数")
     let memberReset = c.recharging(rules, ids: ["member"], target: 100, time: 4000, assignmentId: "a2")
     let leaderReset = c.recharging(rules, ids: ["leader"], target: 80, time: 4000, assignmentId: "a2")
     check(memberReset.leaderPenaltyPoints(rules)["leader"] == ["a1": -2] && leaderReset.stats(rules)[0].score == 74, "积分重置按各自生效时间计算")

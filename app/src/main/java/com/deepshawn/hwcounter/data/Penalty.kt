@@ -174,6 +174,8 @@ data class AutoPoint(
     val recentMiss: Int = 0,
     /** 实际按第几次算 */
     val counted: Int = 0,
+    /** 本轮连续被登记为未交的作业数，供组长惩罚使用 */
+    val consecutiveMissing: Int = 0,
 ) {
     /** “连续第 3 次未交，分段 ×1.5”；不需要说明时为 null */
     fun streakNote(rules: ScoreRules): String? {
@@ -195,13 +197,15 @@ fun SchoolClass.autoPointDetails(rules: ScoreRules, studentId: String): Map<Stri
     val out = HashMap<String, AutoPoint>()
     val resets = recharges.filter { studentId in it.studentIds }.sortedWith(compareBy<ScoreRecharge> { it.start }.thenBy { it.time }.thenBy { it.id })
     var round: String? = null; var streak = 0; var total = 0; var run = 0; var plag = 0
+    var consecutiveMissing = 0
     // 最近几次有记录的作业是否未交（间断未交平衡用），每轮清空
     val recent = ArrayDeque<Boolean>()
     fun record(missed: Boolean) { recent.addLast(missed); while (recent.size > maxOf(1, esc.gapWindow)) recent.removeFirst() }
     for (a in assignments.sortedWith(compareBy<Assignment> { it.createdAt }.thenBy { it.id })) {
         val st = a.statuses[studentId] ?: HwStatus.NONE
         val r = resets.lastOrNull { it.counts(a.createdAt) }?.id
-        if (r != round) { round = r; streak = 0; total = 0; run = 0; plag = 0; recent.clear() }
+        if (r != round) { round = r; streak = 0; total = 0; run = 0; plag = 0; consecutiveMissing = 0; recent.clear() }
+        consecutiveMissing = if (st == HwStatus.MISSING) consecutiveMissing + 1 else 0
         out[a.id] = when (st) {
             HwStatus.MISSING -> {
                 streak++; total++; run = 0
@@ -218,7 +222,7 @@ fun SchoolClass.autoPointDetails(rules: ScoreRules, studentId: String): Map<Stri
                 val tf = if (esc.enabled) esc.tierFactor(n, total) else 1.0
                 AutoPoint(
                     rules.pt(base * f * rv), missStreak = streak, reviewFailed = failed, plagiarism = if (plagged) plag else 0, plagiarismFactor = f, tierFactor = tf,
-                    recentMiss = if (esc.enabled && esc.gapBalance) inWindow else 0, counted = n,
+                    recentMiss = if (esc.enabled && esc.gapBalance) inWindow else 0, counted = n, consecutiveMissing = consecutiveMissing,
                 )
             }
             HwStatus.SUBMITTED, HwStatus.EXCELLENT, HwStatus.LATE -> {
@@ -262,7 +266,7 @@ fun SchoolClass.leaderPenaltyPoints(rules: ScoreRules): Map<String, Map<String, 
             val leader = leaders[member.group] ?: continue
             if (leader == member.id) continue
             for ((assignmentId, point) in autoPointDetails(rules, member.id)) {
-                if (point.missStreak < 2 || !point.points.isFinite() || point.points >= 0) continue
+                if (point.consecutiveMissing < 2 || !point.points.isFinite() || point.points >= 0) continue
                 val deductions = result.getOrPut(leader) { mutableMapOf() }
                 deductions[assignmentId] = (deductions[assignmentId] ?: 0.0) + point.points / 2
             }

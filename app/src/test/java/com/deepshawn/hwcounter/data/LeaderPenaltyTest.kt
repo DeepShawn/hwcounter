@@ -38,6 +38,11 @@ class LeaderPenaltyTest {
         val c = classroom(missing, submitted, missing)
         assertEquals(-4.0, c.autoPoints(rules, "member").getValue("a2"), 0.0)
         assertTrue(c.leaderPenaltyPoints(rules).isEmpty())
+        for (status in listOf(HwStatus.LEAVE, HwStatus.NONE)) {
+            val interrupted = classroom(missing, status, missing)
+            assertEquals(-4.0, interrupted.autoPoints(rules, "member").getValue("a2"), 0.0)
+            assertTrue(interrupted.leaderPenaltyPoints(rules).isEmpty())
+        }
         val invalid = classroom(missing, missing).copy(groupLeaders = mapOf("一组" to "不存在"))
         assertTrue(invalid.leaderPenaltyPoints(rules).isEmpty())
     }

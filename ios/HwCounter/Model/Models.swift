@@ -905,13 +905,15 @@ extension SchoolClass {
         var out: [String: Double] = [:]
         let resets = recharges.filter { $0.studentIds.contains(sid) }.sorted { ($0.start, $0.time, $0.id) < ($1.start, $1.time, $1.id) }
         var round: String? = nil, streak = 0, total = 0, run = 0, plag = 0
+        var consecutiveMissing = 0
         // 最近几次有记录的作业是否未交（间断未交平衡用），每轮清空
         var recent: [Bool] = []
         func record(_ m: Bool) { recent.append(m); while recent.count > max(1, esc.gapWindow) { recent.removeFirst() } }
         for a in assignments.sorted(by: { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }) {
             let s = a.status(sid)
             let r = resets.last { $0.counts(a.createdAt) }?.id
-            if r != round { round = r; streak = 0; total = 0; run = 0; plag = 0; recent = [] }
+            if r != round { round = r; streak = 0; total = 0; run = 0; plag = 0; consecutiveMissing = 0; recent = [] }
+            consecutiveMissing = s == .MISSING ? consecutiveMissing + 1 : 0
             switch s {
             case .MISSING:
                 streak += 1; total += 1; run = 0
@@ -925,7 +927,7 @@ extension SchoolClass {
                 let rv = rules.review.enabled && a.failedReview(sid) ? rules.review.multiplier : 1
                 let points = rules.pt(base * f * rv)
                 out[a.id] = points
-                onMissing?(a.id, streak, points)
+                onMissing?(a.id, consecutiveMissing, points)
             case .SUBMITTED, .EXCELLENT, .LATE:
                 streak = 0
                 record(false)

@@ -224,13 +224,15 @@ export function autoPoints(c, rules, sid, onMissing) {
     .sort((a, b) => rechargeStart(a) - rechargeStart(b) || a.time - b.time || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const list = [...c.assignments].sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   let round; let streak = 0; let total = 0; let run = 0; let plag = 0;
+  let consecutiveMissing = 0;
   // 最近几次有记录的作业是否未交（间断未交平衡用），每轮清空
   let recent = [];
   const record = (m) => { recent.push(m); while (recent.length > Math.max(1, esc.gapWindow)) recent.shift(); };
   for (const a of list) {
     const s = a.statuses[sid] || 'NONE';
     let r = null; for (const x of resets) if (rechargeCounts(x, a.createdAt)) r = x.id;
-    if (r !== round) { round = r; streak = 0; total = 0; run = 0; plag = 0; recent = []; }
+    if (r !== round) { round = r; streak = 0; total = 0; run = 0; plag = 0; consecutiveMissing = 0; recent = []; }
+    consecutiveMissing = s === 'MISSING' ? consecutiveMissing + 1 : 0;
     if (s === 'MISSING') {
       streak++; total++; run = 0;
       record(true);
@@ -242,7 +244,7 @@ export function autoPoints(c, rules, sid, onMissing) {
       const plagged = pg.enabled && plagiarized(a, sid); if (plagged) plag++;
       const f = plagged ? plagiarismFactor(pg, plag) : 1; const r = rv.enabled && failedReview(a, sid) ? rv.multiplier : 1;
       out[a.id] = pt(rules, base * f * r);
-      onMissing?.(a.id, streak, out[a.id]);
+      onMissing?.(a.id, consecutiveMissing, out[a.id]);
     } else if (s === 'SUBMITTED' || s === 'EXCELLENT' || s === 'LATE') {
       streak = 0;
       record(false);
