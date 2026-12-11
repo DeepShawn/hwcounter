@@ -53,11 +53,7 @@ struct RootView: View {
 
     @ViewBuilder private var navigation: some View {
         if appearance.enabled {
-            if #available(iOS 18.0, *), UIDevice.current.userInterfaceIdiom == .pad {
-                liquidTabs.tabViewStyle(.sidebarAdaptable)
-            } else {
-                liquidTabs
-            }
+            liquidTabs
         } else {
             originalNavigation
                 .safeAreaInset(edge: .bottom) {
@@ -103,30 +99,45 @@ struct RootView: View {
         }
     }
 
-    private var liquidTabs: some View {
+    @ViewBuilder private var liquidTabs: some View {
         let tabs = Pane.tabs.filter { !(store.readOnly && $0 == .roster) }
-        let active = Binding(get: { tabs.contains(current) ? current : .stats }, set: { section = $0 })
-        return TabView(selection: active) {
-            ForEach(tabs) { pane in
-                NavigationStack {
-                    page(pane)
-                        .navigationBarTitleDisplayMode(.large)
-                        .toolbar {
-                            ToolbarItem(placement: .navigationBarLeading) {
-                                Button { showClasses = true } label: {
-                                    Label("切换班级", systemImage: "rectangle.3.group")
-                                }
-                            }
-                        }
-                        .liquidPage()
-                }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if store.readOnly && pane != .settings {
-                        PreviewBanner { section = .settings }
+        let active = Binding<Pane>(get: { tabs.contains(current) ? current : .stats }, set: { section = $0 })
+        if #available(iOS 18.0, *) {
+            TabView(selection: active) {
+                ForEach(tabs) { pane in
+                    Tab(pane == .homework ? "首页" : pane.title, systemImage: pane.icon, value: pane) {
+                        tabPage(pane)
                     }
                 }
-                .tabItem { Label(pane == .homework ? "首页" : pane.title, systemImage: pane.icon) }
-                .tag(pane)
+            }
+            .tabViewStyle(.sidebarAdaptable)
+        } else {
+            TabView(selection: active) {
+                ForEach(tabs) { pane in
+                    tabPage(pane)
+                        .tabItem { Label(pane == .homework ? "首页" : pane.title, systemImage: pane.icon) }
+                        .tag(pane)
+                }
+            }
+        }
+    }
+
+    private func tabPage(_ pane: Pane) -> some View {
+        NavigationStack {
+            page(pane)
+                .navigationBarTitleDisplayMode(.large)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button { showClasses = true } label: {
+                            Label("切换班级", systemImage: "rectangle.3.group")
+                        }
+                    }
+                }
+                .liquidPage()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if store.readOnly && pane != .settings {
+                PreviewBanner { section = .settings }
             }
         }
     }

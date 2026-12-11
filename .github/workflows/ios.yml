@@ -46,6 +46,27 @@ jobs:
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 
+      - name: Launch on iPhone and iPad simulators
+        if: ${{ inputs.release_tag == '' }}
+        working-directory: ios
+        run: |
+          xcodebuild -quiet -project HwCounter.xcodeproj -scheme HwCounter -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/simulator \
+            CODE_SIGNING_ALLOWED=NO build
+          devices=$(xcrun simctl list devices available -j | jq -er '
+            [.devices["com.apple.CoreSimulator.SimRuntime.iOS-26-2"][] |
+             select(.name == "iPhone 17" or .name == "iPad Pro 13-inch (M5)")]
+            | if length == 2 then .[] | [.udid, .name] | @tsv else error("Expected both iOS 26.2 simulators") end')
+          while IFS=$'\t' read -r device name; do
+            echo "Launching on $name"
+            xcrun simctl bootstatus "$device" -b
+            xcrun simctl install "$device" build/simulator/Build/Products/Debug-iphonesimulator/HwCounter.app
+            xcrun simctl launch "$device" com.deepshawn.hwcounter -onboarded NO
+            sleep 5
+            xcrun simctl spawn "$device" launchctl list | grep -F 'UIKitApplication:com.deepshawn.hwcounter'
+            xcrun simctl shutdown "$device"
+          done <<< "$devices"
+
       - name: Package IPA
         working-directory: ios
         run: |

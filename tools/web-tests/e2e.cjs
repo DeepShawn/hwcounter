@@ -579,12 +579,26 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   await p3.fill('input[aria-label="初始分"]', '0'); await p3.press('input[aria-label="初始分"]', 'Enter');
   await p3.click('.tabbar button:has-text("积分")'); const avg0 = Number(await p3.textContent('.tile:has-text("平均分") b'));
   check(avg0 < 20, `改初始分后积分重算（平均 ${avg0}）`);
+  // 第 1 组组员在两次作业中连续未交，组长的流水出现独立的扣分。
+  for (const title of ['练习11', '练习12（订正）']) {
+    await p3.click('.tabbar button:has-text("首页")'); await p3.getByText(title, { exact: true }).first().click();
+    await p3.click('.stu:has-text("陈浩宏")', { button: 'right' });
+    await p3.locator('.ed-sheet .ed-st').getByRole('button', { name: '未交', exact: true }).click();
+    await p3.goBack(); await p3.waitForSelector('.tabbar');
+  }
+  await p3.click('.tabbar button:has-text("设置")');
+  await p3.locator('button[aria-label="组长惩罚积分"]').click();
+  await p3.click('.tabbar button:has-text("名单")');
+  await p3.click('.cell:has-text("张锦宇")');
+  check(await p3.isVisible('.cell:has-text("组长惩罚积分 · 「练习12（订正）」")'), '开启组长惩罚后，组员连续未交单独计入组长的积分流水');
+  await p3.goBack(); await p3.waitForSelector('.tabbar');
   // 新建班级
   await p3.click('.tabbar button:has-text("设置")'); await p3.click('.cell:has-text("新建班级")'); await p3.fill('.ed-sheet input', '高一(4)班'); await p3.click('.ed-sheet .btn1');
   await p3.click('.tabbar button:has-text("首页")'); check(await p3.isVisible('h1:has-text("高一(4)班")'), '新建班级并切换过去');
   const n0 = pushes.length; await waitPush(n0 + 1);
   const d = lastPush();
   check(d.classes.length === 2 && d.settings.rules.initial === 0 && cls().exams.some((e) => e.title === '单元测验' && e.scores.s0 === 48 && e.absent.includes('s2') && e.skipAnalysis === true) && cls().exams.some((e) => e.id === 'e1' && !e.skipAnalysis), '所有改动都上传到云端（班级、规则、考试、不计入分析）');
+  check(d.settings.rules.leaderPenaltyEnabled === true, '组长惩罚设置随班级规则同步');
   check(!JSON.stringify(d).includes('apiKey":"sk'), '上传的数据不含 AI Key');
   // 冲突：别的设备先改过 → 自动重试后上传
   conflictOnce = true; await p3.click('.ib[aria-label="新建作业"]'); await p3.fill('.ed-sheet input >> nth=0', '冲突测试'); await p3.click('.ed-sheet .btn1');
