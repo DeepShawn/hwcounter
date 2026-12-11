@@ -32,14 +32,14 @@ struct HeatmapView: View {
                                             .fill(status.color.opacity(status == .NONE ? 0.25 : 0.9))
                                             .frame(width: cell, height: cell)
                                     }
-                                    .buttonStyle(.plain)
+                                    .appButton(.row)
                                 }
                                 rateText(st, recent).frame(width: 54)
                             }
                         }
                     }
                     .padding()
-                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+                    .appSurface(radius: 20)
                     .padding()
                 }
                 .navigationDestination(for: String.self) { id in AssignmentDetailView(assignmentId: id) }
@@ -47,6 +47,7 @@ struct HeatmapView: View {
                 EmptyHint(emoji: "📈", title: "还没有数据", detail: "布置并登记几次作业后，这里会出现全班热力图")
             }
         }
+        .liquidPage()
         .navigationTitle("作业热力图")
     }
 

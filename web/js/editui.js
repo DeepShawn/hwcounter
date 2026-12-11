@@ -269,6 +269,7 @@ export function RulesEditor({ rules, onRules }) {
     <${NumRow} title="迟交" value=${rules.late} onSave=${(x) => set({ late: x })} />
     ${!e.enabled && html`<${NumRow} title="未交" value=${rules.missing} onSave=${(x) => set({ missing: x })} />`}
     <${NumRow} title="请假" value=${rules.leave} onSave=${(x) => set({ leave: x })} />
+    <${SwRow} title="组长惩罚积分" sub="组员从连续第 2 次未交起，组长承担该次实际扣分的一半。未交次数按组长本人记录统计。" on=${rules.leaderPenaltyEnabled === true} onChange=${(v) => set({ leaderPenaltyEnabled: v })} />
     <${SwRow} title="连续未交自动扣分" sub=${e.enabled ? `${escalationModeLabel(e.mode)}：${escalationSeq(e.base, e.mode === 1 ? 1 : 2)}；单次最多 ${e.cap > 0 ? fmtNum(e.cap) : '不限'}` : '已关闭：每次未交固定扣分'} on=${e.enabled} onChange=${(v) => sub('escalation')({ enabled: v })} />
     ${e.enabled && html`<div class="cell-pad"><${K.Seg} items=${[[1, '① 正常加倍'], [2, '② 第 2 次起加倍'], [3, '③ 分段倍率']]} value=${e.mode} onChange=${(v) => sub('escalation')({ mode: v })} /></div>
       <${NumRow} title="底数" sub="第 1 次扣的分" value=${e.base} min=${0} step=${0.5} onSave=${(x) => sub('escalation')({ base: x })} />

@@ -4,7 +4,7 @@ import { h, render } from '../vendor/preact.module.js';
 import { useState, useEffect, useMemo, useRef, useLayoutEffect } from '../vendor/hooks.module.js';
 import htm from '../vendor/htm.module.js';
 import {
-  STATUS, normalizeData, summary, studentStats, compareStudentNumbers, autoPoints, ruleOf, fmtNum, signed, fmtDate,
+  STATUS, normalizeData, summary, studentStats, compareStudentNumbers, autoPoints, leaderPenaltyPoints, ruleOf, fmtNum, signed, fmtDate,
   latestRecharges, entryCounts, assignmentCounts, rechargeCounts, examDelta, failedReview, plagiarized, copiedFrom, copiedBy, defaultPlagiarism, plagiarismFactor, defaultReview, plagiarismDesc, leaderPeriods, leaderOf, groupRankPoints, creditPoints, creditLevel,
 } from './model.js';
 import { api, session } from './cloud.js';
@@ -155,6 +155,7 @@ function ledger(c, rules, sid) {
   const rows = [];
   for (const e of c.scores) if (e.studentId === sid) rows.push({ key: 'm' + e.id, t: e.time, d: e.delta, title: e.reason || '加减分', kind: e.settlementId ? '结算' : '加减分', counts: entryCounts(e, last) });
   const pts = autoPoints(c, rules, sid);
+  const penalties = leaderPenaltyPoints(c, rules)[sid];
   const pg = { ...defaultPlagiarism(), ...(rules.plagiarism || {}) };
   const resets = (c.recharges || []).filter((r) => (r.studentIds || []).includes(sid))
     .sort((x, y) => (x.effectiveAt ?? x.time) - (y.effectiveAt ?? y.time) || x.time - y.time || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
@@ -167,6 +168,7 @@ function ledger(c, rules, sid) {
     if (k === 'PLAG' && pg.enabled) { plag++; const f = plagiarismFactor(pg, plag); const rv = { ...defaultReview(), ...(rules.review || {}) }; const both = rv.enabled && failedReview(a, sid);
       extra = `（${plagLine(c, a, sid)}，本轮第 ${plag} 次，扣分 ×${fmtNum(f)}${both ? `，复审不合格再 ×${fmtNum(rv.multiplier)}，合计 ×${fmtNum(f * rv.multiplier)}` : ''}）`; }
     if (d) rows.push({ key: 'a' + a.id, t: a.createdAt, d, title: `${a.subject ? a.subject : ''}「${a.title}」${SV(k).label}${extra}`, kind: '作业', counts: assignmentCounts(a, last) });
+    if (penalties?.[a.id]) rows.push({ key: 'lp:' + a.id, t: a.createdAt, d: penalties[a.id], title: `组长惩罚积分 · 「${a.title}」`, kind: '组长惩罚', counts: assignmentCounts(a, last) });
   }
   for (const e of c.exams || []) {
     const d = examDelta(rules, e, sid);
@@ -311,7 +313,11 @@ function AssignView({ c, rules, id, back, open, prefs, setPrefs, ed, data }) {
   const [filter, setFilter] = useState('ALL');
   const [sheet, setSheet] = useState(null); const [editing, setEditing] = useState(false); const [del, setDel] = useState(false);
   const [batch, setBatch] = useState(false); const [picked, setPicked] = useState(() => new Set()); const [scoreFor, setScoreFor] = useState(null);
-  const pts = useMemo(() => (a ? Object.fromEntries(c.students.map((s) => [s.id, autoPoints(c, rules, s.id)[a.id] || 0])) : {}), [c, rules, id]);
+  const pts = useMemo(() => {
+    if (!a) return {};
+    const penalties = leaderPenaltyPoints(c, rules);
+    return Object.fromEntries(c.students.map((s) => [s.id, (autoPoints(c, rules, s.id)[a.id] ?? 0) + (penalties[s.id]?.[a.id] ?? 0)]));
+  }, [c, rules, id]);
   // 这次作业自己的抄袭关系图（每次作业各自一张图）
   const plag = useMemo(() => (a && Object.keys(a.plagiarism || {}).length ? plagiarismReport(c, rules, a.id) : null), [c, rules, id]);
   if (!a) return html`<${Page} title="作业" onBack=${back}><${Empty} text="这次作业已被删除" /></${Page}>`;

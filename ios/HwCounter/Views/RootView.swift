@@ -7,9 +7,9 @@ struct HwCounterApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environmentObject(store)
-                .tint(Palette.of(store.data.theme).primary)
+            LiquidAppearanceHost(theme: Palette.of(store.data.theme)) {
+                RootView().environmentObject(store)
+            }
         }
         .onChange(of: phase) { p in
             if p == .active { store.onActive() }
@@ -19,29 +19,60 @@ struct HwCounterApp: App {
 }
 
 enum Pane: String, CaseIterable, Identifiable {
-    case homework, heatmap, plagiarism, scores, exams, roster, settings
+    case homework, heatmap, plagiarism, scores, exams, roster, settings, stats
     var id: String { rawValue }
-    var title: String { ["作业", "热力图", "抄袭关系", "积分", "考试", "名单", "设置"][Pane.allCases.firstIndex(of: self)!] }
-    var icon: String { ["checklist", "square.grid.3x3.fill", "arrow.triangle.branch", "star.circle", "doc.text", "person.3", "gearshape"][Pane.allCases.firstIndex(of: self)!] }
+    var title: String { ["作业", "热力图", "抄袭关系", "积分", "考试", "名单", "设置", "统计"][Pane.allCases.firstIndex(of: self)!] }
+    var icon: String { ["house", "square.grid.3x3.fill", "arrow.triangle.branch", "star.circle", "doc.text", "person.3", "gearshape", "chart.bar"][Pane.allCases.firstIndex(of: self)!] }
+    static let tabs: [Self] = [.homework, .roster, .scores, .stats, .settings]
 }
 
 struct RootView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.liquidAppearance) private var appearance
     @AppStorage("onboarded") private var onboarded = false
     @State private var section: Pane? = .homework
     @State private var showClasses = false
 
     var body: some View {
+        navigation
+            .overlay(alignment: .top) {
+                ZStack { toast }.animation(.spring(response: 0.3, dampingFraction: 0.8), value: store.toast)
+            }
+            .sheet(isPresented: $showClasses) { ClassesSheet() }
+            .sheet(isPresented: Binding(get: { !onboarded }, set: { if !$0 { onboarded = true } })) {
+                OnboardingView { onboarded = true }
+            }
+            .sheet(isPresented: Binding(get: { store.sync.conflict != nil }, set: { _ in })) { ConflictSheet() }
+    }
+
+    private var current: Pane {
+        if store.readOnly && section == .roster { return .homework }
+        if !appearance.enabled && section == .stats { return .heatmap }
+        return section ?? .homework
+    }
+
+    @ViewBuilder private var navigation: some View {
+        if appearance.enabled {
+            liquidTabs
+        } else {
+            originalNavigation
+                .safeAreaInset(edge: .bottom) {
+                    if store.readOnly { PreviewBanner { section = .settings } }
+                }
+        }
+    }
+
+    private var originalNavigation: some View {
         NavigationSplitView {
             List(selection: $section) {
                 Section {
                     Button { showClasses = true } label: { classHeader }
-                        .buttonStyle(.plain)
+                        .appButton(.row)
                 }
                 Section {
                     // 预览模式不显示名单（热力图照常显示）
-                    ForEach(Pane.allCases.filter { !(store.readOnly && $0 == .roster) }) { s in
-                        NavigationLink(value: s) { Label(s.title, systemImage: s.icon) }
+                    ForEach(Pane.allCases.filter { $0 != .stats && !(store.readOnly && $0 == .roster) }) { s in
+                        NavigationLink(value: s) { Label(s.title, systemImage: s == .homework ? "checklist" : s.icon) }
                     }
                 }
                 if let c = store.data.currentClass, !c.assignments.isEmpty {
@@ -51,29 +82,64 @@ struct RootView: View {
             .navigationTitle("作业通")
             .safeAreaInset(edge: .bottom) { syncFooter }
         } detail: {
-            NavigationStack {
-                switch (store.readOnly && section == .roster) ? Pane.homework : (section ?? Pane.homework) {
-                case .homework: AssignmentsView()
-                case .heatmap: HeatmapView()
-                case .plagiarism: PlagiarismView()
-                case .scores: ScoresView()
-                case .exams: ExamsView()
-                case .roster: RosterView()
-                case .settings: SettingsView()
+            NavigationStack { page(current) }
+        }
+    }
+
+    @ViewBuilder private func page(_ pane: Pane) -> some View {
+        switch pane {
+        case .homework: AssignmentsView()
+        case .heatmap: HeatmapView()
+        case .plagiarism: PlagiarismView()
+        case .scores: ScoresView()
+        case .exams: ExamsView()
+        case .roster: RosterView()
+        case .settings: SettingsView()
+        case .stats: StatisticsView()
+        }
+    }
+
+    @ViewBuilder private var liquidTabs: some View {
+        let tabs = Pane.tabs.filter { !(store.readOnly && $0 == .roster) }
+        let active = Binding<Pane>(get: { tabs.contains(current) ? current : .stats }, set: { section = $0 })
+        if #available(iOS 18.0, *) {
+            TabView(selection: active) {
+                ForEach(tabs) { pane in
+                    Tab(pane == .homework ? "首页" : pane.title, systemImage: pane.icon, value: pane) {
+                        tabPage(pane)
+                    }
+                }
+            }
+            .tabViewStyle(.sidebarAdaptable)
+        } else {
+            TabView(selection: active) {
+                ForEach(tabs) { pane in
+                    tabPage(pane)
+                        .tabItem { Label(pane == .homework ? "首页" : pane.title, systemImage: pane.icon) }
+                        .tag(pane)
                 }
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            if store.readOnly { PreviewBanner { section = .settings } }
+    }
+
+    private func tabPage(_ pane: Pane) -> some View {
+        NavigationStack {
+            page(pane)
+                .navigationBarTitleDisplayMode(.large)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button { showClasses = true } label: {
+                            Label("切换班级", systemImage: "rectangle.3.group")
+                        }
+                    }
+                }
+                .liquidPage()
         }
-        .overlay(alignment: .top) {
-            ZStack { toast }.animation(.spring(response: 0.3, dampingFraction: 0.8), value: store.toast)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if store.readOnly && pane != .settings {
+                PreviewBanner { section = .settings }
+            }
         }
-        .sheet(isPresented: $showClasses) { ClassesSheet() }
-        .sheet(isPresented: Binding(get: { !onboarded }, set: { if !$0 { onboarded = true } })) {
-            OnboardingView { onboarded = true }
-        }
-        .sheet(isPresented: Binding(get: { store.sync.conflict != nil }, set: { _ in })) { ConflictSheet() }
     }
 
     private var classHeader: some View {
@@ -115,11 +181,29 @@ struct RootView: View {
                 }
             }
             .padding(.horizontal, 18).padding(.vertical, 12)
-            .background(.regularMaterial, in: Capsule())
+            .background {
+                if appearance.enabled { LiquidSurface(shape: Capsule(), kind: .overlay) }
+                else { Capsule().fill(.regularMaterial) }
+            }
             .shadow(radius: 8, y: 3)
             .padding(.top, 8)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
+    }
+}
+
+private struct StatisticsView: View {
+    var body: some View {
+        AppList {
+            Section("作业分析") {
+                NavigationLink { HeatmapView() } label: { Label("提交热力图", systemImage: "square.grid.3x3.fill") }
+                NavigationLink { PlagiarismView() } label: { Label("抄袭关系", systemImage: "arrow.triangle.branch") }
+            }
+            Section("考试") {
+                NavigationLink { ExamsView() } label: { Label("考试与排名", systemImage: "doc.text") }
+            }
+        }
+        .navigationTitle("统计")
     }
 }
 
@@ -151,7 +235,7 @@ struct ClassesSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            AppList {
                 ForEach(store.data.classes) { c in
                     Button {
                         store.switchClass(c.id); dismiss()
@@ -166,7 +250,7 @@ struct ClassesSheet: View {
                             if c.id == store.data.currentClass?.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor) }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .appButton(.row)
                     .swipeActions {
                         if !store.readOnly {
                             Button(role: .destructive) { store.deleteClass(c.id) } label: { Label("删除", systemImage: "trash") }
@@ -182,7 +266,7 @@ struct ClassesSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
             .sheet(isPresented: Binding(get: { adding || editing != nil }, set: { if !$0 { adding = false; editing = nil } })) {
                 NavigationStack {
-                    Form {
+                    AppForm {
                         TextField("班级名称，如 三年二班", text: $name)
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6)) {
                             ForEach(emojis, id: \.self) { e in
@@ -220,11 +304,11 @@ struct ConflictSheet: View {
             Text("可能是在别的设备（安卓 / 网页 / 另一台 iPad）上也改过。请选择怎么处理：").foregroundStyle(.secondary).multilineTextAlignment(.center)
             VStack(spacing: 10) {
                 Button { Task { await store.resolve(2) } } label: { Label("合并两边（推荐）", systemImage: "arrow.triangle.merge").frame(maxWidth: .infinity) }
-                    .buttonStyle(.borderedProminent)
+                    .appButton(.filled)
                 Button { Task { await store.resolve(0) } } label: { Label("使用云端的数据", systemImage: "icloud.and.arrow.down").frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered)
+                    .appButton(.glass)
                 Button { Task { await store.resolve(1) } } label: { Label("用本机覆盖云端", systemImage: "icloud.and.arrow.up").frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered).tint(.orange)
+                    .appButton(.glass).tint(.orange)
             }
             .controlSize(.large)
         }

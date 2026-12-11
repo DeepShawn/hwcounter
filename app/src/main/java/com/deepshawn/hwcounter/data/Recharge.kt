@@ -104,6 +104,7 @@ fun SchoolClass.ledger(rules: ScoreRules, studentId: String): List<LedgerRow> {
     val last = latestRecharges()[studentId]
     val rows = ArrayList<LedgerRow>()
     val pts = autoPointDetails(rules, studentId)
+    val penalties = leaderPenaltyPoints(rules)[studentId].orEmpty()
     for (e in scores) if (e.studentId == studentId) {
         rows += LedgerRow("m" + e.id, if (e.settlementId != null) LedgerRow.Kind.SETTLE else LedgerRow.Kind.MANUAL, e.time, rules.pt(e.delta), e.reason, e.countsAfter(last), entryId = e.id)
     }
@@ -123,6 +124,9 @@ fun SchoolClass.ledger(rules: ScoreRules, studentId: String): List<LedgerRow> {
             else -> ""
         }
         if (d != 0.0) rows += LedgerRow("a" + a.id, LedgerRow.Kind.AUTO, a.createdAt, d, "${a.subject}「${a.title}」${st.label}$extra", a.countsAfter(last), assignmentId = a.id)
+        penalties[a.id]?.let { penalty ->
+            rows += LedgerRow("lp:" + a.id, LedgerRow.Kind.AUTO, a.createdAt, penalty, "组长惩罚积分 · 「${a.title}」", a.countsAfter(last), assignmentId = a.id)
+        }
     }
     for ((p, st, d) in groupRankPoints(rules)[studentId].orEmpty()) {
         rows += LedgerRow("g" + p.key, LedgerRow.Kind.AUTO, p.time, rules.pt(d), "小组排名（${st.group}）${p.label}第 ${st.rank} 名（综合 ${Math.round(st.score * 100)}）", last?.counts(p.time) ?: true)

@@ -371,9 +371,9 @@ struct AutoReset: Codable, Equatable {
         skipped = try c.decodeIfPresent([String].self, forKey: .skipped) ?? []
     }
 
-    static func moment(_ y: Int, _ m: Int, _ day: Int) -> Int64 {
+    static func moment(_ y: Int, _ m: Int, _ day: Int, calendar: Calendar = .current) -> Int64 {
         var dc = DateComponents(); dc.year = y; dc.month = m; dc.day = min(max(day, 1), 28)
-        return Int64((Calendar.current.date(from: dc) ?? Date()).timeIntervalSince1970 * 1000)
+        return Int64((calendar.date(from: dc) ?? Date()).timeIntervalSince1970 * 1000)
     }
 
     /// 开启之后、到 now 为止已到期的（最多 24 个），按时间先后：(yyyyMM, 时刻)
@@ -389,6 +389,22 @@ struct AutoReset: Codable, Equatable {
             m -= 1; if m < 1 { m = 12; y -= 1 }
         }
         return out.reversed()
+    }
+
+    func next(after now: Int64, calendar: Calendar = .current) -> Int64? {
+        guard enabled else { return nil }
+        let cutoff = max(now, since)
+        let date = Date(timeIntervalSince1970: Double(cutoff) / 1000)
+        let month = calendar.dateInterval(of: .month, for: date)?.start ?? date
+        for offset in 0...(skipped.count + 1) {
+            guard let nextMonth = calendar.date(byAdding: .month, value: offset, to: month) else { return nil }
+            let year = calendar.component(.year, from: nextMonth)
+            let number = calendar.component(.month, from: nextMonth)
+            let time = Self.moment(year, number, day, calendar: calendar)
+            let key = String(format: "%04d%02d", year, number)
+            if time > cutoff && !skipped.contains(key) { return time }
+        }
+        return nil
     }
 }
 
@@ -448,12 +464,12 @@ struct Seating: Codable, Equatable {
 }
 
 /// 分段倍率的一段：从第 from 次起 × factor
-struct EscalationTier: Equatable { var from: Int, factor: Double }
+struct EscalationTier: Codable, Equatable { var from: Int, factor: Double }
 
 /// 未交连续递增扣分（与安卓 Penalty.kt、网页 model.js 同算法），三种方式（mode）：
 /// 1 正常加倍（2、4、8…）；2 第 2 次起加倍（2、2、4、8…）；3 分段倍率：在 1 或 2（tierBase）基础上按次数分段乘倍率（tiers），
 /// 次数按连续未交次数（tierBy = "streak"）或本轮累计未交次数（"total"）算；单次上限在乘完倍率后再封顶
-struct MissingEscalation: Equatable {
+struct MissingEscalation: Codable, Equatable {
     static let defaultTiers = [EscalationTier(from: 1, factor: 1), EscalationTier(from: 3, factor: 1.5), EscalationTier(from: 5, factor: 2)]
     var enabled = true, base = 2.0, heavyBase = 3.0, heavyAfter = 6, cap = 30.0
     var mode = 2, tierBase = 2, tierBy = "streak", tiers = MissingEscalation.defaultTiers
@@ -517,7 +533,7 @@ enum MissingEscalationAmount {
 }
 
 /// 连续交作业奖励：本轮连续按时交满 after 次后，之后每连续交一次额外加 bonus
-struct StreakBonus: Equatable { var enabled = true, after = 5, bonus = 1.0, lateCounts = false }
+struct StreakBonus: Codable, Equatable { var enabled = true, after = 5, bonus = 1.0, lateCounts = false }
 
 /// 组长奖惩（与安卓 Leader.kt、网页 model.js 同算法）：按周期看小组人均作业扣分
 struct LeaderRules: Equatable {
@@ -605,10 +621,10 @@ struct CreditPeriod { var key: String; var label: String; var time: Int64; var p
 struct LeaderPeriod { var group: String; var key: String; var label: String; var time: Int64; var perCapita: Double; var parts: [(String, Double)]; var points: Double { parts.reduce(0) { $0 + $1.1 } } }
 
 /// 作业复审：不合格记一次未交，这一次扣分 × multiplier（默认翻倍）
-struct ReviewRules: Equatable { var enabled = true, multiplier = 2.0 }
+struct ReviewRules: Codable, Equatable { var enabled = true, multiplier = 2.0 }
 
 /// 抄袭：抄袭者和提供者都记一次未交，这一次扣分 × multiplier；累犯逐次加重（本轮第 n 次再 ×n，最多 ×maxTimes），每轮重新计次
-struct PlagiarismRules: Equatable {
+struct PlagiarismRules: Codable, Equatable {
     var enabled = true, multiplier = 2.0, escalate = true, maxTimes = 4
     func factor(_ n: Int) -> Double { multiplier * Double(escalate ? min(max(1, n), max(1, maxTimes)) : 1) }
     var text: String {
@@ -628,6 +644,7 @@ struct Rules: Equatable {
     var review = ReviewRules()
     var plagiarism = PlagiarismRules()
     var leader = LeaderRules()
+    var leaderPenaltyEnabled = false
     var groupRank = GroupRankRules()
     var credit = CreditRules()
     /// 单笔加减分保留原值；取整只作用在最终显示的总积分上
@@ -680,6 +697,7 @@ struct AppData: Codable, Equatable {
                 x.streakBonus.lateCounts = b["lateCounts"]?.bool ?? x.streakBonus.lateCounts
             }
             x.roundPoints = r?["roundPoints"]?.bool ?? x.roundPoints
+            x.leaderPenaltyEnabled = r?["leaderPenaltyEnabled"]?.bool ?? false
             if let v = r?["leader"] {
                 x.leader.enabled = v["enabled"]?.bool ?? x.leader.enabled
                 x.leader.period = v["period"]?.string ?? x.leader.period
@@ -783,6 +801,7 @@ struct AppData: Codable, Equatable {
             b["bonus"] = .number(newValue.streakBonus.bonus); b["lateCounts"] = .bool(newValue.streakBonus.lateCounts)
             r["streakBonus"] = b
             r["roundPoints"] = .bool(newValue.roundPoints)
+            r["leaderPenaltyEnabled"] = .bool(newValue.leaderPenaltyEnabled)
             var v = r["review"] ?? .object([:])
             v["enabled"] = .bool(newValue.review.enabled); v["multiplier"] = .number(newValue.review.multiplier)
             r["review"] = v
@@ -881,18 +900,20 @@ extension SchoolClass {
     }
 
     /// 某位同学每次作业的自动计分（作业 id → 分），未交按连续递增规则
-    func autoPoints(_ rules: Rules, _ sid: String) -> [String: Double] {
+    func autoPoints(_ rules: Rules, _ sid: String, onMissing: ((String, Int, Double) -> Void)? = nil) -> [String: Double] {
         let esc = rules.escalation, sb = rules.streakBonus
         var out: [String: Double] = [:]
         let resets = recharges.filter { $0.studentIds.contains(sid) }.sorted { ($0.start, $0.time, $0.id) < ($1.start, $1.time, $1.id) }
         var round: String? = nil, streak = 0, total = 0, run = 0, plag = 0
+        var consecutiveMissing = 0
         // 最近几次有记录的作业是否未交（间断未交平衡用），每轮清空
         var recent: [Bool] = []
         func record(_ m: Bool) { recent.append(m); while recent.count > max(1, esc.gapWindow) { recent.removeFirst() } }
         for a in assignments.sorted(by: { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }) {
             let s = a.status(sid)
             let r = resets.last { $0.counts(a.createdAt) }?.id
-            if r != round { round = r; streak = 0; total = 0; run = 0; plag = 0; recent = [] }
+            if r != round { round = r; streak = 0; total = 0; run = 0; plag = 0; consecutiveMissing = 0; recent = [] }
+            consecutiveMissing = s == .MISSING ? consecutiveMissing + 1 : 0
             switch s {
             case .MISSING:
                 streak += 1; total += 1; run = 0
@@ -904,7 +925,9 @@ extension SchoolClass {
                 if plagged { plag += 1 }
                 let f = plagged ? rules.plagiarism.factor(plag) : 1
                 let rv = rules.review.enabled && a.failedReview(sid) ? rules.review.multiplier : 1
-                out[a.id] = rules.pt(base * f * rv)
+                let points = rules.pt(base * f * rv)
+                out[a.id] = points
+                onMissing?(a.id, consecutiveMissing, points)
             case .SUBMITTED, .EXCELLENT, .LATE:
                 streak = 0
                 record(false)
@@ -916,6 +939,23 @@ extension SchoolClass {
             }
         }
         return out
+    }
+
+    /// 组长 ID → 作业 ID → 连带扣分。只根据该组现任成员的本人计分计算。
+    func leaderPenaltyPoints(_ rules: Rules) -> [String: [String: Double]] {
+        guard rules.leaderPenaltyEnabled, !groupLeaders.isEmpty else { return [:] }
+        let leaders = groupLeaders.keys.reduce(into: [String: String]()) { result, group in
+            result[group] = leaderOf(group)?.id
+        }
+        var result: [String: [String: Double]] = [:]
+        for member in students where !member.group.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard let leader = leaders[member.group], leader != member.id else { continue }
+            _ = autoPoints(rules, member.id) { id, streak, points in
+                guard streak >= 2, points.isFinite, points < 0 else { return }
+                result[leader, default: [:]][id, default: 0] += points / 2
+            }
+        }
+        return result
     }
 
     /// 当前有效的组长：组长须仍在该组
@@ -1121,6 +1161,7 @@ extension SchoolClass {
         var manual: [String: Double] = [:]
         for e in scores where last[e.studentId].map({ $0.counts(e.time) }) ?? true { manual[e.studentId, default: 0] += rules.pt(e.delta) }
         let lead = leaderPeriods(rules)
+        let penalties = leaderPenaltyPoints(rules)
         let periods = groupRankPeriods(rules)
         let credit = creditPeriods(rules)
         let creditGroupsNow = creditGroups
@@ -1130,7 +1171,9 @@ extension SchoolClass {
             let pts = autoPoints(rules, st.id)
             for a in assignments {
                 let s = a.status(st.id)
-                if r.map({ $0.counts(a.createdAt) }) ?? true { auto += pts[a.id] ?? rules.of(s) }
+                if r.map({ $0.counts(a.createdAt) }) ?? true {
+                    auto += (pts[a.id] ?? rules.of(s)) + (penalties[st.id]?[a.id] ?? 0)
+                }
                 if s == .SUBMITTED || s == .EXCELLENT { sub += 1 }
                 if s == .LATE { late += 1 }
                 if s == .MISSING { miss += 1 }
@@ -1208,12 +1251,16 @@ extension SchoolClass {
 
     /// 这次作业这位同学的计分说明，如“本次 -8（抄袭第 1 次 ×2 × 复审不合格 ×2 = ×4）”
     func assignmentPointNote(_ rules: Rules, _ aid: String, _ sid: String) -> String {
-        guard let a = assignments.first(where: { $0.id == aid }), let v = autoPoints(rules, sid)[aid], v != 0 else { return "" }
+        guard let a = assignments.first(where: { $0.id == aid }), let v = autoPoints(rules, sid)[aid] else { return "" }
+        let penalty = leaderPenaltyPoints(rules)[sid]?[aid] ?? 0
+        guard v != 0 || penalty != 0 else { return "" }
         var parts: [String] = []; var total = 1.0
         if rules.plagiarism.enabled, let n = plagiarismTimes(rules, sid)[aid] { let f = rules.plagiarism.factor(n); parts.append("抄袭第 \(n) 次 ×\(fmtNum(f))"); total *= f }
         if rules.review.enabled && a.failedReview(sid) { parts.append("复审不合格 ×\(fmtNum(rules.review.multiplier))"); total *= rules.review.multiplier }
         let why = parts.count >= 2 ? parts.joined(separator: " × ") + " = ×\(fmtNum(total))" : parts.first ?? ""
-        return "本次 \(v > 0 ? "+" : "")\(fmtNum(v))" + (why.isEmpty ? "" : "（\(why)）")
+        if penalty == 0 { return "本次 \(signed(v))" + (why.isEmpty ? "" : "（\(why)）") }
+        let own = "本人 \(signed(v))" + (why.isEmpty ? "" : "（\(why)）")
+        return "本次 \(signed(v + penalty)) · \(own) · 组长惩罚积分 \(signed(penalty))"
     }
 
     /// 某位同学每次涉及抄袭是本轮第几次（作业 id → 次数），与计分同一口径

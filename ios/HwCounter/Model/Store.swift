@@ -130,9 +130,19 @@ final class Store: ObservableObject {
     }
     private static func loadMain() -> AppData { read(file) ?? AppData() }
     private static func loadPreview() -> AppData {
-        var p = read(previewFile) ?? AppData()
-        p.settings = loadMain().settings
-        return p
+        guard let cached = read(previewFile) else {
+            var empty = AppData()
+            empty.settings = loadMain().settings
+            return empty
+        }
+        return previewWithLocalSettings(cached)
+    }
+    private static func previewWithLocalSettings(_ snapshot: AppData) -> AppData {
+        var preview = snapshot
+        var settings = loadMain().settings
+        settings["rules"] = snapshot.settings["rules"]
+        preview.settings = settings
+        return preview
     }
     private static func write(_ d: AppData, to url: URL) {
         LocalJSONFile.write(d, to: url)
@@ -156,12 +166,18 @@ final class Store: ObservableObject {
         if new == old { return }
         if readOnly {
             // 预览模式 / 普通用户：班级数据和老师的规则只读；只允许切换班级、改主题等本机显示设置
-            if new.classes != old.classes || (isMember && new.rules != old.rules) {
+            if new.classes != old.classes || new.rules != old.rules {
                 say(isMember ? "普通用户只能查看，不能修改" : Store.loginUnlocked ? "预览模式：登录后才能修改" : "预览模式：只能查看"); return
             }
             data = new
             var main = Store.loadMain()
-            if isMember { main.theme = new.theme } else { main.settings = new.settings }
+            if isMember {
+                main.theme = new.theme
+            } else {
+                var settings = new.settings
+                settings["rules"] = main.settings["rules"]
+                main.settings = settings
+            }
             Store.write(main, to: Store.file)
             return
         }
@@ -403,8 +419,7 @@ final class Store: ObservableObject {
             guard let row = try await cloud.pullPublic() else { sync.previewState = "none"; return }
             Store.write(row.data, to: Store.previewFile)
             guard cloud.session == nil else { return }
-            var d = row.data
-            d.settings = Store.loadMain().settings
+            var d = Store.previewWithLocalSettings(row.data)
             if let cur = data.currentClassId, d.classes.contains(where: { $0.id == cur }) { d.currentClassId = cur }
             data = d
             sync.previewState = "ok"

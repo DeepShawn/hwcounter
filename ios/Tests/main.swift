@@ -1,5 +1,5 @@
 // iPad 版语音解析测试（与网页版 tools/web-tests/voice.test.mjs 同样的用例）
-// 在 macOS 上运行：swiftc -o /tmp/vt HwCounter/Model/Models.swift HwCounter/Recog/Text.swift HwCounter/Recog/VoiceParser.swift HwCounter/Recog/Matcher.swift HwCounter/Recog/Roster.swift HwCounter/Recog/SeatingLogic.swift HwCounter/Recog/StatTable.swift HwCounter/Recog/StatPhoto.swift HwCounter/Recog/Xlsx.swift Tests/StatPhotoTests.swift Tests/main.swift && /tmp/vt
+// 在 macOS 上运行 .github/workflows/ios.yml 中的 Swift 测试命令。
 import Foundation
 
 var pass = 0, total = 0
@@ -605,6 +605,80 @@ do {
     check(c5.autoPoints(rules, "s1")["a4"] == -4 && reset.autoPoints(rules, "s1")["a4"] == -2, "积分重置后窗口清空")
     var data = AppData(); var rr = data.rules; rr.escalation.gapBalance = false; rr.escalation.gapWindow = 5; rr.escalation.gapMax = 2; data.rules = rr
     check(data.rules.escalation == rr.escalation, "开关和窗口可存取（与安卓、网页字段一致）")
+}
+do {
+    print("== 惩戒强度与重置计划")
+    func check(_ ok: Bool, _ msg: String) { total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
+    var assignmentRules = Rules()
+    assignmentRules.escalation.base = 5
+    assignmentRules.review.multiplier = 4
+    assignmentRules.late = -3
+    let scoring = HomeworkScoring(assignmentRules)
+    let preset = HomeworkPreset(name: "期末", scoring: scoring)
+    var library = HomeworkPresetLibrary(slots: [.medium: preset, .high: HomeworkPreset(name: "平时", scoring: HomeworkScoring(Rules()))], lastApplied: .medium)
+    library.move(from: .medium, to: .high)
+    check(library.slots[.high]?.name == "期末" && library.slots[.medium]?.name == "平时" && library.activeLevel(for: scoring) == .high, "调换档位后应用档位跟随预设")
+    library.move(from: .high, to: .ultra)
+    let restored = try! JSONDecoder().decode(HomeworkPresetLibrary.self, from: JSONEncoder().encode(library))
+    check(restored == library && restored.slots[.high] == nil && restored.activeLevel(for: scoring) == .ultra, "保存、重开和移动到空档位")
+    var current = Rules()
+    current.initial = 123
+    current.roundPoints = false
+    let applied = scoring.applying(to: current)
+    check(HomeworkScoring(applied) == scoring && applied.initial == 123 && !applied.roundPoints && applied.exam == current.exam, "应用作业预设时保留基准分、取整与考试规则")
+
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!
+    let december = AutoReset.moment(2026, 12, 5, calendar: calendar)
+    let january = AutoReset.moment(2027, 1, 5, calendar: calendar)
+    let february = AutoReset.moment(2027, 2, 5, calendar: calendar)
+    var schedule = AutoReset(day: 5)
+    schedule.since = AutoReset.moment(2026, 11, 5, calendar: calendar)
+    check(schedule.next(after: december - 1, calendar: calendar) == december && schedule.next(after: december, calendar: calendar) == january, "下次重置时间按本地月初边界跨年")
+    schedule.skipped = ["202701"]
+    check(schedule.next(after: december, calendar: calendar) == february, "排除已撤销的月份")
+    schedule.enabled = false
+    check(schedule.next(after: december, calendar: calendar) == nil, "关闭每月重置时无下次日期")
+}
+do {
+    print("== 组长惩罚积分")
+    func check(_ ok: Bool, _ msg: String) { total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
+    var rules = Rules()
+    rules.leaderPenaltyEnabled = true
+    rules.leader.enabled = false
+    rules.groupRank.enabled = false
+    rules.roundPoints = false
+    rules.escalation.mode = 1
+    func classroom(_ marks: [HwStatus]) -> SchoolClass {
+        var c = SchoolClass(name: "一班", students: [Student(id: "leader", no: "01", name: "组长", group: "一组"), Student(id: "member", no: "02", name: "组员", group: "一组")])
+        c.groupLeaders = ["一组": "leader"]
+        c.assignments = marks.enumerated().map { i, mark in
+            var a = Assignment(title: "作业\(i + 1)", subject: "数学", statuses: ["leader": i == 2 ? "MISSING" : "SUBMITTED", "member": mark.rawValue])
+            a.id = "a\(i)"
+            a.createdAt = Int64((i + 1) * 1000)
+            return a
+        }
+        return c
+    }
+    let c = classroom([.MISSING, .MISSING, .MISSING])
+    check(c.leaderPenaltyPoints(rules)["leader"] == ["a1": -2, "a2": -4], "第二次、第三次承担实际扣分的一半")
+    let scores = c.stats(rules)
+    check(scores[0].score == 92 && scores[0].missing == 1 && scores[1].score == 86, "组长本人扣分相加，未交次数独立")
+    check(c.assignmentPointNote(rules, "a2", "leader") == "本次 -6 · 本人 -2 · 组长惩罚积分 -4", "作业详情分列本人和组长惩罚积分")
+    let intermittent = classroom([.MISSING, .SUBMITTED, .MISSING])
+    check(intermittent.autoPoints(rules, "member")["a2"] == -4 && intermittent.leaderPenaltyPoints(rules).isEmpty, "间断加重不会触发组长扣分")
+    check([HwStatus.LEAVE, .NONE].allSatisfy { middle in
+        let interrupted = classroom([.MISSING, middle, .MISSING])
+        return interrupted.autoPoints(rules, "member")["a2"] == -4 && interrupted.leaderPenaltyPoints(rules).isEmpty
+    }, "请假和未登记中断组长连带扣分的连续未交次数")
+    let memberReset = c.recharging(rules, ids: ["member"], target: 100, time: 4000, assignmentId: "a2")
+    let leaderReset = c.recharging(rules, ids: ["leader"], target: 80, time: 4000, assignmentId: "a2")
+    check(memberReset.leaderPenaltyPoints(rules)["leader"] == ["a1": -2] && leaderReset.stats(rules)[0].score == 74, "积分重置按各自生效时间计算")
+    var data = AppData()
+    check(!data.rules.leaderPenaltyEnabled, "旧配置默认关闭")
+    data.rules = rules
+    let saved = try! JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(data))
+    check(saved.rules.leaderPenaltyEnabled, "开关随计分规则同步")
 }
 statPhotoTests { ok, msg in total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
 print("\n通过 \(pass)/\(total)")
