@@ -188,6 +188,15 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                         Text("修改后所有历史作业的自动计分会立即按新规则重算；已积分重置的同学从重置分数起算。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                     }
                 }
+                group("组长惩罚积分", key = "leader-penalty") {
+                    SuperSwitch(
+                        title = "启用组长惩罚模式",
+                        summary = "组员从连续第 2 次未交起，组长承担该次实际扣分的一半。只增加组长扣分，未交次数按本人记录统计。",
+                        checked = s.rules.leaderPenaltyEnabled,
+                        enabled = !readOnly,
+                        onCheckedChange = { enabled -> rules { it.copy(leaderPenaltyEnabled = enabled) } },
+                    )
+                }
                 group("未交连续递增扣分", key = "escalation") {
                     val e = s.rules.escalation
                     fun esc(f: (com.deepshawn.hwcounter.data.MissingEscalation) -> com.deepshawn.hwcounter.data.MissingEscalation) = rules { it.copy(escalation = f(it.escalation)) }

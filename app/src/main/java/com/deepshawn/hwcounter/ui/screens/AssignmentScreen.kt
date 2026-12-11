@@ -112,6 +112,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deepshawn.hwcounter.data.assignmentPointNote
 import com.deepshawn.hwcounter.data.autoPointsAll
+import com.deepshawn.hwcounter.data.leaderPenaltyPoints
 import com.deepshawn.hwcounter.data.missingText
 import com.deepshawn.hwcounter.data.AppData
 import com.deepshawn.hwcounter.data.AppViewModel
@@ -216,7 +217,9 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
     val settings = data.settings
     // 本次作业每人的自动计分（未交按连续递增规则）
     val pts = remember(c, settings.rules) { c.autoPointsAll(settings.rules) }
-    fun ptsOf(s: com.deepshawn.hwcounter.data.Student) = pts[s.id]?.get(a.id) ?: settings.rules.of(a.statuses[s.id] ?: HwStatus.NONE)
+    val leaderPenalties = remember(c, settings.rules) { c.leaderPenaltyPoints(settings.rules) }
+    fun ptsOf(s: com.deepshawn.hwcounter.data.Student) =
+        (pts[s.id]?.get(a.id) ?: settings.rules.of(a.statuses[s.id] ?: HwStatus.NONE)) + (leaderPenalties[s.id]?.get(a.id) ?: 0.0)
     val readOnly by vm.readOnly.collectAsStateWithLifecycle()
     val sm = c.summary(a)
     var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(Filter.ALL) }

@@ -1,4 +1,4 @@
-name: Build iPad IPA
+name: Build iOS IPA
 
 on:
   push:
@@ -17,13 +17,17 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
 
       - name: Xcode version
-        run: xcodebuild -version
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
 
-      - name: Voice parser / roster / matcher tests
+      - name: Model and recognition tests
         working-directory: ios
         run: |
           swiftc -O -o "$RUNNER_TEMP/vt" HwCounter/Model/Models.swift HwCounter/Model/HomeworkPresets.swift HwCounter/Model/LocalJSONFile.swift HwCounter/Recog/Text.swift HwCounter/Recog/VoiceParser.swift HwCounter/Recog/Matcher.swift HwCounter/Recog/Roster.swift HwCounter/Recog/SeatingLogic.swift HwCounter/Recog/StatTable.swift HwCounter/Recog/StatPhoto.swift HwCounter/Recog/Xlsx.swift Tests/StatPhotoTests.swift Tests/main.swift
@@ -38,10 +42,9 @@ jobs:
       - name: Build (unsigned)
         working-directory: ios
         run: |
-          set -o pipefail
-          xcodebuild -project HwCounter.xcodeproj -scheme HwCounter -configuration Release \
+          xcodebuild -quiet -project HwCounter.xcodeproj -scheme HwCounter -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -200
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
 
       - name: Package IPA
         working-directory: ios

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AssignmentsView: View {
     @EnvironmentObject var store: Store
+    @Environment(\.liquidAppearance) private var appearance
     @State private var creating = false
     @State private var query = ""
     @State private var showDrafts = false
@@ -17,22 +18,7 @@ struct AssignmentsView: View {
                 if c.assignments.isEmpty {
                     EmptyHint(emoji: "📝", title: "还没有作业", detail: store.readOnly ? "老师还没有布置作业" : "点右上角 ＋ 布置第一次作业，然后拍照或语音登记谁交了")
                 } else {
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16)], spacing: 16) {
-                            ForEach(list) { a in
-                                NavigationLink(value: a.id) { AssignmentCard(c: c, a: a) }
-                                    .appButton(.row)
-                                    .contextMenu {
-                                        if !store.readOnly {
-                                            Button { store.editAssignment(a.id) { $0.pinned.toggle() } } label: { Label(a.pinned ? "取消置顶" : "置顶", systemImage: "pin") }
-                                            Button(role: .destructive) { store.deleteAssignment(a.id); store.say("已删除「\(a.title)」") } label: { Label("删除", systemImage: "trash") }
-                                        }
-                                    }
-                            }
-                        }
-                        .padding()
-                    }
-                    .appSearch("搜索作业", text: $query)
+                    assignmentFeed(c, list: list)
                 }
             } else {
                 EmptyHint(emoji: "🎒", title: store.readOnly ? "暂无可预览的数据" : "先建一个班级", detail: store.readOnly ? (Store.loginUnlocked ? "登录后可以创建自己的班级" : "老师公开数据后会显示在这里") : "点左上角班级卡片新建班级，再到「名单」导入学生")
@@ -69,9 +55,76 @@ struct AssignmentsView: View {
         .sheet(item: $openDraft) { b in NavigationStack { DraftDetailView(draftId: b.id) } }
         .refreshable { if store.readOnly { await store.refreshPreview() } else { await store.runSync() } }
     }
+
+    private func assignmentFeed(_ c: SchoolClass, list: [Assignment]) -> some View {
+        let latest = appearance.enabled && query.isEmpty ? list.max { $0.createdAt < $1.createdAt } : nil
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if let latest {
+                    cardLink(latest) { AssignmentOverview(c: c, assignment: latest) }
+                }
+                if list.isEmpty {
+                    EmptyHint(emoji: "🔎", title: "没有匹配的作业", detail: "试试其他标题或科目")
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: appearance.enabled ? 290 : 300), spacing: 16)], spacing: 16) {
+                    ForEach(list.filter { $0.id != latest?.id }) { a in
+                        cardLink(a) { AssignmentCard(c: c, a: a) }
+                    }
+                }
+            }
+            .frame(maxWidth: appearance.enabled ? 1080 : .infinity)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity)
+        }
+        .appSearch("搜索作业", text: $query)
+    }
+
+    private func cardLink<Content: View>(_ a: Assignment, @ViewBuilder content: () -> Content) -> some View {
+        NavigationLink(value: a.id, label: content)
+            .appButton(.row)
+            .contextMenu {
+                if !store.readOnly {
+                    Button { store.editAssignment(a.id) { $0.pinned.toggle() } } label: { Label(a.pinned ? "取消置顶" : "置顶", systemImage: "pin") }
+                    Button(role: .destructive) { store.deleteAssignment(a.id); store.say("已删除「\(a.title)」") } label: { Label("删除", systemImage: "trash") }
+                }
+            }
+    }
+}
+
+private struct AssignmentOverview: View {
+    @Environment(\.liquidAppearance) private var appearance
+    let c: SchoolClass
+    let assignment: Assignment
+
+    var body: some View {
+        let summary = c.summary(assignment)
+        VStack(alignment: .leading, spacing: 12) {
+            Text(c.name).font(.subheadline.weight(.medium)).foregroundStyle(appearance.accent)
+            Text(assignment.title).font(.title2.bold()).multilineTextAlignment(.leading)
+            Text([assignment.subject, fmtDate(assignment.date)].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.subheadline).foregroundStyle(.secondary)
+            Divider()
+            HStack(spacing: 12) {
+                Ring(value: summary.rate, color: appearance.accent).frame(width: 42, height: 42).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("已交 \(summary.handedIn) / \(summary.expected)").font(.headline.monospacedDigit())
+                    Text("未交 \(summary.c(.MISSING)) · 未登记 \(summary.c(.NONE))").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .appSurface(radius: 24)
+        .contentShape(RoundedRectangle(cornerRadius: 24))
+        .accessibilityElement(children: .combine)
+    }
 }
 
 struct AssignmentCard: View {
+    @Environment(\.liquidAppearance) private var appearance
     let c: SchoolClass
     let a: Assignment
     var body: some View {
@@ -99,7 +152,9 @@ struct AssignmentCard: View {
         }
         .padding(16)
         .appSurface(radius: 20)
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color.primary.opacity(0.06)))
+        .overlay {
+            if !appearance.enabled { RoundedRectangle(cornerRadius: 20).stroke(Color.primary.opacity(0.06)) }
+        }
     }
 }
 

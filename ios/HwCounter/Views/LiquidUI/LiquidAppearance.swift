@@ -3,6 +3,7 @@ import LiquidUINative
 
 enum LiquidPreferences {
     static let enabled = "liquidUIEnabled"
+    static let enabledByDefault = true
     static let glass = "liquidUIGlass"
     static let motion = "liquidUIMotion"
     static let lowPerformance = "liquidUILowPerformance"
@@ -15,35 +16,41 @@ struct LiquidAppearance {
     let glass: Bool
     let motion: Bool
     let accent: Color
-    private let colors: LUITheme
+    let onAccent: Color
 
     init(enabled: Bool, dark: Bool, glass: Bool, motion: Bool, theme: Palette) {
         self.enabled = enabled
         self.dark = dark
         self.glass = glass
         self.motion = motion
-        let tokens = LUIThemeForAppearance(dark ? 1 : 0)
-        colors = tokens
-        accent = enabled && theme.id == "hyper" ? Color(liquid: tokens.accent) : theme.primary
+        let native = LUIThemeForAppearance(dark ? 1 : 0).accent
+        let source = theme.id == "hyper"
+            ? [native.red, native.green, native.blue]
+            : [Double((theme.a >> 16) & 255), Double((theme.a >> 8) & 255), Double(theme.a & 255)].map { $0 / 255 }
+        let adjusted = source.map { dark ? $0 * 0.83 + 0.17 : $0 * 0.76 }
+        accent = enabled ? Color(red: adjusted[0], green: adjusted[1], blue: adjusted[2]) : theme.primary
+        let linear = adjusted.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+        let luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        onAccent = luminance > 0.179 ? .black : .white
     }
 
-    var page: Color { Color(liquid: colors.page) }
-    var foreground: Color { Color(liquid: colors.foreground) }
-    var muted: Color { Color(liquid: colors.muted) }
-    var panel: Color { Color(liquid: colors.panel) }
-    var tint: Color { Color(liquid: colors.glass) }
-    var edge: Color { Color(liquid: colors.edge) }
-    var line: Color { Color(liquid: colors.line) }
-    var track: Color { Color(liquid: colors.track) }
-    var field: Color { Color(liquid: colors.field) }
-    var lens: Color { Color(liquid: colors.lens) }
-    var destructive: Color { Color(hex: dark ? 0xFF4245 : 0xFF383C) }
-}
-
-private extension Color {
-    init(liquid: LUIColor) {
-        self.init(red: liquid.red, green: liquid.green, blue: liquid.blue, opacity: liquid.alpha)
+    var usesNativeGlass: Bool {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) { return enabled && glass }
+        #endif
+        return false
     }
+
+    var page: Color { Color(hex: dark ? 0x111721 : 0xF2F5F9) }
+    var foreground: Color { Color(hex: dark ? 0xF0F4FA : 0x172332) }
+    var muted: Color { Color(hex: dark ? 0xA8B5C6 : 0x54657A) }
+    var panel: Color { Color(hex: dark ? 0x1C2431 : 0xFFFFFF) }
+    var edge: Color { foreground.opacity(dark ? 0.16 : 0.10) }
+    var line: Color { foreground.opacity(dark ? 0.12 : 0.08) }
+    var track: Color { Color(hex: dark ? 0x333F50 : 0xE1E8F0) }
+    var field: Color { Color(hex: dark ? 0x242F3F : 0xEBF0F6) }
+    var lens: Color { Color(hex: dark ? 0x46566C : 0xFFFFFF) }
+    var destructive: Color { Color(hex: dark ? 0xFF9295 : 0xBA2636) }
 }
 
 private struct LiquidAppearanceKey: EnvironmentKey {
@@ -83,7 +90,7 @@ struct LiquidAppearanceHost<Content: View>: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @AppStorage(LiquidPreferences.enabled) private var enabled = false
+    @AppStorage(LiquidPreferences.enabled) private var enabled = LiquidPreferences.enabledByDefault
     @AppStorage(LiquidPreferences.glass) private var glass = true
     @AppStorage(LiquidPreferences.motion) private var motion = false
     @AppStorage(LiquidPreferences.lowPerformance) private var lowPerformance = false
@@ -106,7 +113,7 @@ struct LiquidAppearanceHost<Content: View>: View {
     }
 }
 
-enum LiquidSurfaceKind: Equatable { case card, bar, field, overlay }
+enum LiquidSurfaceKind { case card, bar, field, overlay }
 
 struct LiquidSurface<Outline: InsettableShape>: View {
     @Environment(\.liquidAppearance) private var theme
@@ -114,23 +121,32 @@ struct LiquidSurface<Outline: InsettableShape>: View {
     var kind: LiquidSurfaceKind = .card
 
     var body: some View {
-        ZStack {
-            if theme.glass && kind != .overlay {
-                shape.fill(.ultraThinMaterial)
-                shape.fill(kind == .field ? theme.field : kind == .bar ? theme.tint : theme.panel.opacity(0.66))
-            } else {
-                shape.fill(theme.panel)
-            }
-            shape.strokeBorder(theme.edge, lineWidth: 0.7)
-            if theme.glass && kind != .overlay {
-                shape.strokeBorder(
-                    LinearGradient(colors: [.white.opacity(theme.dark ? 0.14 : 0.59), .clear], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: 1
-                )
-            }
-        }
+        surface
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var surface: some View {
+        switch kind {
+        case .bar where theme.glass:
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *), theme.usesNativeGlass {
+                shape.fill(Color.clear).glassEffect(.regular, in: shape)
+            } else {
+                material
+            }
+            #else
+            material
+            #endif
+        case .field:
+            shape.fill(theme.field).overlay { shape.strokeBorder(theme.line, lineWidth: 1) }
+        case .card, .bar, .overlay:
+            shape.fill(theme.panel).overlay { shape.strokeBorder(theme.line, lineWidth: 1) }
+        }
+    }
+
+    private var material: some View {
+        shape.fill(.regularMaterial).overlay { shape.strokeBorder(theme.edge, lineWidth: 1) }
     }
 }
 
@@ -140,8 +156,7 @@ struct LiquidBackdrop: View {
         ZStack {
             theme.page
             if theme.glass {
-                RadialGradient(colors: [theme.accent.opacity(theme.dark ? 0.25 : 0.18), .clear], center: .topLeading, startRadius: 4, endRadius: 600)
-                RadialGradient(colors: [Color(hex: 0x7A5CFF).opacity(theme.dark ? 0.18 : 0.13), .clear], center: .bottomTrailing, startRadius: 10, endRadius: 540)
+                RadialGradient(colors: [theme.accent.opacity(theme.dark ? 0.12 : 0.08), .clear], center: .topLeading, startRadius: 12, endRadius: 560)
             }
         }
         .ignoresSafeArea()
@@ -182,12 +197,13 @@ struct AppForm<Content: View>: View {
 private struct LiquidPage: ViewModifier {
     @Environment(\.liquidAppearance) private var theme
     func body(content: Content) -> some View {
-        if theme.enabled {
+        if theme.usesNativeGlass {
+            content.background { LiquidBackdrop() }
+        } else if theme.enabled {
             content
                 .background { LiquidBackdrop() }
-                .toolbarBackground(theme.panel, for: .navigationBar)
+                .toolbarBackground(theme.page, for: .navigationBar)
                 .toolbarBackground(.visible, for: .navigationBar)
-                .navigationBarTitleDisplayMode(.inline)
         } else {
             content
         }
@@ -203,6 +219,23 @@ extension View {
 
     func appBarSurface(radius: CGFloat = 0, fallback: Material = .regular) -> some View {
         modifier(AppBarSurface(radius: radius, fallback: fallback))
+    }
+}
+
+struct LiquidGlassGroup<Content: View>: View {
+    @Environment(\.liquidAppearance) private var theme
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *), theme.usesNativeGlass {
+            GlassEffectContainer(spacing: 6) { content() }
+        } else {
+            content()
+        }
+        #else
+        content()
+        #endif
     }
 }
 

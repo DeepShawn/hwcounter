@@ -59,20 +59,20 @@ struct Chip: View {
     var body: some View {
         Text(text).font(.caption.weight(.semibold))
             .padding(.horizontal, 8).padding(.vertical, 4)
-            .background(color.opacity(0.15), in: Capsule())
-            .overlay { if appearance.enabled { Capsule().strokeBorder(color.opacity(0.29), lineWidth: 1) } }
-            .foregroundStyle(color)
+            .background(color.opacity(appearance.enabled ? 0.12 : 0.15), in: Capsule())
+            .foregroundStyle(appearance.enabled ? appearance.foreground : color)
     }
 }
 
 /// 未登录时底部的预览提示条
 struct PreviewBanner: View {
     @EnvironmentObject var store: Store
+    @Environment(\.liquidAppearance) private var appearance
     @AppStorage(Store.loginUnlockedKey) private var loginUnlocked = false
     var onLogin: () -> Void
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "eye").font(.title3)
+            Image(systemName: "eye").font(.title3).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(store.isMember ? "普通用户 · 只读" : "预览模式").font(.subheadline.bold())
                 Text(store.sync.previewState == "none" ? (store.isMember ? "老师还没有数据，或账号已被停用" : "老师还没有公开数据") : store.sync.previewState == "error" ? "暂时连不上云端，显示的是上次的数据" : store.isMember ? "查看老师的班级数据，不能修改" : loginUnlocked ? "只能查看，登录后才能修改" : "只能查看")
@@ -83,22 +83,32 @@ struct PreviewBanner: View {
             if loginUnlocked && !store.isMember { Button("登录", action: onLogin).appButton(.filled) }
         }
         .padding(12)
-        .appBarSurface(radius: 16, fallback: .ultraThin)
+        .background {
+            if appearance.enabled { LiquidSurface(shape: RoundedRectangle(cornerRadius: 16), kind: .overlay) }
+            else { RoundedRectangle(cornerRadius: 16).fill(.ultraThinMaterial) }
+        }
+        .frame(maxWidth: appearance.enabled ? 580 : .infinity)
         .padding(.horizontal).padding(.bottom, 8)
     }
 }
 
 struct EmptyHint: View {
+    @Environment(\.liquidAppearance) private var appearance
     var emoji: String
     var title: String
     var detail: String
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: lineSymbol(emoji)).font(.system(size: 46, weight: .light)).foregroundStyle(.secondary)
+            Image(systemName: lineSymbol(emoji)).font(.system(size: 38, weight: .light))
+                .foregroundStyle(appearance.enabled ? appearance.accent : Color.secondary)
+                .padding(appearance.enabled ? 16 : 0)
+                .background(appearance.enabled ? appearance.accent.opacity(0.10) : .clear, in: RoundedRectangle(cornerRadius: 20))
+                .accessibilityHidden(true)
             Text(title).font(.title3.bold())
             Text(detail).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
-        .padding(40)
+        .frame(maxWidth: 440)
+        .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

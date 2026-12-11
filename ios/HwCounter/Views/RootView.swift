@@ -35,9 +35,6 @@ struct RootView: View {
 
     var body: some View {
         navigation
-            .safeAreaInset(edge: .bottom) {
-                if store.readOnly { PreviewBanner { section = .settings } }
-            }
             .overlay(alignment: .top) {
                 ZStack { toast }.animation(.spring(response: 0.3, dampingFraction: 0.8), value: store.toast)
             }
@@ -50,27 +47,22 @@ struct RootView: View {
 
     private var current: Pane {
         if store.readOnly && section == .roster { return .homework }
+        if !appearance.enabled && section == .stats { return .heatmap }
         return section ?? .homework
     }
 
     @ViewBuilder private var navigation: some View {
         if appearance.enabled {
-            NavigationStack {
-                page(current)
-                    .safeAreaInset(edge: .bottom, spacing: 4) { liquidTabs }
-                    .toolbar {
-                        ToolbarItem(placement: .navigationBarLeading) {
-                            Button { showClasses = true } label: {
-                                Label(store.data.currentClass?.name ?? "班级", systemImage: "rectangle.3.group")
-                                    .lineLimit(1)
-                            }
-                            .appButton(.glass)
-                        }
-                    }
-                    .liquidPage()
+            if #available(iOS 18.0, *), UIDevice.current.userInterfaceIdiom == .pad {
+                liquidTabs.tabViewStyle(.sidebarAdaptable)
+            } else {
+                liquidTabs
             }
         } else {
             originalNavigation
+                .safeAreaInset(edge: .bottom) {
+                    if store.readOnly { PreviewBanner { section = .settings } }
+                }
         }
     }
 
@@ -113,17 +105,30 @@ struct RootView: View {
 
     private var liquidTabs: some View {
         let tabs = Pane.tabs.filter { !(store.readOnly && $0 == .roster) }
-        let active = Binding<Pane>(
-            get: { tabs.contains(current) ? current : .stats },
-            set: { section = $0 }
-        )
-        return AppSegmented(
-            "主导航", selection: active,
-            options: tabs.map { ($0, $0 == .homework ? "首页" : $0.title) }, icons: tabs.map(\.icon)
-        )
-        .frame(maxWidth: 590)
-        .padding(.horizontal, 16)
-        .padding(.bottom, 6)
+        let active = Binding(get: { tabs.contains(current) ? current : .stats }, set: { section = $0 })
+        return TabView(selection: active) {
+            ForEach(tabs) { pane in
+                NavigationStack {
+                    page(pane)
+                        .navigationBarTitleDisplayMode(.large)
+                        .toolbar {
+                            ToolbarItem(placement: .navigationBarLeading) {
+                                Button { showClasses = true } label: {
+                                    Label("切换班级", systemImage: "rectangle.3.group")
+                                }
+                            }
+                        }
+                        .liquidPage()
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if store.readOnly && pane != .settings {
+                        PreviewBanner { section = .settings }
+                    }
+                }
+                .tabItem { Label(pane == .homework ? "首页" : pane.title, systemImage: pane.icon) }
+                .tag(pane)
+            }
+        }
     }
 
     private var classHeader: some View {

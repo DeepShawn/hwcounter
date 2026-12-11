@@ -249,6 +249,28 @@ fun SchoolClass.autoPoints(rules: ScoreRules, studentId: String): Map<String, Do
 /** 全班每位同学的作业自动计分 */
 fun SchoolClass.autoPointsAll(rules: ScoreRules): Map<String, Map<String, Double>> = students.associate { it.id to autoPoints(rules, it.id) }
 
+private val leaderPenaltyCache = IdentityCache<Map<String, Map<String, Double>>>(4)
+
+/** 组长 ID → 作业 ID → 连带扣分。连续次数取本人真实未交次数，与间断加重的计次数分开。 */
+fun SchoolClass.leaderPenaltyPoints(rules: ScoreRules): Map<String, Map<String, Double>> {
+    if (!rules.leaderPenaltyEnabled || groupLeaders.isEmpty()) return emptyMap()
+    return leaderPenaltyCache.get(this, rules) {
+        val leaders = groupLeaders.keys.mapNotNull { group -> leaderOf(group)?.let { group to it.id } }.toMap()
+        val result = mutableMapOf<String, MutableMap<String, Double>>()
+        for (member in students) {
+            if (member.group.isBlank()) continue
+            val leader = leaders[member.group] ?: continue
+            if (leader == member.id) continue
+            for ((assignmentId, point) in autoPointDetails(rules, member.id)) {
+                if (point.missStreak < 2 || !point.points.isFinite() || point.points >= 0) continue
+                val deductions = result.getOrPut(leader) { mutableMapOf() }
+                deductions[assignmentId] = (deductions[assignmentId] ?: 0.0) + point.points / 2
+            }
+        }
+        result
+    }
+}
+
 /** 规则说明（界面上显示） */
 fun ScoreRules.missingText(): String = if (escalation.enabled)
     "未交${escalation.modeLabel}（${escalation.sample()}，累计超 ${escalation.heavyAfter} 次后 ${escalation.sample(escalation.heavyBase)}${if (escalation.gapBalance) "；间断未交按近 ${escalation.gapWindow} 次计" else ""}）"
@@ -257,7 +279,8 @@ else "未交 ${missing.signed()}"
 /** 这次作业这位同学的计分说明，如“本次 -8（抄袭第 1 次 ×2 × 复审不合格 ×2 = ×4）”；没有分数变化时为空 */
 fun SchoolClass.assignmentPointNote(rules: ScoreRules, assignmentId: String, studentId: String): String {
     val p = autoPointDetails(rules, studentId)[assignmentId] ?: return ""
-    if (p.points == 0.0) return ""
+    val penalty = leaderPenaltyPoints(rules)[studentId]?.get(assignmentId) ?: 0.0
+    if (p.points == 0.0 && penalty == 0.0) return ""
     val parts = listOfNotNull(
         if (p.plagiarism > 0) "抄袭第 ${p.plagiarism} 次 ×${p.plagiarismFactor.fmt()}" else null,
         if (p.reviewFailed) "复审不合格 ×${rules.review.multiplier.fmt()}" else null,
@@ -270,5 +293,7 @@ fun SchoolClass.assignmentPointNote(rules: ScoreRules, assignmentId: String, stu
         p.bonus != 0.0 -> "连续交第 ${p.handStreak} 次"
         else -> ""
     }
-    return "本次 ${p.points.signed()}" + if (why.isNotEmpty()) "（$why）" else ""
+    if (penalty == 0.0) return "本次 ${p.points.signed()}" + if (why.isNotEmpty()) "（$why）" else ""
+    val own = if (why.isEmpty()) "本人 ${p.points.signed()}" else "本人 ${p.points.signed()}（$why）"
+    return "本次 ${(p.points + penalty).signed()} · $own · 组长惩罚积分 ${penalty.signed()}"
 }

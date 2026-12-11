@@ -459,7 +459,9 @@ struct ScoreSheet: View {
     @State private var reason = ""
 
     var body: some View {
-        let entries = (store.data.classes.first(where: { $0.id == classId })?.scores ?? []).filter { students.count == 1 && $0.studentId == students.first?.id }.sorted { $0.time > $1.time }
+        let classroom = store.data.classes.first { $0.id == classId }
+        let studentId = students.count == 1 ? students.first?.id : nil
+        let entries = (classroom?.scores ?? []).filter { $0.studentId == studentId }.sorted { $0.time > $1.time }
         NavigationStack {
             AppForm {
                 if students.count > 1 {
@@ -509,6 +511,7 @@ struct ScoreSheet: View {
                         .swipeActions { if !store.readOnly { Button(role: .destructive) { store.removeScore(e.id) } label: { Label("删除", systemImage: "trash") } } }
                     }
                 } }
+                if let classroom, let studentId { leaderPenaltyHistory(classroom, studentId: studentId) }
             }
             .navigationTitle(students.count == 1 ? "\(students[0].no) \(students[0].name)" : "给 \(students.count) 人加减分")
             .navigationBarTitleDisplayMode(.inline)
@@ -516,6 +519,28 @@ struct ScoreSheet: View {
         }
         .presentationDetents([.medium, .large])
         .onAppear { reason = initialReason }
+    }
+
+    @ViewBuilder private func leaderPenaltyHistory(_ classroom: SchoolClass, studentId: String) -> some View {
+        let deductions = classroom.leaderPenaltyPoints(store.data.rules)[studentId] ?? [:]
+        if !deductions.isEmpty {
+            let latestReset = classroom.latestRecharges()[studentId]
+            let assignments = classroom.assignments.filter { deductions[$0.id] != nil }.sorted { $0.createdAt > $1.createdAt }
+            Section("组长惩罚积分") {
+                ForEach(assignments) { assignment in
+                    let counts = latestReset?.counts(assignment.createdAt) ?? true
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(assignment.title)
+                            Text(fmtDate(assignment.date) + (counts ? "" : " · 重置前")).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Text(signed(deductions[assignment.id] ?? 0)).font(.callout.bold().monospacedDigit()).foregroundStyle(.red)
+                    }
+                    .opacity(counts ? 1 : 0.6)
+                }
+            }
+        }
     }
 }
 

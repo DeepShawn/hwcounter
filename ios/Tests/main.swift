@@ -640,6 +640,42 @@ do {
     schedule.enabled = false
     check(schedule.next(after: december, calendar: calendar) == nil, "关闭每月重置时无下次日期")
 }
+do {
+    print("== 组长惩罚积分")
+    func check(_ ok: Bool, _ msg: String) { total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
+    var rules = Rules()
+    rules.leaderPenaltyEnabled = true
+    rules.leader.enabled = false
+    rules.groupRank.enabled = false
+    rules.roundPoints = false
+    rules.escalation.mode = 1
+    func classroom(_ marks: [HwStatus]) -> SchoolClass {
+        var c = SchoolClass(name: "一班", students: [Student(id: "leader", no: "01", name: "组长", group: "一组"), Student(id: "member", no: "02", name: "组员", group: "一组")])
+        c.groupLeaders = ["一组": "leader"]
+        c.assignments = marks.enumerated().map { i, mark in
+            var a = Assignment(title: "作业\(i + 1)", subject: "数学", statuses: ["leader": i == 2 ? "MISSING" : "SUBMITTED", "member": mark.rawValue])
+            a.id = "a\(i)"
+            a.createdAt = Int64((i + 1) * 1000)
+            return a
+        }
+        return c
+    }
+    let c = classroom([.MISSING, .MISSING, .MISSING])
+    check(c.leaderPenaltyPoints(rules)["leader"] == ["a1": -2, "a2": -4], "第二次、第三次承担实际扣分的一半")
+    let scores = c.stats(rules)
+    check(scores[0].score == 92 && scores[0].missing == 1 && scores[1].score == 86, "组长本人扣分相加，未交次数独立")
+    check(c.assignmentPointNote(rules, "a2", "leader") == "本次 -6 · 本人 -2 · 组长惩罚积分 -4", "作业详情分列本人和组长惩罚积分")
+    let intermittent = classroom([.MISSING, .SUBMITTED, .MISSING])
+    check(intermittent.autoPoints(rules, "member")["a2"] == -4 && intermittent.leaderPenaltyPoints(rules).isEmpty, "间断加重不会触发组长扣分")
+    let memberReset = c.recharging(rules, ids: ["member"], target: 100, time: 4000, assignmentId: "a2")
+    let leaderReset = c.recharging(rules, ids: ["leader"], target: 80, time: 4000, assignmentId: "a2")
+    check(memberReset.leaderPenaltyPoints(rules)["leader"] == ["a1": -2] && leaderReset.stats(rules)[0].score == 74, "积分重置按各自生效时间计算")
+    var data = AppData()
+    check(!data.rules.leaderPenaltyEnabled, "旧配置默认关闭")
+    data.rules = rules
+    let saved = try! JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(data))
+    check(saved.rules.leaderPenaltyEnabled, "开关随计分规则同步")
+}
 statPhotoTests { ok, msg in total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
 print("\n通过 \(pass)/\(total)")
 exit(pass == total ? 0 : 1)

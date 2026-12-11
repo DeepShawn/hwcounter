@@ -176,6 +176,8 @@ data class ScoreRules(
     val groupRank: GroupRankRules = GroupRankRules(),
     /** 信誉分加减分：个人 / 小组分别选加分和扣分、只加不扣、只扣不加、不计入（见 Credit.kt） */
     val credit: CreditRules = CreditRules(),
+    /** 组员连续未交，从第二次起由组长承担该次扣分的一半。 */
+    val leaderPenaltyEnabled: Boolean = false,
 ) {
     fun of(s: HwStatus): Double = when (s) {
         HwStatus.NONE -> 0.0
@@ -289,6 +291,7 @@ private fun SchoolClass.computeStudentStats(rules: ScoreRules): List<StudentStat
     val manual = HashMap<String, Double>()
     for (e in scores) if (e.countsAfter(last[e.studentId])) manual[e.studentId] = (manual[e.studentId] ?: 0.0) + rules.pt(e.delta)
     val lead = leaderPeriods(rules)
+    val leaderPenalties = leaderPenaltyPoints(rules)
     val rank = groupRankPoints(rules)
     val cred = creditPoints(rules)
     return students.map { st ->
@@ -296,10 +299,11 @@ private fun SchoolClass.computeStudentStats(rules: ScoreRules): List<StudentStat
         val counts = HashMap<HwStatus, Int>()
         var auto = 0.0
         val pts = autoPoints(rules, st.id)
+        val penalties = leaderPenalties[st.id].orEmpty()
         for (a in assignments) {
             val s = a.statuses[st.id] ?: HwStatus.NONE
             counts[s] = (counts[s] ?: 0) + 1
-            if (a.countsAfter(r)) auto += pts[a.id] ?: rules.of(s)
+            if (a.countsAfter(r)) auto += (pts[a.id] ?: rules.of(s)) + (penalties[a.id] ?: 0.0)
         }
         var examPts = 0.0
         for (e in exams) if (r == null || r.counts(e.date)) examPts += rules.pt(rules.exam.deltaFor(e, st.id))

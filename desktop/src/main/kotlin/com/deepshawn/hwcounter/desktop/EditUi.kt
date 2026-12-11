@@ -486,6 +486,12 @@ fun RulesGroup(state: AppState, rules: ScoreRules) {
         NumRow("迟交", rules.late) { r, x -> r.copy(late = x) }
         if (!e.enabled) NumRow("未交", rules.missing) { r, x -> r.copy(missing = x) }
         NumRow("请假", rules.leave) { r, x -> r.copy(leave = x) }
+        SuperSwitch(
+            title = "组长惩罚积分",
+            summary = "组员从连续第 2 次未交起，组长承担该次实际扣分的一半。未交次数按组长本人记录统计。",
+            checked = rules.leaderPenaltyEnabled,
+            onCheckedChange = { enabled -> set { it.copy(leaderPenaltyEnabled = enabled) } },
+        )
         SuperSwitch(title = "连续未交自动扣分", summary = if (e.enabled) e.describe() else "已关闭：每次未交固定扣分", checked = e.enabled, onCheckedChange = { v -> set { it.copy(escalation = it.escalation.copy(enabled = v)) } })
         if (e.enabled) {
             Seg(listOf(1 to "① 正常加倍", 2 to "② 第 2 次起加倍", 3 to "③ 分段倍率"), e.mode, Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { v -> set { it.copy(escalation = it.escalation.copy(mode = v)) } }

@@ -644,6 +644,7 @@ struct Rules: Equatable {
     var review = ReviewRules()
     var plagiarism = PlagiarismRules()
     var leader = LeaderRules()
+    var leaderPenaltyEnabled = false
     var groupRank = GroupRankRules()
     var credit = CreditRules()
     /// 单笔加减分保留原值；取整只作用在最终显示的总积分上
@@ -696,6 +697,7 @@ struct AppData: Codable, Equatable {
                 x.streakBonus.lateCounts = b["lateCounts"]?.bool ?? x.streakBonus.lateCounts
             }
             x.roundPoints = r?["roundPoints"]?.bool ?? x.roundPoints
+            x.leaderPenaltyEnabled = r?["leaderPenaltyEnabled"]?.bool ?? false
             if let v = r?["leader"] {
                 x.leader.enabled = v["enabled"]?.bool ?? x.leader.enabled
                 x.leader.period = v["period"]?.string ?? x.leader.period
@@ -799,6 +801,7 @@ struct AppData: Codable, Equatable {
             b["bonus"] = .number(newValue.streakBonus.bonus); b["lateCounts"] = .bool(newValue.streakBonus.lateCounts)
             r["streakBonus"] = b
             r["roundPoints"] = .bool(newValue.roundPoints)
+            r["leaderPenaltyEnabled"] = .bool(newValue.leaderPenaltyEnabled)
             var v = r["review"] ?? .object([:])
             v["enabled"] = .bool(newValue.review.enabled); v["multiplier"] = .number(newValue.review.multiplier)
             r["review"] = v
@@ -897,7 +900,7 @@ extension SchoolClass {
     }
 
     /// 某位同学每次作业的自动计分（作业 id → 分），未交按连续递增规则
-    func autoPoints(_ rules: Rules, _ sid: String) -> [String: Double] {
+    func autoPoints(_ rules: Rules, _ sid: String, onMissing: ((String, Int, Double) -> Void)? = nil) -> [String: Double] {
         let esc = rules.escalation, sb = rules.streakBonus
         var out: [String: Double] = [:]
         let resets = recharges.filter { $0.studentIds.contains(sid) }.sorted { ($0.start, $0.time, $0.id) < ($1.start, $1.time, $1.id) }
@@ -920,7 +923,9 @@ extension SchoolClass {
                 if plagged { plag += 1 }
                 let f = plagged ? rules.plagiarism.factor(plag) : 1
                 let rv = rules.review.enabled && a.failedReview(sid) ? rules.review.multiplier : 1
-                out[a.id] = rules.pt(base * f * rv)
+                let points = rules.pt(base * f * rv)
+                out[a.id] = points
+                onMissing?(a.id, streak, points)
             case .SUBMITTED, .EXCELLENT, .LATE:
                 streak = 0
                 record(false)
@@ -932,6 +937,23 @@ extension SchoolClass {
             }
         }
         return out
+    }
+
+    /// 组长 ID → 作业 ID → 连带扣分。只根据该组现任成员的本人计分计算。
+    func leaderPenaltyPoints(_ rules: Rules) -> [String: [String: Double]] {
+        guard rules.leaderPenaltyEnabled, !groupLeaders.isEmpty else { return [:] }
+        let leaders = groupLeaders.keys.reduce(into: [String: String]()) { result, group in
+            result[group] = leaderOf(group)?.id
+        }
+        var result: [String: [String: Double]] = [:]
+        for member in students where !member.group.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            guard let leader = leaders[member.group], leader != member.id else { continue }
+            _ = autoPoints(rules, member.id) { id, streak, points in
+                guard streak >= 2, points.isFinite, points < 0 else { return }
+                result[leader, default: [:]][id, default: 0] += points / 2
+            }
+        }
+        return result
     }
 
     /// 当前有效的组长：组长须仍在该组
@@ -1137,6 +1159,7 @@ extension SchoolClass {
         var manual: [String: Double] = [:]
         for e in scores where last[e.studentId].map({ $0.counts(e.time) }) ?? true { manual[e.studentId, default: 0] += rules.pt(e.delta) }
         let lead = leaderPeriods(rules)
+        let penalties = leaderPenaltyPoints(rules)
         let periods = groupRankPeriods(rules)
         let credit = creditPeriods(rules)
         let creditGroupsNow = creditGroups
@@ -1146,7 +1169,9 @@ extension SchoolClass {
             let pts = autoPoints(rules, st.id)
             for a in assignments {
                 let s = a.status(st.id)
-                if r.map({ $0.counts(a.createdAt) }) ?? true { auto += pts[a.id] ?? rules.of(s) }
+                if r.map({ $0.counts(a.createdAt) }) ?? true {
+                    auto += (pts[a.id] ?? rules.of(s)) + (penalties[st.id]?[a.id] ?? 0)
+                }
                 if s == .SUBMITTED || s == .EXCELLENT { sub += 1 }
                 if s == .LATE { late += 1 }
                 if s == .MISSING { miss += 1 }
@@ -1224,12 +1249,16 @@ extension SchoolClass {
 
     /// 这次作业这位同学的计分说明，如“本次 -8（抄袭第 1 次 ×2 × 复审不合格 ×2 = ×4）”
     func assignmentPointNote(_ rules: Rules, _ aid: String, _ sid: String) -> String {
-        guard let a = assignments.first(where: { $0.id == aid }), let v = autoPoints(rules, sid)[aid], v != 0 else { return "" }
+        guard let a = assignments.first(where: { $0.id == aid }), let v = autoPoints(rules, sid)[aid] else { return "" }
+        let penalty = leaderPenaltyPoints(rules)[sid]?[aid] ?? 0
+        guard v != 0 || penalty != 0 else { return "" }
         var parts: [String] = []; var total = 1.0
         if rules.plagiarism.enabled, let n = plagiarismTimes(rules, sid)[aid] { let f = rules.plagiarism.factor(n); parts.append("抄袭第 \(n) 次 ×\(fmtNum(f))"); total *= f }
         if rules.review.enabled && a.failedReview(sid) { parts.append("复审不合格 ×\(fmtNum(rules.review.multiplier))"); total *= rules.review.multiplier }
         let why = parts.count >= 2 ? parts.joined(separator: " × ") + " = ×\(fmtNum(total))" : parts.first ?? ""
-        return "本次 \(v > 0 ? "+" : "")\(fmtNum(v))" + (why.isEmpty ? "" : "（\(why)）")
+        if penalty == 0 { return "本次 \(signed(v))" + (why.isEmpty ? "" : "（\(why)）") }
+        let own = "本人 \(signed(v))" + (why.isEmpty ? "" : "（\(why)）")
+        return "本次 \(signed(v + penalty)) · \(own) · 组长惩罚积分 \(signed(penalty))"
     }
 
     /// 某位同学每次涉及抄袭是本轮第几次（作业 id → 次数），与计分同一口径

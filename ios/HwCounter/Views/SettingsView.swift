@@ -33,7 +33,7 @@ struct SettingsView: View {
     @EnvironmentObject var store: Store
     @Environment(\.liquidAppearance) private var appearance
     @AppStorage("onboarded") private var onboarded = false
-    @AppStorage(LiquidPreferences.enabled) private var liquidEnabled = false
+    @AppStorage(LiquidPreferences.enabled) private var liquidEnabled = LiquidPreferences.enabledByDefault
     @AppStorage(LiquidPreferences.glass) private var liquidGlass = true
     @AppStorage(LiquidPreferences.motion) private var liquidMotion = false
     @AppStorage(LiquidPreferences.lowPerformance) private var liquidLowPerformance = false
@@ -66,7 +66,7 @@ struct SettingsView: View {
                 AppForm {
                     if includes(.account) && showAccount { cloudSection }
                     if includes(.appearance) { appearanceSection }
-                    if includes(.scoring) { scoreSection }
+                    if includes(.scoring) { scoreSection; leaderPenaltySection }
                     if includes(.recognition) { voiceSection }
                     if includes(.help) {
                         Section("帮助") {
@@ -222,6 +222,27 @@ struct SettingsView: View {
             }
         }
         .disabled(store.readOnly)
+    }
+
+    private var leaderPenaltySection: some View {
+        Section {
+            Toggle("启用组长惩罚模式", isOn: Binding(
+                get: { store.data.rules.leaderPenaltyEnabled },
+                set: { enabled in
+                    guard !store.readOnly else { return }
+                    store.setSetting { data in
+                        var rules = data.rules
+                        rules.leaderPenaltyEnabled = enabled
+                        data.rules = rules
+                    }
+                }
+            ))
+            .disabled(store.readOnly)
+        } header: {
+            Text("组长惩罚积分")
+        } footer: {
+            Text("组员从连续第 2 次未交起，组长承担该次实际扣分的一半。未交次数按组长本人记录统计。")
+        }
     }
 
     private var voiceSection: some View {

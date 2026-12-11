@@ -29,7 +29,7 @@ export const applyMode = (mode, x) => (mode === 'plus' ? Math.max(0, x) : mode =
 export const defaultGroupRank = () => ({ enabled: true, period: 'week', first: 2, second: 1, third: 0, last: -1, wRate: 0.5, wDeduct: 0.25, wExcellent: 0.15, wExam: 0.1, mode: 'both' });
 /** 信誉分加减分（与安卓 Credit.kt 同算法）：个人 / 小组分别选 both 加分和扣分 / plus 只加不扣 / minus 只扣不加 / none 不计入 */
 export const defaultCredit = () => ({ personal: 'none', group: 'none', period: 'week', excellentAt: 90, excellentPts: 2, goodAt: 80, goodPts: 1, poorBelow: 60, poorPts: -1, badBelow: 40, badPts: -2 });
-export const defaultRules = () => ({ initial: 100, submitted: 0, excellent: 1, late: -1, missing: -2, leave: 0, escalation: defaultEscalation(), streakBonus: defaultStreakBonus(), roundPoints: true, review: defaultReview(), plagiarism: defaultPlagiarism(), leader: defaultLeader(), groupRank: defaultGroupRank(), credit: defaultCredit() });
+export const defaultRules = () => ({ initial: 100, submitted: 0, excellent: 1, late: -1, missing: -2, leave: 0, escalation: defaultEscalation(), streakBonus: defaultStreakBonus(), roundPoints: true, review: defaultReview(), plagiarism: defaultPlagiarism(), leader: defaultLeader(), leaderPenaltyEnabled: false, groupRank: defaultGroupRank(), credit: defaultCredit() });
 /** 这位同学这次作业是否复审不合格（只有状态仍是未交时才算） */
 export const failedReview = (a, sid) => (a.reviewFailed || []).includes(sid) && a.statuses[sid] === 'MISSING';
 /** 抄袭（只有状态仍是“未交”时才算）：这位同学抄了谁的 / 谁抄了这位同学的 / 是否涉及 */
@@ -214,7 +214,7 @@ export function escalationText(e0) {
   return `第 2 次起加倍：连续未交依次扣 ${escalationSeq(e.base, 2)}` + gap;
 }
 
-export function autoPoints(c, rules, sid) {
+export function autoPoints(c, rules, sid, onMissing) {
   const esc = { ...defaultEscalation(), ...(rules.escalation || {}) };
   const sb = { ...defaultStreakBonus(), ...(rules.streakBonus || {}) };
   const rv = { ...defaultReview(), ...(rules.review || {}) };
@@ -242,6 +242,7 @@ export function autoPoints(c, rules, sid) {
       const plagged = pg.enabled && plagiarized(a, sid); if (plagged) plag++;
       const f = plagged ? plagiarismFactor(pg, plag) : 1; const r = rv.enabled && failedReview(a, sid) ? rv.multiplier : 1;
       out[a.id] = pt(rules, base * f * r);
+      onMissing?.(a.id, streak, out[a.id]);
     } else if (s === 'SUBMITTED' || s === 'EXCELLENT' || s === 'LATE') {
       streak = 0;
       record(false);
@@ -258,6 +259,30 @@ export function autoPoints(c, rules, sid) {
 export function leaderOf(c, group) {
   const id = (c.groupLeaders || {})[group];
   return id ? c.students.find((s) => s.id === id && (s.group || '未分组') === group) || null : null;
+}
+
+const leaderPenaltyCache = new WeakMap();
+
+/** 组长 ID → 作业 ID → 连带扣分，每笔仍按本次作业的时间计入积分。 */
+export function leaderPenaltyPoints(c, rules) {
+  const result = Object.create(null);
+  if (rules.leaderPenaltyEnabled !== true) return result;
+  let byRules = leaderPenaltyCache.get(c);
+  if (!byRules) { byRules = new WeakMap(); leaderPenaltyCache.set(c, byRules); }
+  if (byRules.has(rules)) return byRules.get(rules);
+  const leaders = new Map(Object.keys(c.groupLeaders || {}).map((g) => [g, leaderOf(c, g)?.id]));
+  for (const member of c.students) {
+    if (!member.group?.trim()) continue;
+    const leaderId = leaders.get(member.group);
+    if (!leaderId || leaderId === member.id) continue;
+    autoPoints(c, rules, member.id, (assignmentId, streak, points) => {
+      if (streak < 2 || !Number.isFinite(points) || points >= 0) return;
+      const deductions = result[leaderId] ??= Object.create(null);
+      deductions[assignmentId] = (deductions[assignmentId] ?? 0) + points / 2;
+    });
+  }
+  byRules.set(rules, result);
+  return result;
 }
 const f1 = (x) => { const r = Math.round(x * 10) / 10; return Number.isInteger(r) ? String(r) : String(r); };
 /** 某次作业所在的段：[key, 显示名] */
@@ -529,6 +554,7 @@ export function studentStats(c, rules) {
   const manual = {};
   for (const e of c.scores) if (entryCounts(e, last[e.studentId])) manual[e.studentId] = (manual[e.studentId] || 0) + pt(rules, e.delta);
   const lead = leaderPeriods(c, rules);
+  const penalties = leaderPenaltyPoints(c, rules);
   const rank = groupRankPoints(c, rules);
   const cred = creditPoints(c, rules);
   const result = c.students.map((st) => {
@@ -536,7 +562,11 @@ export function studentStats(c, rules) {
     const counts = Object.fromEntries(STATUS_KEYS.map((k) => [k, 0]));
     let auto = 0;
     const pts = autoPoints(c, rules, st.id);
-    for (const a of c.assignments) { const s = a.statuses[st.id] || 'NONE'; counts[s]++; if (assignmentCounts(a, r)) auto += pts[a.id] ?? ruleOf(rules, s); }
+    for (const a of c.assignments) {
+      const s = a.statuses[st.id] || 'NONE';
+      counts[s]++;
+      if (assignmentCounts(a, r)) auto += (pts[a.id] ?? ruleOf(rules, s)) + (penalties[st.id]?.[a.id] ?? 0);
+    }
     let examPts = 0;
     for (const e of c.exams || []) if (!r || rechargeCounts(r, e.date)) examPts += pt(rules, examDelta(rules, e, st.id));
     const leaderPts = (lead[st.id] || []).filter((p) => !r || rechargeCounts(r, p.time)).reduce((n, p) => n + pt(rules, p.points), 0)

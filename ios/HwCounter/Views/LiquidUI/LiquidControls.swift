@@ -7,7 +7,6 @@ struct LiquidControlStyles: ViewModifier {
     func body(content: Content) -> some View {
         if enabled {
             content
-                .buttonStyle(LiquidButtonStyle(kind: .quiet))
                 .toggleStyle(LiquidSwitchStyle())
                 .textFieldStyle(LiquidTextFieldStyle())
         } else {
@@ -21,7 +20,19 @@ private struct AppButtonModifier: ViewModifier {
     let kind: AppButtonKind
     @ViewBuilder func body(content: Content) -> some View {
         if theme.enabled {
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *), theme.usesNativeGlass {
+                switch kind {
+                case .glass: content.buttonStyle(.glass)
+                case .filled: content.buttonStyle(.glassProminent)
+                case .row, .quiet: content.buttonStyle(LiquidButtonStyle(kind: kind))
+                }
+            } else {
+                content.buttonStyle(LiquidButtonStyle(kind: kind))
+            }
+            #else
             content.buttonStyle(LiquidButtonStyle(kind: kind))
+            #endif
         } else {
             switch kind {
             case .row: content.buttonStyle(.plain)
@@ -43,18 +54,25 @@ private struct LiquidButtonStyle: ButtonStyle {
     let kind: AppButtonKind
 
     func makeBody(configuration: Configuration) -> some View {
-        let ink = configuration.role == .destructive ? theme.destructive : theme.accent
-        configuration.label
+        let destructive = configuration.role == .destructive
+        let ink = destructive ? theme.destructive : theme.accent
+        let foreground: Color
+        if kind == .filled {
+            foreground = destructive ? (theme.dark ? .black : .white) : theme.onAccent
+        } else {
+            foreground = destructive || kind == .quiet ? ink : theme.foreground
+        }
+        return configuration.label
             .padding(.horizontal, kind == .row ? 0 : kind == .quiet ? 9 : 14)
             .padding(.vertical, kind == .row ? 0 : 6)
-            .frame(minHeight: kind == .row ? nil : 38)
-            .foregroundStyle(kind == .filled ? Color.white : configuration.role == .destructive ? ink : kind == .quiet ? theme.accent : theme.foreground)
+            .frame(minHeight: kind == .row ? nil : 44)
+            .foregroundStyle(foreground)
             .background {
                 switch kind {
                 case .filled:
                     Capsule().fill(ink)
                 case .glass:
-                    LiquidSurface(shape: Capsule(), kind: .field)
+                    LiquidSurface(shape: Capsule(), kind: .bar)
                 case .quiet, .row:
                     Color.clear
                 }
@@ -143,7 +161,7 @@ private struct AppSearch: ViewModifier {
     @Binding var text: String
 
     func body(content: Content) -> some View {
-        if theme.enabled {
+        if theme.enabled && !theme.usesNativeGlass {
             content
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .top, spacing: 0) {
@@ -183,8 +201,16 @@ private struct LiquidToggleButtonStyle: ToggleStyle {
 }
 
 private struct LiquidSwitchStyle: ToggleStyle {
+    @Environment(\.liquidAppearance) private var theme
+
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        LiquidSwitch(isOn: Binding(get: { configuration.isOn }, set: { configuration.isOn = $0 }), label: configuration.label)
+        let isOn = Binding(get: { configuration.isOn }, set: { configuration.isOn = $0 })
+        if theme.usesNativeGlass {
+            Toggle(isOn: isOn) { configuration.label }.toggleStyle(.switch)
+        } else {
+            LiquidSwitch(isOn: isOn, label: configuration.label)
+        }
     }
 }
 
@@ -336,7 +362,7 @@ struct AppMenu<Actions: View, MenuLabel: View>: View {
     @ViewBuilder var label: () -> MenuLabel
 
     var body: some View {
-        if theme.enabled {
+        if theme.enabled && !theme.usesNativeGlass {
             Button { showing = true } label: { label() }
                 .appButton(.glass)
                 .popover(isPresented: $showing, arrowEdge: .top) {
@@ -454,16 +480,20 @@ struct AppStepper<Value: Strideable>: View {
             HStack(spacing: 8) {
                 Text(title)
                 Spacer(minLength: 4)
-                Button { value = max(range.lowerBound, value.advanced(by: -step)) } label: {
-                    Image(systemName: "minus").accessibilityLabel("减少 \(title)")
+                LiquidGlassGroup {
+                    HStack(spacing: 8) {
+                        Button { value = max(range.lowerBound, value.advanced(by: -step)) } label: {
+                            Image(systemName: "minus").accessibilityLabel("减少 \(title)")
+                        }
+                        .appButton(.glass)
+                        .disabled(value <= range.lowerBound)
+                        Button { value = min(range.upperBound, value.advanced(by: step)) } label: {
+                            Image(systemName: "plus").accessibilityLabel("增加 \(title)")
+                        }
+                        .appButton(.glass)
+                        .disabled(value >= range.upperBound)
+                    }
                 }
-                .appButton(.glass)
-                .disabled(value <= range.lowerBound)
-                Button { value = min(range.upperBound, value.advanced(by: step)) } label: {
-                    Image(systemName: "plus").accessibilityLabel("增加 \(title)")
-                }
-                .appButton(.glass)
-                .disabled(value >= range.upperBound)
             }
         } else {
             Stepper(title, value: $value, in: range, step: step)

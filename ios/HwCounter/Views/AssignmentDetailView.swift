@@ -41,6 +41,7 @@ struct AssignmentDetailView: View {
 
     private func content(_ c: SchoolClass, _ a: Assignment) -> some View {
         let s = c.summary(a)
+        let penalties = c.leaderPenaltyPoints(store.data.rules).compactMapValues { $0[a.id] }
         let query = studentQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let students = c.students.filter { student in
             let matchesStatus = filter == nil || a.status(student.id) == filter
@@ -75,7 +76,7 @@ struct AssignmentDetailView: View {
                     if students.isEmpty && !c.students.isEmpty {
                         Text("没有符合条件的学生").font(.callout).foregroundStyle(.secondary)
                     } else {
-                        liquidStudents(c, a, students)
+                        liquidStudents(c, a, students, penalties: penalties)
                     }
                 } else {
                     selectionControls(c)
@@ -95,7 +96,9 @@ struct AssignmentDetailView: View {
                     EmptyHint(emoji: "👥", title: "班级里还没有学生", detail: "到「名单」导入学生名单（JSON / CSV / 直接粘贴）")
                 }
             }
+            .frame(maxWidth: appearance.enabled ? 1080 : .infinity)
             .padding()
+            .frame(maxWidth: .infinity)
         }
         .liquidPage()
         .navigationTitle(appearance.enabled ? "" : a.title)
@@ -111,7 +114,7 @@ struct AssignmentDetailView: View {
                         if !searching { studentQuery = "" }
                     } label: {
                         Label(searching ? "关闭搜索" : "搜索学生", systemImage: searching ? "xmark" : "magnifyingglass")
-                    }.appButton(.glass)
+                    }
                 }
             }
             ToolbarItem(placement: .primaryAction) {
@@ -168,12 +171,12 @@ struct AssignmentDetailView: View {
         .frame(maxWidth: 260)
     }
 
-    @ViewBuilder private func liquidStudents(_ c: SchoolClass, _ a: Assignment, _ students: [Student]) -> some View {
+    @ViewBuilder private func liquidStudents(_ c: SchoolClass, _ a: Assignment, _ students: [Student], penalties: [String: Double]) -> some View {
         switch currentLayout(c) {
         case .seat:
             if let seating = c.seating { seatView(c, a, seating, visible: Set(students.map(\.id))) }
         case .list:
-            studentGrid(c, a, students, rows: true)
+            studentGrid(c, a, students, rows: true, penalties: penalties)
         case .grid:
             studentGrid(c, a, students, rows: false)
         case .group:
@@ -183,18 +186,18 @@ struct AssignmentDetailView: View {
             ForEach(names, id: \.self) { group in
                 VStack(alignment: .leading, spacing: 8) {
                     Text(group.isEmpty ? "未分组" : group).font(.headline)
-                    studentGrid(c, a, groups[group] ?? [], rows: true)
+                    studentGrid(c, a, groups[group] ?? [], rows: true, penalties: penalties)
                 }
             }
         }
     }
 
-    private func studentGrid(_ c: SchoolClass, _ a: Assignment, _ students: [Student], rows: Bool) -> some View {
+    private func studentGrid(_ c: SchoolClass, _ a: Assignment, _ students: [Student], rows: Bool, penalties: [String: Double] = [:]) -> some View {
         let columns = [GridItem(.adaptive(minimum: rows ? 290 : 104), spacing: 12)]
         return LazyVGrid(columns: columns, spacing: 12) {
             ForEach(students) { student in
                 Button { tap(a, student) } label: {
-                    if rows { studentRow(c, a, student) }
+                    if rows { studentRow(c, a, student, penalty: penalties[student.id] ?? 0) }
                     else {
                         StudentTile(st: student, status: a.status(student.id), comment: a.comments[student.id],
                                     selecting: selecting, selected: pick.contains(student.id), plagiarized: a.plagiarized(student.id))
@@ -206,9 +209,9 @@ struct AssignmentDetailView: View {
         }
     }
 
-    private func studentRow(_ c: SchoolClass, _ a: Assignment, _ student: Student) -> some View {
+    private func studentRow(_ c: SchoolClass, _ a: Assignment, _ student: Student, penalty: Double) -> some View {
         let status = a.status(student.id)
-        let points = c.autoPoints(store.data.rules, student.id)[a.id] ?? 0
+        let points = (c.autoPoints(store.data.rules, student.id)[a.id] ?? 0) + penalty
         let statusColor = a.plagiarized(student.id) ? plagiarismColor : status.color
         return HStack(spacing: 10) {
             Capsule().fill(statusColor).frame(width: 4, height: 33)
@@ -308,40 +311,37 @@ struct AssignmentDetailView: View {
     }
 
     private func liquidHeader(_ a: Assignment, _ s: Summary) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 Text([a.subject, fmtDate(a.date)].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.subheadline).foregroundStyle(.white.opacity(0.85))
+                    .font(.subheadline).foregroundStyle(appearance.muted)
                 Text(a.title).font(.title.bold()).accessibilityAddTraits(.isHeader)
             }
-            HStack(spacing: 16) {
-                Ring(value: s.rate, color: .white, line: 8, showsPercentage: false)
-                    .frame(width: 82, height: 82)
-                    .overlay {
-                        VStack(spacing: 0) {
-                            Text("\(s.handedIn)").font(.title2.bold().monospacedDigit())
-                            Text("/ \(s.expected)").font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.85))
-                        }
-                    }
-                    .accessibilityLabel("已交 \(s.handedIn)，应交 \(s.expected)")
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 79), spacing: 6)], spacing: 6) {
-                    ForEach([HwStatus.SUBMITTED, .MISSING, .NONE, .LATE, .LEAVE, .EXCELLENT]) { status in
-                        Text("\(status.label) \(s.c(status))")
-                            .font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity).padding(.vertical, 7)
-                            .background(.black.opacity(0.22), in: Capsule())
-                    }
+            HStack(spacing: 14) {
+                Ring(value: s.rate, color: appearance.accent, line: 5).frame(width: 52, height: 52).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("已交 \(s.handedIn) / \(s.expected)").font(.title3.bold().monospacedDigit())
+                    if let n = a.countedBooks { Text("实物本数 \(n)").font(.caption).foregroundStyle(appearance.muted) }
                 }
             }
-            if let n = a.countedBooks { Text("实物本数 \(n)").font(.callout) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
+                ForEach([HwStatus.SUBMITTED, .MISSING, .NONE, .LATE, .LEAVE, .EXCELLENT]) { status in
+                    HStack(spacing: 6) {
+                        Circle().fill(status == .NONE ? appearance.muted : status.color).frame(width: 7, height: 7)
+                        Text(status.label).font(.caption).foregroundStyle(appearance.muted)
+                        Spacer(minLength: 1)
+                        Text("\(s.c(status))").font(.caption.weight(.semibold).monospacedDigit())
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 8)
+                    .background(appearance.field, in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityElement(children: .combine)
+                }
+            }
         }
-        .foregroundStyle(.white)
-        .padding(18)
+        .foregroundStyle(appearance.foreground)
+        .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 26).fill(Palette.of(store.data.theme).gradient)
-            RoundedRectangle(cornerRadius: 26).fill(.black.opacity(0.20))
-        }
+        .appSurface(radius: 24)
     }
 
     private func actions(_ a: Assignment) -> some View {
