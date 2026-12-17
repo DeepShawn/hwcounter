@@ -110,7 +110,7 @@ object Account {
     private fun mergeClass(l: SchoolClass, r: SchoolClass): SchoolClass {
         val students = LinkedHashMap<String, Student>(); r.students.forEach { students[it.id] = it }; l.students.forEach { students[it.id] = it }
         val assigns = LinkedHashMap<String, Assignment>(); r.assignments.forEach { assigns[it.id] = it }
-        l.assignments.forEach { la -> val ra = assigns[la.id]; assigns[la.id] = if (ra == null) la else la.copy(statuses = ra.statuses + la.statuses, comments = ra.comments + la.comments, countedBooks = la.countedBooks ?: ra.countedBooks) }
+        l.assignments.forEach { la -> val ra = assigns[la.id]; assigns[la.id] = if (ra == null) la else la.copy(statuses = ra.statuses + la.statuses, comments = ra.comments + la.comments, countedBooks = la.countedBooks ?: ra.countedBooks, makeup = (la.makeup + ra.makeup.filter { it !in la.statuses }).distinct()) }
         val exams = LinkedHashMap<String, Exam>(); r.exams.forEach { exams[it.id] = it }
         l.exams.forEach { le -> val re = exams[le.id]; exams[le.id] = if (re == null) le else le.copy(scores = re.scores + le.scores, absent = (re.absent + le.absent).distinct().filter { it !in le.scores }) }
         return l.copy(

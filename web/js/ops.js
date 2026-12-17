@@ -70,8 +70,9 @@ export const clearPlagiarism = (c, aid, ids) => editAssignment(c, aid, (a) => wi
 /** 未登记的同学一键标为某状态 */
 export const fillRemaining = (c, aid, status) => editAssignment(c, aid, (a) => {
   const m = { ...a.statuses };
-  for (const s of c.students) if ((m[s.id] || 'NONE') === 'NONE') m[s.id] = status;
-  return { ...a, statuses: m };
+  const filled = new Set(c.students.map((s) => s.id).filter((id) => (m[id] || 'NONE') === 'NONE'));
+  for (const id of filled) m[id] = status;
+  return { ...a, statuses: m, makeup: (a.makeup || []).filter((id) => !filled.has(id)) };
 });
 export const setComment = (c, aid, sid, text) => editAssignment(c, aid, (a) => {
   const m = { ...(a.comments || {}) };

@@ -283,7 +283,10 @@ final class Store: ObservableObject {
     func fillRemaining(_ aid: String, _ st: HwStatus) {
         updateClass { c in
             guard let i = c.assignments.firstIndex(where: { $0.id == aid }) else { return }
-            for s in c.students where c.assignments[i].status(s.id) == .NONE { c.assignments[i].statuses[s.id] = st.rawValue }
+            for s in c.students where c.assignments[i].status(s.id) == .NONE {
+                c.assignments[i].statuses[s.id] = st.rawValue
+                c.assignments[i].makeup.removeAll { $0 == s.id }
+            }
         }
     }
     func setComment(_ aid: String, _ sid: String, _ text: String) {

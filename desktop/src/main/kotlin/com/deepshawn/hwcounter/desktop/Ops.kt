@@ -64,8 +64,9 @@ object Ops {
     /** 未登记的同学一键标为某状态 */
     fun fillRemaining(c: SchoolClass, aid: String, st: HwStatus) = editAssignment(c, aid) { a ->
         val m = a.statuses.toMutableMap()
-        c.students.forEach { s -> if ((m[s.id] ?: HwStatus.NONE) == HwStatus.NONE) m[s.id] = st }
-        a.copy(statuses = m)
+        val filled = c.students.map { it.id }.filter { (m[it] ?: HwStatus.NONE) == HwStatus.NONE }.toSet()
+        filled.forEach { m[it] = st }
+        a.copy(statuses = m, makeup = a.makeup - filled)
     }
     fun setComment(c: SchoolClass, aid: String, sid: String, text: String) = editAssignment(c, aid) { a ->
         a.copy(comments = if (text.isBlank()) a.comments - sid else a.comments + (sid to text.trim()))

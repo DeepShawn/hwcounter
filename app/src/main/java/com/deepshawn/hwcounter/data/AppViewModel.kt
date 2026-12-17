@@ -422,8 +422,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         c.copy(assignments = c.assignments.map { a ->
             if (a.id != assignmentId) a else {
                 val m = a.statuses.toMutableMap()
-                c.students.forEach { s -> if ((m[s.id] ?: HwStatus.NONE) == HwStatus.NONE) m[s.id] = status }
-                a.copy(statuses = m)
+                val filled = c.students.map { it.id }.filter { (m[it] ?: HwStatus.NONE) == HwStatus.NONE }.toSet()
+                filled.forEach { m[it] = status }
+                a.copy(statuses = m, makeup = a.makeup - filled)
             }
         })
     }

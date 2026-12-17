@@ -305,6 +305,7 @@ final class CloudClient {
                     m.statuses = ra.statuses.merging(la.statuses) { _, n in n }
                     m.comments = ra.comments.merging(la.comments) { _, n in n }
                     m.countedBooks = la.countedBooks ?? ra.countedBooks
+                    m.makeup = la.makeup + ra.makeup.filter { la.statuses[$0] == nil && !la.makeup.contains($0) }
                     assigns[i] = m
                 } else { assigns.append(la) }
             }

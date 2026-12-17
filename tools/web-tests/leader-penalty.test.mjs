@@ -62,3 +62,23 @@ test('a makeup halves the member deduction, still counts as missing and still ch
   c.assignments[2].statuses.member = 'SUBMITTED';
   assert.equal(autoPoints({ ...c, assignments: [...c.assignments] }, rules, 'member').a2, 0);
 });
+
+test('makeup marks survive a conflict merge and are dropped when a status is filled in again', async () => {
+  const { merge } = await import('../../web/js/cloud.js');
+  const O = await import('../../web/js/ops.js');
+  const base = classroom('MISSING');
+  const a0 = base.assignments[0];
+  // 远端：A 补交；本机：只改了 B 的状态 → 合并后 A 的补交还在
+  const remote = { version: 1, settings: {}, classes: [{ ...base, assignments: [{ ...a0, statuses: { ...a0.statuses, member: 'MISSING' }, makeup: ['member'] }] }] };
+  const local = { version: 1, settings: {}, classes: [{ ...base, assignments: [{ ...a0, statuses: { leader: 'LATE' }, makeup: [] }] }] };
+  const m = merge(local, remote).classes[0].assignments[0];
+  assert.deepEqual(m.makeup, ['member']);
+  assert.equal(m.statuses.leader, 'LATE');
+  // 本机自己登记了 A（本机优先）→ 用本机的补交标记
+  const local2 = { version: 1, settings: {}, classes: [{ ...base, assignments: [{ ...a0, statuses: { member: 'MISSING' }, makeup: [] }] }] };
+  assert.deepEqual(merge(local2, remote).classes[0].assignments[0].makeup, []);
+  // 清空后再「剩余标为未交」不应恢复旧的补交
+  let c = { ...base, assignments: [{ ...a0, statuses: {}, makeup: ['member'] }] };
+  c = O.fillRemaining(c, 'a0', 'MISSING');
+  assert.deepEqual(c.assignments[0].makeup, []);
+});

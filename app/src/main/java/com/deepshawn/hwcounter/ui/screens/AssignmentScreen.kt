@@ -377,7 +377,7 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                                 DropdownMenuItem(text = { Text("从未交中随机抽") }, onClick = { menu = false; random = true })
                                 DropdownMenuItem(text = { Text("编辑作业信息") }, onClick = { menu = false; edit = true })
                                 DropdownMenuItem(text = { Text("清空本次登记") }, onClick = {
-                                    menu = false; vm.editAssignment(a.id) { it.copy(statuses = emptyMap()) }; kit.undoable("已清空")
+                                    menu = false; vm.editAssignment(a.id) { it.copy(statuses = emptyMap(), makeup = emptyList()) }; kit.undoable("已清空")
                                 })
                             }
                         }
