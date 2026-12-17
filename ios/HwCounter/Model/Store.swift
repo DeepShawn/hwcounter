@@ -373,6 +373,7 @@ final class Store: ObservableObject {
             for i in c.assignments.indices {
                 c.assignments[i].statuses.removeValue(forKey: id)
                 c.assignments[i].comments.removeValue(forKey: id)
+                c.assignments[i].makeup.removeAll { $0 == id }
             }
         }
     }

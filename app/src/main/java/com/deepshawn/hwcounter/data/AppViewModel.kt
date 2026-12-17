@@ -549,7 +549,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             recharges = c.recharges.mapNotNull { r ->
                 if (id !in r.studentIds) r else r.copy(studentIds = r.studentIds - id, before = r.before - id).takeIf { it.studentIds.isNotEmpty() }
             },
-            assignments = c.assignments.map { it.copy(statuses = it.statuses - id) },
+            assignments = c.assignments.map { it.copy(statuses = it.statuses - id, makeup = it.makeup - id) },
             seating = c.seating?.let { it.copy(seats = it.seats - id) },
         )
     }

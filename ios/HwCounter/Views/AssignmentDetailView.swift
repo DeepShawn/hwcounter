@@ -387,10 +387,11 @@ struct AssignmentDetailView: View {
                       onRow: { r in toggle(grid[r].compactMap { $0 }) },
                       onCol: { col in toggle(grid.compactMap { $0.indices.contains(col) ? $0[col] : nil }) }) { st in
                 let x = st.map { a.status($0.id) } ?? .NONE
+                let made = st.map { a.madeUp($0.id) } ?? false
                 VStack(spacing: 2) {
                     if let st {
                         Text(st.name).font(.subheadline.bold()).lineLimit(1).minimumScaleFactor(0.7)
-                        Text("\(x.label)").font(.caption2.weight(.semibold)).foregroundStyle(x.color)
+                        Text(made ? "补交" : "\(x.label)").font(.caption2.weight(.semibold)).foregroundStyle(made ? makeupColor : x.color)
                     }
                 }
                 .opacity(st.map { visible?.contains($0.id) ?? true } == false ? 0.35 : 1)
