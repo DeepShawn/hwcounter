@@ -47,3 +47,38 @@ test('several members add their actual halves and old settings default to off', 
   assert.equal(normalizeData({}).settings.rules.leaderPenaltyEnabled, false);
   assert.equal(normalizeData({ settings: { rules: { leaderPenaltyEnabled: true } } }).settings.rules.leaderPenaltyEnabled, true);
 });
+
+test('a makeup halves the member deduction, still counts as missing and still charges the leader', async () => {
+  const { leaderPenaltySources, leaderPenaltyNote } = await import('../../web/js/model.js');
+  const c = classroom('MISSING', 'MISSING', 'MISSING');
+  c.assignments[2].makeup = ['member'];
+  assert.equal(autoPoints(c, rules, 'member').a2, -4);
+  const member = studentStats(c, rules).find((s) => s.student.id === 'member');
+  assert.equal(member.missing, 3);
+  assert.equal(member.score, 90);
+  assert.deepEqual({ ...leaderPenaltyPoints(c, rules).leader }, { a1: -2, a2: -4 });
+  const src = leaderPenaltySources(c, rules).leader.a2;
+  assert.equal(leaderPenaltyNote(c, src), '组员补交（连续第 3 次未交，按未交 -8 算）的一半 -4');
+  c.assignments[2].statuses.member = 'SUBMITTED';
+  assert.equal(autoPoints({ ...c, assignments: [...c.assignments] }, rules, 'member').a2, 0);
+});
+
+test('makeup marks survive a conflict merge and are dropped when a status is filled in again', async () => {
+  const { merge } = await import('../../web/js/cloud.js');
+  const O = await import('../../web/js/ops.js');
+  const base = classroom('MISSING');
+  const a0 = base.assignments[0];
+  // 远端：A 补交；本机：只改了 B 的状态 → 合并后 A 的补交还在
+  const remote = { version: 1, settings: {}, classes: [{ ...base, assignments: [{ ...a0, statuses: { ...a0.statuses, member: 'MISSING' }, makeup: ['member'] }] }] };
+  const local = { version: 1, settings: {}, classes: [{ ...base, assignments: [{ ...a0, statuses: { leader: 'LATE' }, makeup: [] }] }] };
+  const m = merge(local, remote).classes[0].assignments[0];
+  assert.deepEqual(m.makeup, ['member']);
+  assert.equal(m.statuses.leader, 'LATE');
+  // 本机自己登记了 A（本机优先）→ 用本机的补交标记
+  const local2 = { version: 1, settings: {}, classes: [{ ...base, assignments: [{ ...a0, statuses: { member: 'MISSING' }, makeup: [] }] }] };
+  assert.deepEqual(merge(local2, remote).classes[0].assignments[0].makeup, []);
+  // 清空后再「剩余标为未交」不应恢复旧的补交
+  let c = { ...base, assignments: [{ ...a0, statuses: {}, makeup: ['member'] }] };
+  c = O.fillRemaining(c, 'a0', 'MISSING');
+  assert.deepEqual(c.assignments[0].makeup, []);
+});

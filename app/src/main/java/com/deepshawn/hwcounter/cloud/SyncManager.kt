@@ -488,6 +488,8 @@ class SyncManager internal constructor(
                     statuses = ra.statuses + la.statuses,
                     comments = ra.comments + la.comments,
                     countedBooks = la.countedBooks ?: ra.countedBooks,
+                    // 补交标记跟着登记状态走：哪边的状态被采用，就用哪边的补交标记
+                    makeup = (la.makeup + ra.makeup.filter { it !in la.statuses }).distinct(),
                 )
             }
             val scores = (r.scores + l.scores).distinctBy { it.id }

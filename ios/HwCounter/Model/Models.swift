@@ -150,6 +150,8 @@ struct Assignment: Codable, Identifiable, Equatable {
     var reviewFailed: [String] = []
     /// 抄袭：抄袭者 id → 提供者 id 列表。抄袭者和提供者都记为未交，扣分翻倍、累犯加重
     var plagiarism: [String: [String]] = [:]
+    /// 补交的同学：状态仍记为未交（照常算未交次数、组长惩罚），这一次扣分 × makeupFactor（减半）
+    var makeup: [String] = []
 
     init(title: String, subject: String, statuses: [String: String] = [:]) {
         self.title = title; self.subject = subject; self.statuses = statuses
@@ -166,10 +168,13 @@ struct Assignment: Codable, Identifiable, Equatable {
         pinned = try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
         reviewFailed = try c.decodeIfPresent([String].self, forKey: .reviewFailed) ?? []
         plagiarism = try c.decodeIfPresent([String: [String]].self, forKey: .plagiarism) ?? [:]
+        makeup = try c.decodeIfPresent([String].self, forKey: .makeup) ?? []
     }
     func status(_ sid: String) -> HwStatus { HwStatus(rawValue: statuses[sid] ?? "") ?? .NONE }
     /// 复审不合格（只有状态仍是未交时才算）
     func failedReview(_ sid: String) -> Bool { reviewFailed.contains(sid) && status(sid) == .MISSING }
+    /// 补交（只有状态仍是未交时才算）
+    func madeUp(_ sid: String) -> Bool { makeup.contains(sid) && status(sid) == .MISSING }
     /// 这位同学抄了谁的（只有状态仍是未交时才算）
     func copiedFrom(_ sid: String) -> [String] { status(sid) == .MISSING ? plagiarism[sid] ?? [] : [] }
     /// 谁抄了这位同学的（只有状态仍是未交时才算）
@@ -900,7 +905,7 @@ extension SchoolClass {
     }
 
     /// 某位同学每次作业的自动计分（作业 id → 分），未交按连续递增规则
-    func autoPoints(_ rules: Rules, _ sid: String, onMissing: ((String, Int, Double) -> Void)? = nil) -> [String: Double] {
+    func autoPoints(_ rules: Rules, _ sid: String, onMissing: ((String, Int, Double, Bool) -> Void)? = nil) -> [String: Double] {
         let esc = rules.escalation, sb = rules.streakBonus
         var out: [String: Double] = [:]
         let resets = recharges.filter { $0.studentIds.contains(sid) }.sorted { ($0.start, $0.time, $0.id) < ($1.start, $1.time, $1.id) }
@@ -925,9 +930,11 @@ extension SchoolClass {
                 if plagged { plag += 1 }
                 let f = plagged ? rules.plagiarism.factor(plag) : 1
                 let rv = rules.review.enabled && a.failedReview(sid) ? rules.review.multiplier : 1
-                let points = rules.pt(base * f * rv)
-                out[a.id] = points
-                onMissing?(a.id, consecutiveMissing, points)
+                let full = rules.pt(base * f * rv)
+                let mk = a.madeUp(sid)
+                out[a.id] = mk ? rules.pt(full * makeupFactor) : full
+                // 组长惩罚按补交减半之前的分算
+                onMissing?(a.id, consecutiveMissing, full, mk)
             case .SUBMITTED, .EXCELLENT, .LATE:
                 streak = 0
                 record(false)
@@ -941,21 +948,37 @@ extension SchoolClass {
         return out
     }
 
-    /// 组长 ID → 作业 ID → 连带扣分。只根据该组现任成员的本人计分计算。
-    func leaderPenaltyPoints(_ rules: Rules) -> [String: [String: Double]] {
+    /// 组长 ID → 作业 ID → 连带扣分的来源（每位连续未交的组员一笔）。只根据该组现任成员的本人计分计算；组员补交时按减半之前的分照常连带。
+    func leaderPenaltySources(_ rules: Rules) -> [String: [String: [LeaderPenaltySource]]] {
         guard rules.leaderPenaltyEnabled, !groupLeaders.isEmpty else { return [:] }
         let leaders = groupLeaders.keys.reduce(into: [String: String]()) { result, group in
             result[group] = leaderOf(group)?.id
         }
-        var result: [String: [String: Double]] = [:]
+        var result: [String: [String: [LeaderPenaltySource]]] = [:]
         for member in students where !member.group.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             guard let leader = leaders[member.group], leader != member.id else { continue }
-            _ = autoPoints(rules, member.id) { id, streak, points in
-                guard streak >= 2, points.isFinite, points < 0 else { return }
-                result[leader, default: [:]][id, default: 0] += points / 2
+            _ = autoPoints(rules, member.id) { id, streak, full, makeup in
+                guard streak >= 2, full.isFinite, full < 0 else { return }
+                result[leader, default: [:]][id, default: []].append(
+                    LeaderPenaltySource(memberId: member.id, streak: streak, memberPoints: full, points: full / 2, makeup: makeup))
             }
         }
         return result
+    }
+
+    /// 组长 ID → 作业 ID → 连带扣分合计
+    func leaderPenaltyPoints(_ rules: Rules) -> [String: [String: Double]] {
+        leaderPenaltySources(rules).mapValues { byAssignment in byAssignment.mapValues { xs in xs.reduce(0.0) { $0 + $1.points } } }
+    }
+
+    /// 组长惩罚的来源说明，如“张三连续第 2 次未交 -4 的一半 -2；李四补交（连续第 3 次未交，按未交 -8 算）的一半 -4”
+    func leaderPenaltyNote(_ sources: [LeaderPenaltySource]) -> String {
+        sources.map { (x: LeaderPenaltySource) -> String in
+            let name = students.first { $0.id == x.memberId }?.name ?? "组员"
+            return x.makeup
+                ? "\(name)补交（连续第 \(x.streak) 次未交，按未交 \(signed(x.memberPoints)) 算）的一半 \(signed(x.points))"
+                : "\(name)连续第 \(x.streak) 次未交 \(signed(x.memberPoints)) 的一半 \(signed(x.points))"
+        }.joined(separator: "；")
     }
 
     /// 当前有效的组长：组长须仍在该组
@@ -1195,6 +1218,18 @@ extension SchoolClass {
     }
 }
 
+/// 补交：这次作业的扣分乘这个系数（减半）；状态仍是未交，照常计入未交次数和组长惩罚
+let makeupFactor = 0.5
+
+/// 组长惩罚的一笔来源：组员连续第 streak 次未交，本人扣 memberPoints（补交时是减半之前的分），组长连带扣 points
+struct LeaderPenaltySource: Equatable {
+    let memberId: String
+    let streak: Int
+    let memberPoints: Double
+    let points: Double
+    let makeup: Bool
+}
+
 func fmtNum(_ x: Double) -> String {
     let r = (x * 10).rounded() / 10
     return r == r.rounded() ? String(Int(r)) : String(format: "%.1f", r)
@@ -1252,15 +1287,19 @@ extension SchoolClass {
     /// 这次作业这位同学的计分说明，如“本次 -8（抄袭第 1 次 ×2 × 复审不合格 ×2 = ×4）”
     func assignmentPointNote(_ rules: Rules, _ aid: String, _ sid: String) -> String {
         guard let a = assignments.first(where: { $0.id == aid }), let v = autoPoints(rules, sid)[aid] else { return "" }
-        let penalty = leaderPenaltyPoints(rules)[sid]?[aid] ?? 0
+        let sources = leaderPenaltySources(rules)[sid]?[aid] ?? []
+        let penalty = sources.reduce(0.0) { $0 + $1.points }
         guard v != 0 || penalty != 0 else { return "" }
         var parts: [String] = []; var total = 1.0
         if rules.plagiarism.enabled, let n = plagiarismTimes(rules, sid)[aid] { let f = rules.plagiarism.factor(n); parts.append("抄袭第 \(n) 次 ×\(fmtNum(f))"); total *= f }
         if rules.review.enabled && a.failedReview(sid) { parts.append("复审不合格 ×\(fmtNum(rules.review.multiplier))"); total *= rules.review.multiplier }
-        let why = parts.count >= 2 ? parts.joined(separator: " × ") + " = ×\(fmtNum(total))" : parts.first ?? ""
+        let mk = a.madeUp(sid)
+        if mk { parts.append("补交 ×\(fmtNum(makeupFactor))"); total *= makeupFactor }
+        let why = parts.count >= 2 ? parts.joined(separator: " × ") + " = ×\(fmtNum(total))"
+            : mk ? "补交：未交 \(signed(v / makeupFactor)) 减半" : parts.first ?? ""
         if penalty == 0 { return "本次 \(signed(v))" + (why.isEmpty ? "" : "（\(why)）") }
-        let own = "本人 \(signed(v))" + (why.isEmpty ? "" : "（\(why)）")
-        return "本次 \(signed(v + penalty)) · \(own) · 组长惩罚积分 \(signed(penalty))"
+        let own = v == 0 ? "" : " · 本人 \(signed(v))" + (why.isEmpty ? "" : "（\(why)）")
+        return "本次 \(signed(v + penalty))\(own) · 组长惩罚积分 \(signed(penalty))（\(leaderPenaltyNote(sources))）"
     }
 
     /// 某位同学每次涉及抄袭是本轮第几次（作业 id → 次数），与计分同一口径

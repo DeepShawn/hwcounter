@@ -104,7 +104,7 @@ fun SchoolClass.ledger(rules: ScoreRules, studentId: String): List<LedgerRow> {
     val last = latestRecharges()[studentId]
     val rows = ArrayList<LedgerRow>()
     val pts = autoPointDetails(rules, studentId)
-    val penalties = leaderPenaltyPoints(rules)[studentId].orEmpty()
+    val penalties = leaderPenaltySources(rules)[studentId].orEmpty()
     for (e in scores) if (e.studentId == studentId) {
         rows += LedgerRow("m" + e.id, if (e.settlementId != null) LedgerRow.Kind.SETTLE else LedgerRow.Kind.MANUAL, e.time, rules.pt(e.delta), e.reason, e.countsAfter(last), entryId = e.id)
     }
@@ -112,7 +112,10 @@ fun SchoolClass.ledger(rules: ScoreRules, studentId: String): List<LedgerRow> {
         val st = a.statuses[studentId] ?: HwStatus.NONE
         val p = pts[a.id]
         val d = p?.points ?: rules.of(st)
-        val extra = when {
+        // 补交：写明按未交扣多少、减半后多少
+        val mk = if (p != null && p.makeup) "补交：按未交 ${p.fullPoints.signed()} 减半" else null
+        fun withMakeup(x: String) = if (mk == null) x else if (x.isEmpty()) "（$mk）" else x.dropLast(1) + "，$mk）"
+        val extra = withMakeup(when {
             p != null && p.plagiarism > 0 -> {
                 val who = plagiarismDesc(a, studentId)
                 val review = if (p.reviewFailed) "，复审不合格再 ×${rules.review.multiplier.fmt()}，合计 ×${(p.plagiarismFactor * rules.review.multiplier).fmt()}" else ""
@@ -122,10 +125,14 @@ fun SchoolClass.ledger(rules: ScoreRules, studentId: String): List<LedgerRow> {
             p != null && p.streakNote(rules) != null -> "（${p.streakNote(rules)}）"
             p != null && p.bonus != 0.0 -> "（连续交第 ${p.handStreak} 次 ${p.bonus.signed()}）"
             else -> ""
-        }
-        if (d != 0.0) rows += LedgerRow("a" + a.id, LedgerRow.Kind.AUTO, a.createdAt, d, "${a.subject}「${a.title}」${st.label}$extra", a.countsAfter(last), assignmentId = a.id)
-        penalties[a.id]?.let { penalty ->
-            rows += LedgerRow("lp:" + a.id, LedgerRow.Kind.AUTO, a.createdAt, penalty, "组长惩罚积分 · 「${a.title}」", a.countsAfter(last), assignmentId = a.id)
+        })
+        val label = if (p != null && p.makeup) "补交（记未交）" else st.label
+        if (d != 0.0) rows += LedgerRow("a" + a.id, LedgerRow.Kind.AUTO, a.createdAt, d, "${a.subject}「${a.title}」$label$extra", a.countsAfter(last), assignmentId = a.id)
+        penalties[a.id]?.takeIf { it.isNotEmpty() }?.let { sources ->
+            rows += LedgerRow(
+                "lp:" + a.id, LedgerRow.Kind.AUTO, a.createdAt, sources.sumOf { it.points },
+                "组长惩罚积分 · 「${a.title}」（${leaderPenaltyNote(sources)}）", a.countsAfter(last), assignmentId = a.id,
+            )
         }
     }
     for ((p, st, d) in groupRankPoints(rules)[studentId].orEmpty()) {

@@ -664,7 +664,15 @@ do {
     check(c.leaderPenaltyPoints(rules)["leader"] == ["a1": -2, "a2": -4], "第二次、第三次承担实际扣分的一半")
     let scores = c.stats(rules)
     check(scores[0].score == 92 && scores[0].missing == 1 && scores[1].score == 86, "组长本人扣分相加，未交次数独立")
-    check(c.assignmentPointNote(rules, "a2", "leader") == "本次 -6 · 本人 -2 · 组长惩罚积分 -4", "作业详情分列本人和组长惩罚积分")
+    check(c.assignmentPointNote(rules, "a2", "leader") == "本次 -6 · 本人 -2 · 组长惩罚积分 -4（组员连续第 3 次未交 -8 的一半 -4）", "作业详情分列本人和组长惩罚积分，并写明来源")
+    var mk = c
+    mk.assignments[2].makeup = ["member"]
+    check(mk.autoPoints(rules, "member")["a2"] == -4 && mk.stats(rules)[1].missing == 3 && mk.stats(rules)[1].score == 90, "补交扣分减半，仍记一次未交")
+    check(mk.leaderPenaltyPoints(rules)["leader"] == ["a1": -2, "a2": -4], "组员补交时组长惩罚照常（按减半前的分）")
+    check(mk.leaderPenaltyNote(mk.leaderPenaltySources(rules)["leader"]?["a2"] ?? []) == "组员补交（连续第 3 次未交，按未交 -8 算）的一半 -4", "组长惩罚写明来自哪位组员补交")
+    check(mk.assignmentPointNote(rules, "a2", "member") == "本次 -4（补交：未交 -8 减半）", "补交的计分说明")
+    let mkSaved = try! JSONDecoder().decode(Assignment.self, from: JSONEncoder().encode(mk.assignments[2]))
+    check(mkSaved.makeup == ["member"] && mkSaved.madeUp("member"), "补交标记随作业保存和同步")
     let intermittent = classroom([.MISSING, .SUBMITTED, .MISSING])
     check(intermittent.autoPoints(rules, "member")["a2"] == -4 && intermittent.leaderPenaltyPoints(rules).isEmpty, "间断加重不会触发组长扣分")
     check([HwStatus.LEAVE, .NONE].allSatisfy { middle in

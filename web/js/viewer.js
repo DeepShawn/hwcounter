@@ -4,7 +4,7 @@ import { h, render } from '../vendor/preact.module.js';
 import { useState, useEffect, useMemo, useRef, useLayoutEffect } from '../vendor/hooks.module.js';
 import htm from '../vendor/htm.module.js';
 import {
-  STATUS, normalizeData, summary, studentStats, compareStudentNumbers, autoPoints, leaderPenaltyPoints, ruleOf, fmtNum, signed, fmtDate,
+  STATUS, normalizeData, summary, studentStats, compareStudentNumbers, autoPoints, leaderPenaltyPoints, leaderPenaltySources, leaderPenaltyNote, madeUp, ruleOf, fmtNum, signed, fmtDate,
   latestRecharges, entryCounts, assignmentCounts, rechargeCounts, examDelta, failedReview, plagiarized, copiedFrom, copiedBy, defaultPlagiarism, plagiarismFactor, defaultReview, plagiarismDesc, leaderPeriods, leaderOf, groupRankPoints, creditPoints, creditLevel,
 } from './model.js';
 import { api, session } from './cloud.js';
@@ -46,11 +46,12 @@ const PALETTES = {
   paper: ['#c79a63', '#8b5e34', '纸本手账'], grape: ['#9b59b6', '#3498db', '葡萄汽水'], ink: ['#37474f', '#90a4ae', '水墨极简'],
 };
 
-/** 状态显示：在原有状态上加“复审不合格” */
+/** 状态显示：在原有状态上加“复审不合格”“补交”“抄袭” */
 const REVIEW = { label: '复审不合格', short: '不合格', emoji: '⛔', color: '#b0306f' };
+const MAKEUP = { label: '补交', short: '补', emoji: '🕘', color: '#1f8a8a' };
 const PLAG = { label: '抄袭', short: '抄', emoji: '🕵️', color: '#d9480f' };
-const view = (a, sid) => (plagiarized(a, sid) ? 'PLAG' : failedReview(a, sid) ? 'REVIEW' : a.statuses[sid] || 'NONE');
-const SV = (k) => (k === 'PLAG' ? PLAG : k === 'REVIEW' ? REVIEW : STATUS[k] || STATUS.NONE);
+const view = (a, sid) => (plagiarized(a, sid) ? 'PLAG' : failedReview(a, sid) ? 'REVIEW' : madeUp(a, sid) ? 'MAKEUP' : a.statuses[sid] || 'NONE');
+const SV = (k) => (k === 'PLAG' ? PLAG : k === 'REVIEW' ? REVIEW : k === 'MAKEUP' ? MAKEUP : STATUS[k] || STATUS.NONE);
 const HANDED = new Set(['SUBMITTED', 'EXCELLENT', 'LATE']);
 const pct = (x) => (x == null || !Number.isFinite(x) ? '—' : `${Math.round(x * 100)}%`);
 const md = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}`; };
@@ -155,7 +156,7 @@ function ledger(c, rules, sid) {
   const rows = [];
   for (const e of c.scores) if (e.studentId === sid) rows.push({ key: 'm' + e.id, t: e.time, d: e.delta, title: e.reason || '加减分', kind: e.settlementId ? '结算' : '加减分', counts: entryCounts(e, last) });
   const pts = autoPoints(c, rules, sid);
-  const penalties = leaderPenaltyPoints(c, rules)[sid];
+  const penalties = leaderPenaltySources(c, rules)[sid];
   const pg = { ...defaultPlagiarism(), ...(rules.plagiarism || {}) };
   const resets = (c.recharges || []).filter((r) => (r.studentIds || []).includes(sid))
     .sort((x, y) => (x.effectiveAt ?? x.time) - (y.effectiveAt ?? y.time) || x.time - y.time || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
@@ -167,8 +168,13 @@ function ledger(c, rules, sid) {
     let extra = '';
     if (k === 'PLAG' && pg.enabled) { plag++; const f = plagiarismFactor(pg, plag); const rv = { ...defaultReview(), ...(rules.review || {}) }; const both = rv.enabled && failedReview(a, sid);
       extra = `（${plagLine(c, a, sid)}，本轮第 ${plag} 次，扣分 ×${fmtNum(f)}${both ? `，复审不合格再 ×${fmtNum(rv.multiplier)}，合计 ×${fmtNum(f * rv.multiplier)}` : ''}）`; }
-    if (d) rows.push({ key: 'a' + a.id, t: a.createdAt, d, title: `${a.subject ? a.subject : ''}「${a.title}」${SV(k).label}${extra}`, kind: '作业', counts: assignmentCounts(a, last) });
-    if (penalties?.[a.id]) rows.push({ key: 'lp:' + a.id, t: a.createdAt, d: penalties[a.id], title: `组长惩罚积分 · 「${a.title}」`, kind: '组长惩罚', counts: assignmentCounts(a, last) });
+    // 补交：写明按未交扣多少、减半后多少（抄袭 / 复审不合格同时补交时也写上）
+    const mk = madeUp(a, sid);
+    if (mk) { const note = `补交：按未交 ${signed(d * 2)} 减半`; extra = extra ? extra.slice(0, -1) + `，${note}）` : `（${note}）`; }
+    const label = mk && k === 'MAKEUP' ? '补交（记未交）' : SV(k).label;
+    if (d) rows.push({ key: 'a' + a.id, t: a.createdAt, d, title: `${a.subject ? a.subject : ''}「${a.title}」${label}${extra}`, kind: '作业', counts: assignmentCounts(a, last) });
+    const src = penalties?.[a.id];
+    if (src?.length) rows.push({ key: 'lp:' + a.id, t: a.createdAt, d: src.reduce((sum, x) => sum + x.points, 0), title: `组长惩罚积分 · 「${a.title}」（${leaderPenaltyNote(c, src)}）`, kind: '组长惩罚', counts: assignmentCounts(a, last) });
   }
   for (const e of c.exams || []) {
     const d = examDelta(rules, e, sid);
@@ -255,7 +261,7 @@ function Home({ c, data, setPrefs, open, ed }) {
             <span class="home-kicker"><${LIcon} name="notebook_pen" size=${18}/>最近一次作业</span>
             <strong class="hero-title">${latest.title}</strong>
             <span class="home-date">${fmtDate(latest.createdAt)}${latest.subject && ` · ${latest.subject}`}</span>
-            <span class="hero-counts">${['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'REVIEW', 'PLAG', 'LEAVE', 'NONE']
+            <span class="hero-counts">${['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'REVIEW', 'MAKEUP', 'PLAG', 'LEAVE', 'NONE']
               .filter((k) => counts.has(k)).map((k) => html`<span><i style=${{ background: SV(k).color }}></i>${SV(k).label} ${counts.get(k)}</span>`)}</span>
           </span>
           <${Ring} value=${rows[0].result.rate} size=${98} stroke=${7} color="currentColor"><b>${pct(rows[0].result.rate)}</b><span>交齐率</span></${Ring}>
@@ -276,11 +282,12 @@ function Home({ c, data, setPrefs, open, ed }) {
         <header><h2>作业记录</h2><small>共 ${rows.length} 次</small></header>
         ${rows.slice(0, limit).map(({ assignment: a, result: s }) => {
           const rv = (a.reviewFailed || []).filter((id) => failedReview(a, id)).length;
+          const mku = (a.makeup || []).filter((id) => madeUp(a, id) && !failedReview(a, id)).length;
           const color = avatarColor(a.subject || a.title);
           return html`<${Cell} key=${a.id}
             left=${html`<span class="subj" style=${{ '--subject': color }}>${(a.subject || a.title || '作').slice(0, 1)}</span>`}
             title=${a.title}
-            sub=${[md(a.createdAt), a.subject, s.counts.MISSING - rv && `未交 ${s.counts.MISSING - rv}`, rv && `复审不合格 ${rv}`, s.counts.NONE && `未登记 ${s.counts.NONE}`].filter(Boolean).join(' · ')}
+            sub=${[md(a.createdAt), a.subject, s.counts.MISSING - rv - mku && `未交 ${s.counts.MISSING - rv - mku}`, rv && `复审不合格 ${rv}`, mku && `补交 ${mku}`, s.counts.NONE && `未登记 ${s.counts.NONE}`].filter(Boolean).join(' · ')}
             right=${html`<span class="rate" aria-label=${`交齐率 ${pct(s.rate)}`}><b>${pct(s.rate)}</b><i><em style=${{ width: pct(s.rate), background: rateColor(s.rate) }}></em></i></span>`}
             onClick=${() => open({ view: 'assign', id: a.id })} />`;
         })}
@@ -324,7 +331,7 @@ function AssignView({ c, rules, id, back, open, prefs, setPrefs, ed, data }) {
   const sm = summary(c, a);
   const keys = c.students.map((s) => view(a, s.id));
   const count = (k) => keys.filter((x) => x === k).length;
-  const chips = [['ALL', `全部 ${c.students.length}`], ...['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'REVIEW', 'PLAG', 'LEAVE', 'NONE'].filter((k) => count(k)).map((k) => [k, `${SV(k).label} ${count(k)}`])];
+  const chips = [['ALL', `全部 ${c.students.length}`], ...['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'REVIEW', 'MAKEUP', 'PLAG', 'LEAVE', 'NONE'].filter((k) => count(k)).map((k) => [k, `${SV(k).label} ${count(k)}`])];
   const shown = sortStudents(c.students).filter((s) => filter === 'ALL' || view(a, s.id) === filter);
   const act = (fn, msg) => ed.cls(fn, msg);
   const tap = (s) => {
@@ -337,6 +344,8 @@ function AssignView({ c, rules, id, back, open, prefs, setPrefs, ed, data }) {
   const onSheet = (s) => (kind, arg) => {
     if (kind === 'status') act((x) => O.setStatus(x, a.id, [s.id], arg), `${s.name}：${STATUS[arg].label}`);
     else if (kind === 'review') act((x) => O.markReviewFailed(x, a.id, [s.id]), `${s.name}：复审不合格`);
+    else if (kind === 'makeup') act((x) => O.markMakeup(x, a.id, [s.id]), `${s.name}：补交（仍记未交，扣分减半）`);
+    else if (kind === 'unmakeup') act((x) => O.clearMakeup(x, a.id, [s.id]), `已取消 ${s.name} 的补交（仍为未交）`);
     else if (kind === 'plag') act((x) => O.markPlagiarism(x, a.id, [s.id], arg), `${s.name}：抄袭${arg.length ? '' : '（提供者不明）'}`);
     else if (kind === 'unplag') act((x) => O.clearPlagiarism(x, a.id, [s.id]), `已取消 ${s.name} 的抄袭标记`);
     else if (kind === 'comment') act((x) => O.setComment(x, a.id, s.id, arg), arg.trim() ? '已保存评语' : '已删除评语');
@@ -357,7 +366,7 @@ function AssignView({ c, rules, id, back, open, prefs, setPrefs, ed, data }) {
       <${Ring} value=${sm.rate} color=${rateColor(sm.rate)}><b>${pct(sm.rate)}</b><span>交齐率</span></${Ring}>
       <div class="hero-main">
         <div class="hero-title">已交 ${sm.handedIn} / 应交 ${sm.expected}</div>
-        <div class="hero-counts">${['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'REVIEW', 'PLAG', 'LEAVE', 'NONE'].filter((k) => count(k)).map((k) => html`<span style=${{ color: SV(k).color }}>${SV(k).label} ${count(k)}</span>`)}</div>
+        <div class="hero-counts">${['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'REVIEW', 'MAKEUP', 'PLAG', 'LEAVE', 'NONE'].filter((k) => count(k)).map((k) => html`<span style=${{ color: SV(k).color }}>${SV(k).label} ${count(k)}</span>`)}</div>
         ${a.countedBooks != null && html`<div class="cell-sub">数本数：${a.countedBooks} 本</div>`}
       </div>
     </section>
@@ -369,7 +378,7 @@ function AssignView({ c, rules, id, back, open, prefs, setPrefs, ed, data }) {
       ${count('NONE') > 0 && html`<button class="chip" onClick=${() => act((x) => O.fillRemaining(x, a.id, 'MISSING'), `剩余 ${count('NONE')} 人标为未交`)}>剩余标为未交</button>
         <button class="chip" onClick=${() => act((x) => O.fillRemaining(x, a.id, 'SUBMITTED'), `剩余 ${count('NONE')} 人标为已交`)}>剩余标为已交</button>`}
     </div>
-    <div class="muted ed-hint">${batch ? '点同学选中，再在下方统一登记' : '点一下同学：已交 ↔ 未登记；长按（电脑上右键）：优秀、迟交、未交、请假、复审不合格、抄袭、评语'}</div>`}
+    <div class="muted ed-hint">${batch ? '点同学选中，再在下方统一登记' : '点一下同学：已交 ↔ 未登记；长按（电脑上右键）：优秀、迟交、未交、请假、复审不合格、补交、抄袭、评语'}</div>`}
     <div class="chips">${chips.map(([k, l]) => html`<button class=${'chip' + (filter === k ? ' on' : '')} onClick=${() => setFilter(k)}>${l}</button>`)}</div>
     <div class="row-between"><${Title}>同学 · ${shown.length} 人</${Title}><${Seg} items=${[['grid', '网格'], ['list', '列表']]} value=${prefs.layout} onChange=${(v) => setPrefs({ layout: v })} /></div>
     ${(() => {
@@ -379,6 +388,7 @@ function AssignView({ c, rules, id, back, open, prefs, setPrefs, ed, data }) {
     ${batch && html`<${SelectBar} n=${ids.length} total=${shown.length} onAll=${() => setPicked(new Set(shown.map((s) => s.id)))} onClear=${() => setPicked(new Set())} onDone=${() => { setBatch(false); setPicked(new Set()); }}
       onStatus=${(k) => act((x) => O.setStatus(x, a.id, ids, k), `${ids.length} 人：${STATUS[k].label}`)}
       onReview=${() => act((x) => O.markReviewFailed(x, a.id, ids), `${ids.length} 人：复审不合格`)}
+      onMakeup=${() => act((x) => O.markMakeup(x, a.id, ids), `${ids.length} 人：补交（仍记未交，扣分减半）`)}
       onScore=${() => setScoreFor(ids)} />`}
   </${Page}>`;
 }
@@ -483,9 +493,10 @@ function StudentView({ c, rules, id, back, open, ed, data }) {
       <${Tile} label="已交" value=${cnt('SUBMITTED')} color=${STATUS.SUBMITTED.color} />
       <${Tile} label="优秀" value=${cnt('EXCELLENT')} color=${STATUS.EXCELLENT.color} />
       <${Tile} label="迟交" value=${cnt('LATE')} color=${STATUS.LATE.color} />
-      <${Tile} label="未交" value=${cnt('MISSING') + cnt('REVIEW') + cnt('PLAG')} color=${STATUS.MISSING.color} />
+      <${Tile} label="未交" value=${cnt('MISSING') + cnt('REVIEW') + cnt('MAKEUP') + cnt('PLAG')} color=${STATUS.MISSING.color} />
       ${cnt('PLAG') > 0 && html`<${Tile} label="抄袭" value=${cnt('PLAG')} color=${PLAG.color} />`}
       <${Tile} label="复审不合格" value=${cnt('REVIEW')} color=${REVIEW.color} />
+      ${hist.some((a) => madeUp(a, id)) && html`<${Tile} label="补交" value=${hist.filter((a) => madeUp(a, id)).length} color=${MAKEUP.color} />`}
       <${Tile} label="请假" value=${cnt('LEAVE')} color=${STATUS.LEAVE.color} />
       <${Tile} label="考试" value=${exams.filter((e) => e.scores?.[id] != null).length} />
     </div>
@@ -696,7 +707,7 @@ function Settings({ prefs, setPrefs, status, reload, showGuide, open, store, dat
 const GUIDE_KEY = 'hw.onboarded';
 const GUIDE = [
   ['📚', '欢迎使用作业通 · 网页版', '这里可以查看老师登记的作业、积分、考试和统计。', ['用导航切换首页、名单、积分、统计和设置', '数据会自动刷新，也可以在 设置 → 刷新数据'], ['#3482ff', '#6e5bff']],
-  ['✅', '作业', '首页列出每次作业的交齐率，点进去可以看每位同学的情况。', ['颜色代表状态：已交、优秀、迟交、未交、请假、复审不合格', '可以按状态筛选，切换网格 / 列表'], ['#12c2a0', '#2f8fea']],
+  ['✅', '作业', '首页列出每次作业的交齐率，点进去可以看每位同学的情况。', ['颜色代表状态：已交、优秀、迟交、未交、请假、复审不合格、补交', '可以按状态筛选，切换网格 / 列表'], ['#12c2a0', '#2f8fea']],
   ['🏆', '名单与积分', '名单里点同学进入档案：积分、名次、作业足迹、考试和每一笔积分流水。', ['积分页有排行榜和加减分记录', '小组里可以看组长、组员和各自积分'], ['#ffa62b', '#ff5e62']],
   ['📈', '统计', '统计页有作业、考试、小组和热力图四个栏目。', ['小组：综合分对抗排名、本期排名、组长奖惩', '热力图：每格一次作业，点格子进入'], ['#9b59b6', '#3498db']],
   ['🎨', '个性化', '在设置中选择 LiquidUI 毛玻璃、Material 3 或原生 LiquidUI，也可以调整配色、深色模式和作业布局。', ['显示偏好保存在本机', '随时可以在 设置 → 新手提示 再看一遍'], ['#37474f', '#90a4ae']],

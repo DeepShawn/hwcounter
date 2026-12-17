@@ -153,6 +153,9 @@ data class PlagiarismRules(
     fun factor(n: Int): Double = multiplier * (if (escalate) n.coerceIn(1, maxOf(1, maxTimes)) else 1).toDouble()
 }
 
+/** 补交：这次作业的扣分乘这个系数（减半）；状态仍是未交，照常计入未交次数和组长惩罚 */
+const val MAKEUP_FACTOR = 0.5
+
 /** 正分向上取整、负分向下取整（远离 0 取整） */
 fun roundAway(x: Double): Double = if (x > 0) kotlin.math.ceil(x - 1e-9) else if (x < 0) kotlin.math.floor(x + 1e-9) else 0.0
 
@@ -176,6 +179,10 @@ data class AutoPoint(
     val counted: Int = 0,
     /** 本轮连续被登记为未交的作业数，供组长惩罚使用 */
     val consecutiveMissing: Int = 0,
+    /** 这次是补交：[points] 已按 [MAKEUP_FACTOR] 减半 */
+    val makeup: Boolean = false,
+    /** 补交减半之前的分（不是补交时等于 [points]）；组长惩罚按这个分算 */
+    val fullPoints: Double = points,
 ) {
     /** “连续第 3 次未交，分段 ×1.5”；不需要说明时为 null */
     fun streakNote(rules: ScoreRules): String? {
@@ -220,8 +227,10 @@ fun SchoolClass.autoPointDetails(rules: ScoreRules, studentId: String): Map<Stri
                 val failed = rules.review.enabled && a.failedReview(studentId)
                 val rv = if (failed) rules.review.multiplier else 1.0
                 val tf = if (esc.enabled) esc.tierFactor(n, total) else 1.0
+                val full = rules.pt(base * f * rv)
+                val mk = a.madeUp(studentId)
                 AutoPoint(
-                    rules.pt(base * f * rv), missStreak = streak, reviewFailed = failed, plagiarism = if (plagged) plag else 0, plagiarismFactor = f, tierFactor = tf,
+                    if (mk) rules.pt(full * MAKEUP_FACTOR) else full, missStreak = streak, makeup = mk, fullPoints = full, reviewFailed = failed, plagiarism = if (plagged) plag else 0, plagiarismFactor = f, tierFactor = tf,
                     recentMiss = if (esc.enabled && esc.gapBalance) inWindow else 0, counted = n, consecutiveMissing = consecutiveMissing,
                 )
             }
@@ -253,27 +262,54 @@ fun SchoolClass.autoPoints(rules: ScoreRules, studentId: String): Map<String, Do
 /** 全班每位同学的作业自动计分 */
 fun SchoolClass.autoPointsAll(rules: ScoreRules): Map<String, Map<String, Double>> = students.associate { it.id to autoPoints(rules, it.id) }
 
-private val leaderPenaltyCache = IdentityCache<Map<String, Map<String, Double>>>(4)
+/** 组长惩罚的一笔来源：组员 [memberId] 在这次作业连续第 [streak] 次未交，本人扣 [memberPoints]（补交时是减半前的分），组长连带扣 [points] */
+data class LeaderPenaltySource(val memberId: String, val streak: Int, val memberPoints: Double, val points: Double, val makeup: Boolean)
 
-/** 组长 ID → 作业 ID → 连带扣分。连续次数取本人真实未交次数，与间断加重的计次数分开。 */
-fun SchoolClass.leaderPenaltyPoints(rules: ScoreRules): Map<String, Map<String, Double>> {
+private val leaderPenaltyCache = IdentityCache<Map<String, Map<String, List<LeaderPenaltySource>>>>(4)
+
+/**
+ * 组长 ID → 作业 ID → 连带扣分的来源（每位连续未交的组员一笔）。连续次数取本人真实未交次数，与间断加重的计次数分开。
+ * 组员补交时照常连带：按补交减半之前的扣分算。
+ */
+fun SchoolClass.leaderPenaltySources(rules: ScoreRules): Map<String, Map<String, List<LeaderPenaltySource>>> {
     if (!rules.leaderPenaltyEnabled || groupLeaders.isEmpty()) return emptyMap()
     return leaderPenaltyCache.get(this, rules) {
         val leaders = groupLeaders.keys.mapNotNull { group -> leaderOf(group)?.let { group to it.id } }.toMap()
-        val result = mutableMapOf<String, MutableMap<String, Double>>()
+        val result = mutableMapOf<String, MutableMap<String, MutableList<LeaderPenaltySource>>>()
         for (member in students) {
             if (member.group.isBlank()) continue
             val leader = leaders[member.group] ?: continue
             if (leader == member.id) continue
             for ((assignmentId, point) in autoPointDetails(rules, member.id)) {
-                if (point.consecutiveMissing < 2 || !point.points.isFinite() || point.points >= 0) continue
-                val deductions = result.getOrPut(leader) { mutableMapOf() }
-                deductions[assignmentId] = (deductions[assignmentId] ?: 0.0) + point.points / 2
+                val full = point.fullPoints
+                if (point.consecutiveMissing < 2 || !full.isFinite() || full >= 0) continue
+                result.getOrPut(leader) { mutableMapOf() }.getOrPut(assignmentId) { mutableListOf() } +=
+                    LeaderPenaltySource(member.id, point.consecutiveMissing, full, full / 2, point.makeup)
             }
         }
         result
     }
 }
+
+/** 组长 ID → 作业 ID → 连带扣分合计 */
+private val leaderTotalsCache = IdentityCache<Map<String, Map<String, Double>>>(4)
+
+fun SchoolClass.leaderPenaltyPoints(rules: ScoreRules): Map<String, Map<String, Double>> =
+    if (!rules.leaderPenaltyEnabled || groupLeaders.isEmpty()) emptyMap()
+    else leaderTotalsCache.get(this, rules) {
+        leaderPenaltySources(rules).mapValues { (_, byAssignment) -> byAssignment.mapValues { (_, xs) -> xs.sumOf { it.points } } }
+    }
+
+/** 组长惩罚的来源说明，如“张三连续第 2 次未交 -4 的一半 -2；李四补交（按未交 -6 算）的一半 -3” */
+fun SchoolClass.leaderPenaltyNote(sources: List<LeaderPenaltySource>): String = sources.joinToString("；") { x ->
+    val name = students.firstOrNull { it.id == x.memberId }?.name ?: "组员"
+    val what = if (x.makeup) "补交（连续第 ${x.streak} 次未交，按未交 ${x.memberPoints.signed()} 算）" else "连续第 ${x.streak} 次未交 ${x.memberPoints.signed()}"
+    "$name$what${if (what.endsWith("）")) "" else " "}的一半 ${x.points.signed()}"
+}
+
+/** 这次作业里，这位同学作为组长的连带扣分来源 */
+fun SchoolClass.leaderPenaltySourcesFor(rules: ScoreRules, leaderId: String, assignmentId: String): List<LeaderPenaltySource> =
+    leaderPenaltySources(rules)[leaderId]?.get(assignmentId).orEmpty()
 
 /** 规则说明（界面上显示） */
 fun ScoreRules.missingText(): String = if (escalation.enabled)
@@ -283,21 +319,25 @@ else "未交 ${missing.signed()}"
 /** 这次作业这位同学的计分说明，如“本次 -8（抄袭第 1 次 ×2 × 复审不合格 ×2 = ×4）”；没有分数变化时为空 */
 fun SchoolClass.assignmentPointNote(rules: ScoreRules, assignmentId: String, studentId: String): String {
     val p = autoPointDetails(rules, studentId)[assignmentId] ?: return ""
-    val penalty = leaderPenaltyPoints(rules)[studentId]?.get(assignmentId) ?: 0.0
+    val sources = leaderPenaltySourcesFor(rules, studentId, assignmentId)
+    val penalty = sources.sumOf { it.points }
     if (p.points == 0.0 && penalty == 0.0) return ""
     val parts = listOfNotNull(
         if (p.plagiarism > 0) "抄袭第 ${p.plagiarism} 次 ×${p.plagiarismFactor.fmt()}" else null,
         if (p.reviewFailed) "复审不合格 ×${rules.review.multiplier.fmt()}" else null,
+        if (p.makeup) "补交 ×${MAKEUP_FACTOR.fmt()}" else null,
     )
-    val total = (if (p.plagiarism > 0) p.plagiarismFactor else 1.0) * (if (p.reviewFailed) rules.review.multiplier else 1.0)
+    val total = (if (p.plagiarism > 0) p.plagiarismFactor else 1.0) * (if (p.reviewFailed) rules.review.multiplier else 1.0) * (if (p.makeup) MAKEUP_FACTOR else 1.0)
+    val streak = p.streakNote(rules)
     val why = when {
-        parts.size >= 2 -> parts.joinToString(" × ") + " = ×${total.fmt()}"
-        parts.size == 1 -> parts[0]
-        p.streakNote(rules) != null -> p.streakNote(rules)!!
+        parts.size >= 2 -> parts.joinToString(" × ") + " = ×${total.fmt()}" + (streak?.let { "，$it" } ?: "")
+        parts.size == 1 && p.makeup -> "补交：未交 ${p.fullPoints.signed()} 减半" + (streak?.let { "，$it" } ?: "")
+        parts.size == 1 -> parts[0] + (streak?.let { "，$it" } ?: "")
+        streak != null -> streak
         p.bonus != 0.0 -> "连续交第 ${p.handStreak} 次"
         else -> ""
     }
     if (penalty == 0.0) return "本次 ${p.points.signed()}" + if (why.isNotEmpty()) "（$why）" else ""
-    val own = if (why.isEmpty()) "本人 ${p.points.signed()}" else "本人 ${p.points.signed()}（$why）"
-    return "本次 ${(p.points + penalty).signed()} · $own · 组长惩罚积分 ${penalty.signed()}"
+    val own = if (p.points == 0.0) null else if (why.isEmpty()) "本人 ${p.points.signed()}" else "本人 ${p.points.signed()}（$why）"
+    return listOfNotNull("本次 ${(p.points + penalty).signed()}", own, "组长惩罚积分 ${penalty.signed()}（${leaderPenaltyNote(sources)}）").joinToString(" · ")
 }

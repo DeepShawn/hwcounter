@@ -368,7 +368,11 @@ enum StatTable {
             var a = out.classes[ci].assignments[ai]
             for id in changes(d) {
                 let v = d.statuses[id] ?? "NONE"
-                if v == "NONE" { a.statuses.removeValue(forKey: id) } else { a.statuses[id] = v }
+                // 草稿真正改了登记的学生才写状态、作废补交；只改评语的保留现在的状态和补交
+                if v != (d.baseStatuses[id] ?? "NONE") {
+                    a.makeup.removeAll { $0 == id }
+                    if v == "NONE" { a.statuses.removeValue(forKey: id) } else { a.statuses[id] = v }
+                }
                 let t = d.comments[id] ?? ""
                 if t.isEmpty { a.comments.removeValue(forKey: id) } else { a.comments[id] = t }
             }

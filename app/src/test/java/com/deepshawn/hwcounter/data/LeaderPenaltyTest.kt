@@ -31,7 +31,7 @@ class LeaderPenaltyTest {
         assertEquals(1, leader.missing)
         assertEquals(86.0, c.studentStats(rules).first { it.student.id == "member" }.score, 0.0)
         assertEquals(listOf(-4.0, -2.0), c.ledger(rules, "leader").filter { it.key.startsWith("lp:") }.map { it.delta })
-        assertEquals("本次 -6 · 本人 -2 · 组长惩罚积分 -4", c.assignmentPointNote(rules, "a2", "leader"))
+        assertEquals("本次 -6 · 本人 -2 · 组长惩罚积分 -4（组员连续第 3 次未交 -8 的一半 -4）", c.assignmentPointNote(rules, "a2", "leader"))
     }
 
     @Test fun intermittentMissesAndInvalidLeadersDoNotTransferPoints() {
@@ -62,6 +62,28 @@ class LeaderPenaltyTest {
         val withTwo = c.copy(students = c.students + extra, assignments = c.assignments.map { it.copy(statuses = it.statuses + (extra.id to missing)) })
         val fixed = rules.copy(missing = -3.5, escalation = MissingEscalation(enabled = false))
         assertEquals(mapOf("a1" to -3.5), withTwo.leaderPenaltyPoints(fixed)["leader"])
+    }
+
+    @Test fun makeupHalvesTheMemberButLeaderPenaltyStillApplies() {
+        // 第 3 次组员补交：本人 -8 减半为 -4，仍算连续第 3 次未交；组长照常按 -8 的一半连带 -4
+        val base = classroom(missing, missing, missing)
+        val c = base.copy(assignments = base.assignments.mapIndexed { i, a -> if (i == 2) a.copy(makeup = listOf("member")) else a })
+        val p = c.autoPointDetails(rules, "member").getValue("a2")
+        assertTrue(p.makeup)
+        assertEquals(-4.0, p.points, 0.0)
+        assertEquals(-8.0, p.fullPoints, 0.0)
+        assertEquals(3, p.missStreak)
+        assertEquals(3, c.studentStats(rules).first { it.student.id == "member" }.missing)
+        assertEquals(mapOf("a1" to -2.0, "a2" to -4.0), c.leaderPenaltyPoints(rules)["leader"])
+        // 扣分来源写在流水和说明里
+        val row = c.ledger(rules, "leader").first { it.key == "lp:a2" }
+        assertEquals("组长惩罚积分 · 「作业3」（组员补交（连续第 3 次未交，按未交 -8 算）的一半 -4）", row.title)
+        val own = c.ledger(rules, "member").first { it.key == "aa2" }
+        assertTrue(own.title, own.title.contains("补交（记未交）") && own.title.contains("补交：按未交 -8 减半"))
+        assertEquals("本次 -4（补交：未交 -8 减半，连续第 3 次未交）", c.assignmentPointNote(rules, "a2", "member"))
+        // 改回其他状态后补交标记不再生效
+        val back = c.copy(assignments = c.assignments.map { it.copy(statuses = it.statuses + ("member" to submitted)) })
+        assertFalse(back.assignments[2].madeUp("member"))
     }
 
     @Test fun oldSettingsDefaultToOffAndNewSettingsRoundTrip() {

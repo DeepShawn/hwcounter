@@ -10,7 +10,7 @@ let guideSteps: [GuideStep] = [
     GuideStep(emoji: "📚", title: "欢迎使用作业通", body: "收作业、记积分、看统计。Android、iOS、Windows 和网页数据自动同步。",
               tips: ["在 设置 → 主题与显示 切换 LiquidUI", "随时可以在 设置 → 帮助 再看一遍"], colors: [Color(red: 0.20, green: 0.51, blue: 1), Color(red: 0.43, green: 0.36, blue: 1)]),
     GuideStep(emoji: "✅", title: "登记作业", body: "在“作业”里新建一次作业，然后登记每位同学的情况。",
-              tips: ["点一下同学：已交 ↔ 未登记", "长按或右键同学：优秀、迟交、未交、请假、复审不合格", "“多选”可以一次登记一批；也能识别统计表、语音登记"], colors: [Color(red: 0.07, green: 0.76, blue: 0.63), Color(red: 0.18, green: 0.56, blue: 0.92)]),
+              tips: ["点一下同学：已交 ↔ 未登记", "长按或右键同学：优秀、迟交、未交、请假、复审不合格、补交", "“多选”可以一次登记一批；也能识别统计表、语音登记"], colors: [Color(red: 0.07, green: 0.76, blue: 0.63), Color(red: 0.18, green: 0.56, blue: 0.92)]),
     GuideStep(emoji: "🧮", title: "积分自动计算", body: "登记完积分自动算好，与安卓、网页完全一致。",
               tips: ["未交连续加倍扣分，复审不合格再翻倍", "连续按时交满 5 次后每次 +1；考试按得分率加减", "组长奖惩、小组排名按周期自动计入"], colors: [Color(red: 1, green: 0.65, blue: 0.17), Color(red: 1, green: 0.37, blue: 0.38)]),
     GuideStep(emoji: "👥", title: "名单与小组", body: "在“名单”里添加同学、填写学号和小组。",

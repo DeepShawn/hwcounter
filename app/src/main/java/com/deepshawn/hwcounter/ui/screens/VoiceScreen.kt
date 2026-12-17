@@ -82,7 +82,7 @@ import com.deepshawn.hwcounter.ui.components.statusColor
 import kotlinx.coroutines.delay
 
 /** 本次语音会话里登记过的一条（用于撤销） */
-private data class VoiceEntry(val key: Long, val studentId: String, val heard: String, val prev: HwStatus, val status: HwStatus, val how: String = "")
+private data class VoiceEntry(val key: Long, val studentId: String, val heard: String, val prev: HwStatus, val status: HwStatus, val how: String = "", val prevMakeup: Boolean = false)
 
 /** 有歧义（同音/同名）待老师点选 */
 private data class Pending(val key: Long, val heard: String, val candidates: List<String>)
@@ -120,8 +120,9 @@ fun VoiceScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
     fun register(id: String, heard: String, how: String = "") {
         if (entries.any { it.studentId == id } || id in dismissed) return
         val prev = latestA.statuses[id] ?: HwStatus.NONE
+        val prevMakeup = latestA.madeUp(id)
         vm.setStatus(latestA.id, listOf(id), latestStatus)
-        entries.add(0, VoiceEntry(seq++, id, heard, prev, latestStatus, how))
+        entries.add(0, VoiceEntry(seq++, id, heard, prev, latestStatus, how, prevMakeup))
         kit.beep()
         kit.haptic()
     }
@@ -298,7 +299,7 @@ fun VoiceScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                 }
                 Text(e.status.label, color = statusColor(e.status), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 IconButton(onClick = {
-                    vm.setStatus(a.id, listOf(e.studentId), e.prev)
+                    if (e.prevMakeup) vm.markMakeup(a.id, listOf(e.studentId)) else vm.setStatus(a.id, listOf(e.studentId), e.prev)
                     entries.remove(e)
                     dismissed += e.studentId
                     kit.toast("已撤销 ${s.name}")

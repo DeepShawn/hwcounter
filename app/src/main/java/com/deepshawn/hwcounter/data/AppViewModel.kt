@@ -386,8 +386,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setStatus(assignmentId: String, studentIds: Collection<String>, status: HwStatus) = editAssignment(assignmentId) { a ->
         val m = a.statuses.toMutableMap()
         studentIds.forEach { if (status == HwStatus.NONE) m.remove(it) else m[it] = status }
-        // 改成其他状态时取消复审不合格和抄袭标记
-        a.copy(statuses = m, reviewFailed = a.reviewFailed - studentIds.toSet()).withoutPlagiarism(studentIds)
+        // 改成其他状态时取消复审不合格、补交和抄袭标记
+        a.copy(statuses = m, reviewFailed = a.reviewFailed - studentIds.toSet(), makeup = a.makeup - studentIds.toSet()).withoutPlagiarism(studentIds)
     }
 
     /** 抄袭：抄袭者抄了提供者的，双方都记为未交（扣分翻倍，累犯加重） */
@@ -407,13 +407,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         a.copy(statuses = a.statuses + studentIds.associateWith { HwStatus.MISSING }, reviewFailed = (a.reviewFailed + studentIds).distinct())
     }
 
+    /** 补交：仍记为未交（照常算未交次数、组长惩罚），这一次扣分减半 */
+    fun markMakeup(assignmentId: String, studentIds: Collection<String>) = editAssignment(assignmentId) { a ->
+        a.copy(statuses = a.statuses + studentIds.associateWith { HwStatus.MISSING }, makeup = (a.makeup + studentIds).distinct())
+    }
+
+    /** 取消补交标记（仍为未交，扣分恢复） */
+    fun clearMakeup(assignmentId: String, studentIds: Collection<String>) = editAssignment(assignmentId) { a ->
+        a.copy(makeup = a.makeup - studentIds.toSet())
+    }
+
     /** 未登记的人 -> 某状态 */
     fun fillRemaining(assignmentId: String, status: HwStatus) = updateClass { c ->
         c.copy(assignments = c.assignments.map { a ->
             if (a.id != assignmentId) a else {
                 val m = a.statuses.toMutableMap()
-                c.students.forEach { s -> if ((m[s.id] ?: HwStatus.NONE) == HwStatus.NONE) m[s.id] = status }
-                a.copy(statuses = m)
+                val filled = c.students.map { it.id }.filter { (m[it] ?: HwStatus.NONE) == HwStatus.NONE }.toSet()
+                filled.forEach { m[it] = status }
+                a.copy(statuses = m, makeup = a.makeup - filled)
             }
         })
     }
@@ -538,7 +549,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             recharges = c.recharges.mapNotNull { r ->
                 if (id !in r.studentIds) r else r.copy(studentIds = r.studentIds - id, before = r.before - id).takeIf { it.studentIds.isNotEmpty() }
             },
-            assignments = c.assignments.map { it.copy(statuses = it.statuses - id) },
+            assignments = c.assignments.map { it.copy(statuses = it.statuses - id, makeup = it.makeup - id) },
             seating = c.seating?.let { it.copy(seats = it.seats - id) },
         )
     }

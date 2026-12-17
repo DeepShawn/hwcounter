@@ -61,7 +61,7 @@ export function AssignDialog({ initial, subjects, onSave, onDelete, onClose }) {
 }
 
 const ST_KEYS = ['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'LEAVE', 'NONE'];
-/** 同学的登记面板：状态、复审不合格、抄袭、评语（与安卓长按同学一样） */
+/** 同学的登记面板：状态、复审不合格、补交、抄袭、评语（与安卓长按同学一样） */
 export function StudentSheet({ c, a, s, cur, line, onAct, onProfile, onClose }) {
   const [plag, setPlag] = useState(false);
   const [prov, setProv] = useState(() => (a.plagiarism?.[s.id] || []).filter((x) => x !== '?'));
@@ -82,6 +82,9 @@ export function StudentSheet({ c, a, s, cur, line, onAct, onProfile, onClose }) 
     <div class="ed-st">${ST_KEYS.map((k) => html`<button style=${{ '--c': STATUS[k].color }} class=${a.statuses[s.id] === k || (k === 'NONE' && !a.statuses[s.id]) ? 'on' : ''} onClick=${() => done(() => onAct('status', k))}>${STATUS[k].label}</button>`)}</div>
     <div class="ed-st two">
       <button style=${{ '--c': '#b0306f' }} onClick=${() => done(() => onAct('review'))}>复审不合格</button>
+      ${(a.makeup || []).includes(s.id) && a.statuses[s.id] === 'MISSING'
+        ? html`<button style=${{ '--c': '#8e8e93' }} onClick=${() => done(() => onAct('unmakeup'))}>取消补交</button>`
+        : html`<button style=${{ '--c': '#1f8a8a' }} onClick=${() => done(() => onAct('makeup'))}>补交</button>`}
       <button style=${{ '--c': '#d9480f' }} onClick=${() => setPlag(true)}>抄袭…</button>
       ${line && html`<button style=${{ '--c': '#8e8e93' }} onClick=${() => done(() => onAct('unplag'))}>取消抄袭</button>`}
     </div>
@@ -91,11 +94,12 @@ export function StudentSheet({ c, a, s, cur, line, onAct, onProfile, onClose }) 
 }
 
 /** 多选后的操作栏 */
-export function SelectBar({ n, total, onAll, onClear, onStatus, onReview, onScore, onDone, extra }) {
+export function SelectBar({ n, total, onAll, onClear, onStatus, onReview, onMakeup, onScore, onDone, extra }) {
   return html`<div class="ed-selbar">
     <div class="ed-selbar-top"><b>已选 ${n} 人</b><span><button onClick=${n === total ? onClear : onAll}>${n === total ? '全不选' : '全选'}</button><button onClick=${onDone}>完成</button></span></div>
     <div class="ed-st">${onStatus && ST_KEYS.map((k) => html`<button disabled=${!n} style=${{ '--c': STATUS[k].color }} onClick=${() => onStatus(k)}>${STATUS[k].label}</button>`)}
       ${onReview && html`<button disabled=${!n} style=${{ '--c': '#b0306f' }} onClick=${onReview}>复审不合格</button>`}
+      ${onMakeup && html`<button disabled=${!n} style=${{ '--c': '#1f8a8a' }} onClick=${onMakeup}>补交</button>`}
       ${onScore && html`<button disabled=${!n} style=${{ '--c': 'var(--accent)' }} onClick=${onScore}>加减分</button>`}${extra}</div>
   </div>`;
 }

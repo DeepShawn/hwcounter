@@ -287,14 +287,21 @@ object StatTable {
         val na = if (ex == null) Assignment(id = d.assignmentId, title = d.title.ifBlank { "未命名作业" }, subject = d.subject, createdAt = d.createdAt, statuses = d.statuses, comments = d.comments)
         else {
             val st = ex.statuses.toMutableMap(); val cm = ex.comments.toMutableMap()
-            for (id in changes(d)) {
-                val v = d.statuses[id] ?: HwStatus.NONE
-                if (v == HwStatus.NONE) st.remove(id) else st[id] = v
+            val changed = changes(d).toSet()
+            // 草稿真正改了登记的学生才写状态、作废补交；只改评语的保留现在的状态和补交
+            val restated = changed.filter { (d.statuses[it] ?: HwStatus.NONE) != (d.baseStatuses[it] ?: HwStatus.NONE) }.toSet()
+            for (id in changed) {
+                if (id in restated) {
+                    val v = d.statuses[id] ?: HwStatus.NONE
+                    if (v == HwStatus.NONE) st.remove(id) else st[id] = v
+                }
                 val t = d.comments[id].orEmpty()
                 if (t.isNotEmpty()) cm[id] = t else cm.remove(id)
             }
             ex.copy(
                 statuses = st, comments = cm,
+                // 草稿改过登记的学生，旧的补交标记作废（和直接改状态一致）
+                makeup = ex.makeup.filter { it !in restated },
                 title = if (d.title != d.baseTitle) d.title.ifBlank { ex.title } else ex.title,
                 subject = if (d.subject != d.baseSubject) d.subject else ex.subject,
             )

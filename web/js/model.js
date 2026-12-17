@@ -32,6 +32,10 @@ export const defaultCredit = () => ({ personal: 'none', group: 'none', period: '
 export const defaultRules = () => ({ initial: 100, submitted: 0, excellent: 1, late: -1, missing: -2, leave: 0, escalation: defaultEscalation(), streakBonus: defaultStreakBonus(), roundPoints: true, review: defaultReview(), plagiarism: defaultPlagiarism(), leader: defaultLeader(), leaderPenaltyEnabled: false, groupRank: defaultGroupRank(), credit: defaultCredit() });
 /** 这位同学这次作业是否复审不合格（只有状态仍是未交时才算） */
 export const failedReview = (a, sid) => (a.reviewFailed || []).includes(sid) && a.statuses[sid] === 'MISSING';
+/** 补交：状态仍记为未交（照常算未交次数、组长惩罚），这一次扣分 × MAKEUP_FACTOR（减半） */
+export const MAKEUP_FACTOR = 0.5;
+/** 这位同学这次作业是否补交（只有状态仍是未交时才算） */
+export const madeUp = (a, sid) => (a.makeup || []).includes(sid) && a.statuses[sid] === 'MISSING';
 /** 抄袭（只有状态仍是“未交”时才算）：这位同学抄了谁的 / 谁抄了这位同学的 / 是否涉及 */
 export const copiedFrom = (a, sid) => (a.statuses[sid] === 'MISSING' ? (a.plagiarism || {})[sid] || [] : []);
 export const copiedBy = (a, sid) => (a.statuses[sid] !== 'MISSING' ? [] : Object.entries(a.plagiarism || {}).filter(([r, ps]) => ps.includes(sid) && a.statuses[r] === 'MISSING').map(([r]) => r));
@@ -78,7 +82,7 @@ export function normalizeData(d) {
   out.classes = (out.classes || []).map((c) => ({
     id: newId(), emoji: '🎒', students: [], assignments: [], scores: [], ...c,
     students: (c.students || []).map((s) => ({ id: newId(), group: '', gender: '', note: '', longLeave: false, ...s })),
-    assignments: (c.assignments || []).map((a) => ({ id: newId(), subject: '', createdAt: Date.now(), statuses: {}, comments: {}, countedBooks: null, pinned: false, reviewFailed: [], plagiarism: {}, ...a })),
+    assignments: (c.assignments || []).map((a) => ({ id: newId(), subject: '', createdAt: Date.now(), statuses: {}, comments: {}, countedBooks: null, pinned: false, reviewFailed: [], plagiarism: {}, makeup: [], ...a })),
     scores: (c.scores || []).map((e) => ({ id: newId(), time: Date.now(), ...e })),
     exams: (c.exams || []).map((e) => ({ id: newId(), subject: '', date: Date.now(), fullScore: 100, scores: {}, absent: [], note: '', autoScore: true, ...e })),
     groupLeaders: c.groupLeaders || {},
@@ -243,8 +247,11 @@ export function autoPoints(c, rules, sid, onMissing) {
       // 抄袭与复审不合格可以叠加：两个倍数相乘
       const plagged = pg.enabled && plagiarized(a, sid); if (plagged) plag++;
       const f = plagged ? plagiarismFactor(pg, plag) : 1; const r = rv.enabled && failedReview(a, sid) ? rv.multiplier : 1;
-      out[a.id] = pt(rules, base * f * r);
-      onMissing?.(a.id, consecutiveMissing, out[a.id]);
+      const full = pt(rules, base * f * r);
+      const mk = madeUp(a, sid);
+      out[a.id] = mk ? pt(rules, full * MAKEUP_FACTOR) : full;
+      // 组长惩罚按补交减半之前的分算
+      onMissing?.(a.id, consecutiveMissing, full, mk);
     } else if (s === 'SUBMITTED' || s === 'EXCELLENT' || s === 'LATE') {
       streak = 0;
       record(false);
@@ -265,26 +272,51 @@ export function leaderOf(c, group) {
 
 const leaderPenaltyCache = new WeakMap();
 
-/** 组长 ID → 作业 ID → 连带扣分，每笔仍按本次作业的时间计入积分。 */
-export function leaderPenaltyPoints(c, rules) {
+/**
+ * 组长 ID → 作业 ID → 连带扣分的来源（每位连续未交的组员一笔 { memberId, streak, memberPoints, points, makeup }）。
+ * 组员补交时照常连带：按补交减半之前的扣分算。
+ */
+export function leaderPenaltySources(c, rules) {
   const result = Object.create(null);
   if (rules.leaderPenaltyEnabled !== true) return result;
   let byRules = leaderPenaltyCache.get(c);
   if (!byRules) { byRules = new WeakMap(); leaderPenaltyCache.set(c, byRules); }
-  if (byRules.has(rules)) return byRules.get(rules);
+  if (byRules.has(rules)) return byRules.get(rules).sources;
   const leaders = new Map(Object.keys(c.groupLeaders || {}).map((g) => [g, leaderOf(c, g)?.id]));
   for (const member of c.students) {
     if (!member.group?.trim()) continue;
     const leaderId = leaders.get(member.group);
     if (!leaderId || leaderId === member.id) continue;
-    autoPoints(c, rules, member.id, (assignmentId, streak, points) => {
-      if (streak < 2 || !Number.isFinite(points) || points >= 0) return;
-      const deductions = result[leaderId] ??= Object.create(null);
-      deductions[assignmentId] = (deductions[assignmentId] ?? 0) + points / 2;
+    autoPoints(c, rules, member.id, (assignmentId, streak, full, makeup) => {
+      if (streak < 2 || !Number.isFinite(full) || full >= 0) return;
+      const byAssignment = result[leaderId] ??= Object.create(null);
+      (byAssignment[assignmentId] ??= []).push({ memberId: member.id, streak, memberPoints: full, points: full / 2, makeup: !!makeup });
     });
   }
-  byRules.set(rules, result);
+  const totals = Object.create(null);
+  for (const [leaderId, byAssignment] of Object.entries(result)) {
+    totals[leaderId] = Object.create(null);
+    for (const [aid, xs] of Object.entries(byAssignment)) totals[leaderId][aid] = xs.reduce((sum, x) => sum + x.points, 0);
+  }
+  byRules.set(rules, { sources: result, totals });
   return result;
+}
+
+/** 组长 ID → 作业 ID → 连带扣分合计，每笔仍按本次作业的时间计入积分。 */
+export function leaderPenaltyPoints(c, rules) {
+  if (rules.leaderPenaltyEnabled !== true) return Object.create(null);
+  leaderPenaltySources(c, rules);
+  return leaderPenaltyCache.get(c).get(rules).totals;
+}
+
+/** 组长惩罚的来源说明，如“张三连续第 2 次未交 -4 的一半 -2；李四补交（连续第 3 次未交，按未交 -8 算）的一半 -4” */
+export function leaderPenaltyNote(c, sources) {
+  return (sources || []).map((x) => {
+    const name = c.students.find((s) => s.id === x.memberId)?.name || '组员';
+    return x.makeup
+      ? `${name}补交（连续第 ${x.streak} 次未交，按未交 ${signed(x.memberPoints)} 算）的一半 ${signed(x.points)}`
+      : `${name}连续第 ${x.streak} 次未交 ${signed(x.memberPoints)} 的一半 ${signed(x.points)}`;
+  }).join('；');
 }
 const f1 = (x) => { const r = Math.round(x * 10) / 10; return Number.isInteger(r) ? String(r) : String(r); };
 /** 某次作业所在的段：[key, 显示名] */
