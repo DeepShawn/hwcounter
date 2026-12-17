@@ -1,0 +1,248 @@
+/* App surfaces and controls. The Liquid switches, segments and glass material
+   are provided by vendor/tessera/liquid.css. All palettes share these roles. */
+:root[data-design] {
+  --accent: color-mix(in srgb, var(--accent-seed, #525bd5) 76%, #152347);
+  --accent2: var(--accent2-seed, #737ce4);
+  --primary: var(--accent);
+  --on-primary: #fff;
+  --selected: color-mix(in srgb, var(--accent-seed, #525bd5) 13%, var(--card));
+  --on-selected: var(--accent);
+  --pane: var(--card);
+  --glass: var(--card);
+  --bar: var(--card);
+  --field-outline: var(--line2);
+  --wash: color-mix(in srgb, var(--accent) 7%, transparent);
+  --scrim: rgb(22 27 48 / .40);
+  --focus: var(--accent);
+  accent-color: var(--primary);
+}
+:root[data-design][data-theme="dark"] {
+  --accent: color-mix(in srgb, var(--accent-seed, #525bd5) 45%, #f6f5ff);
+  --on-primary: #12172b;
+  --selected: color-mix(in srgb, var(--accent) 20%, var(--card));
+  --scrim: rgb(4 8 18 / .65);
+}
+@supports (color: oklch(from red l c h)) {
+  :root[data-design] {
+    --accent: oklch(from var(--accent-seed, #525bd5) min(l, .51) c h);
+  }
+  :root[data-design][data-theme="dark"] {
+    --accent: oklch(from var(--accent-seed, #525bd5) max(l, .81) min(c, .135) h);
+  }
+}
+
+:root[data-design="liquid"] {
+  --bg: #edf1f8;
+  --card: #fcfdff;
+  --fg: #202944;
+  --sub: #59657d;
+  --chip: #e9edf6;
+  --track: #dce3ee;
+  --line: rgb(58 77 115 / .11);
+  --line2: rgb(58 77 115 / .24);
+  --rim: rgb(255 255 255 / .9);
+  --card-shadow: 0 2px 5px rgb(37 52 87 / .025), 0 8px 24px rgb(37 52 87 / .045);
+  --shadow: 0 5px 14px rgb(37 52 87 / .08), 0 18px 42px rgb(37 52 87 / .10);
+  --radius: 21px;
+}
+:root[data-design="liquid"][data-theme="dark"] {
+  --bg: #101623;
+  --card: #1f293a;
+  --fg: #eef2fe;
+  --sub: #b1bdd4;
+  --chip: #29354a;
+  --track: #35425a;
+  --line: rgb(195 213 248 / .13);
+  --line2: rgb(195 213 248 / .32);
+  --rim: rgb(217 230 255 / .16);
+  --card-shadow: 0 3px 18px rgb(0 0 0 / .14);
+  --shadow: 0 12px 38px rgb(0 0 0 / .35);
+}
+
+/* Start opaque. Only browsers with a working backdrop filter use glass. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-design="liquid"].glass {
+    --pane: color-mix(in srgb, var(--card) 77%, transparent);
+    --glass: color-mix(in srgb, var(--card) 78%, transparent);
+    --bar: color-mix(in srgb, var(--card) 82%, transparent);
+  }
+}
+:root[data-design="liquid"] :is(.grp, .tile, .stu) {
+  background-color: var(--pane);
+  border: 1px solid var(--line);
+}
+:root[data-design="liquid"] :is(.grp, .tile) {
+  box-shadow: inset 0 1px 0 var(--rim), var(--card-shadow);
+}
+:root[data-design="liquid"] .stu {
+  box-shadow: inset 0 1px 0 var(--rim), inset 0 -3px 0 var(--c);
+}
+:root[data-design="liquid"] :is(.tabbar, .sheet, .guide-card, .ed-selbar) {
+  --lg-glass: var(--bar);
+  background-color: var(--bar);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--rim), var(--shadow);
+}
+:root[data-design="liquid"] .topbar.on {
+  --lg-glass: var(--glass);
+  background-color: var(--glass);
+}
+:root[data-design="liquid"] :is(.guide, .sheet-bg) {
+  background: var(--scrim);
+}
+:root[data-design="liquid"] .tab-pill {
+  background-color: var(--selected);
+  box-shadow: inset 0 1px 0 var(--rim);
+}
+:root[data-design="liquid"] .sheet-h {
+  padding-block: 2px 6px;
+}
+:root[data-design="liquid"] .ed-toast { background: var(--fg); color: var(--card); }
+:root[data-design="liquid"] .ed-toast button { color: inherit; text-decoration: underline; }
+
+/* Material 3 uses tonal surfaces, a primary action and a secondary container
+   for selected controls. The user's chosen seed supplies all three roles. */
+:root[data-design="mt3"] {
+  --bg: color-mix(in srgb, var(--accent-seed, #525bd5) 4%, #fff);
+  --card: color-mix(in srgb, var(--accent-seed, #525bd5) 8%, #fff);
+  --fg: #1b1b23;
+  --sub: #4a4957;
+  --chip: color-mix(in srgb, var(--accent-seed, #525bd5) 13%, #fff);
+  --track: color-mix(in srgb, var(--accent-seed, #525bd5) 18%, #f4f3fa);
+  --line: #cfced8;
+  --line2: #777581;
+  --field-outline: var(--line2);
+  --selected: color-mix(in srgb, var(--accent-seed, #525bd5) 23%, #fff);
+  --on-selected: color-mix(in srgb, var(--accent-seed, #525bd5) 42%, #111322);
+  --radius: 16px;
+  --card-shadow: none;
+  --shadow: 0 2px 6px rgb(30 29 40 / .15);
+}
+:root[data-design="mt3"][data-theme="dark"] {
+  --bg: color-mix(in srgb, var(--accent-seed, #525bd5) 5%, #111116);
+  --card: color-mix(in srgb, var(--accent-seed, #525bd5) 8%, #1d1d23);
+  --fg: #e8e6ee;
+  --sub: #c9c6d2;
+  --chip: color-mix(in srgb, var(--accent-seed, #525bd5) 12%, #292930);
+  --track: #42414e;
+  --line: #494854;
+  --line2: #95929e;
+  --selected: color-mix(in srgb, var(--accent-seed, #525bd5) 36%, #252631);
+  --on-selected: color-mix(in srgb, var(--accent-seed, #525bd5) 12%, #fff);
+  --shadow: 0 2px 6px rgb(0 0 0 / .32);
+}
+:root[data-design="mt3"] :is(.grp, .tile, .stu) { background: var(--card); border-radius: var(--radius); }
+:root[data-design="mt3"] :is(.grp, .tile) { box-shadow: none; }
+:root[data-design="mt3"] .tabbar { background: var(--chip); box-shadow: none; }
+:root[data-design="mt3"] .tab-pill { display: none; }
+:root[data-design="mt3"] .tabbar button.on { color: var(--on-selected); }
+:root[data-design="mt3"] .tabbar button.on svg {
+  box-sizing: content-box;
+  background-color: var(--selected);
+  border-radius: 99px;
+  padding-inline: 16px;
+}
+:root[data-design="mt3"] :is(.guide, .sheet-bg) { background-color: var(--scrim); }
+:root[data-design="mt3"] :is(.guide-card, .sheet, .ed-selbar) { background: var(--chip); box-shadow: var(--shadow); }
+:root[data-design="mt3"] .guide-card { border-radius: 28px; }
+:root[data-design="mt3"] .sheet { border-radius: 28px 28px 0 0; }
+:root[data-design="mt3"] .ed-toast { background: var(--fg); color: var(--card); border-radius: 6px; }
+:root[data-design="mt3"] .ed-toast button { color: inherit; text-decoration: underline; }
+:root[data-design="mt3"] :is(.btn1, .btn2, .more) { border-radius: 999px; }
+:root[data-design="mt3"] .btn2:not(.danger-t) { color: var(--primary); background: var(--card); }
+:root[data-design="mt3"] .seg {
+  padding: 0;
+  border: 1px solid var(--line2);
+  background: transparent;
+}
+:root[data-design="mt3"] .seg-thumb { display: none; }
+:root[data-design="mt3"] .seg button {
+  border-radius: 0;
+  color: var(--fg);
+}
+:root[data-design="mt3"] .seg button + button { border-inline-start: 1px solid var(--line2); }
+:root[data-design="mt3"] .seg button:first-of-type { border-radius: 99px 0 0 99px; }
+:root[data-design="mt3"] .seg button:last-of-type { border-radius: 0 99px 99px 0; }
+:root[data-design="mt3"] .seg button.on { background: var(--selected); color: var(--on-selected); }
+:root[data-design="mt3"] .chip { border: 1px solid var(--line2); border-radius: 8px; }
+:root[data-design="mt3"] .chip.on { background: var(--selected); border-color: transparent; color: var(--on-selected); }
+:root[data-design="mt3"] .sw { width: 52px; height: 32px; }
+:root[data-design="mt3"] .sw i { border: 2px solid var(--line2); background: var(--track); }
+:root[data-design="mt3"] .sw i::after {
+  top: 6px;
+  left: 6px;
+  width: 16px;
+  height: 16px;
+  background: var(--sub);
+  box-shadow: none;
+}
+:root[data-design="mt3"] .sw input:checked + i { border-color: var(--primary); background: var(--primary); }
+:root[data-design="mt3"] .sw input:checked + i::after {
+  width: 24px;
+  height: 24px;
+  top: 2px;
+  left: 2px;
+  transform: translateX(20px);
+  background: var(--on-primary);
+}
+:root[data-design="mt3"] :is(.search, .acct input, .ed-field input, .ed-field textarea, .ed-body > textarea, .ed-num input, .ed-exam input, .an-range input) {
+  background: var(--card);
+  border-radius: 6px;
+  border: 1px solid var(--field-outline);
+}
+
+:root[data-design] { scrollbar-color: var(--track) var(--bg); }
+:root[data-design] .btn1:not(.danger) { background-color: var(--primary); color: var(--on-primary); }
+:root[data-design="liquid"] .chip.on { background-color: var(--primary); color: var(--on-primary); }
+:root[data-design="liquid"] :is(.search, .acct input, .ed-field input, .ed-field textarea, .ed-body > textarea, .ed-num input, .ed-exam input, .an-range input) {
+  box-shadow: inset 0 0 0 1px var(--field-outline);
+}
+:root[data-design] .cls { color: var(--on-selected); }
+:root[data-design] :is(.tile b, .score, .rate, .ring-in, .cell-right) { font-variant-numeric: tabular-nums; }
+:root[data-design] :is(button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+:root[data-design] :is(.cell, .seg button):focus-visible { outline-offset: -3px; }
+:root[data-design] .design-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+:root[data-design] .design-option {
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 12px;
+  color: var(--sub);
+  text-align: center;
+  font-weight: 600;
+}
+:root[data-design] .design-option[aria-pressed="true"] {
+  color: var(--on-selected);
+  border-color: var(--primary);
+  background: var(--selected);
+}
+:root[data-design="mt3"] .design-option { border-radius: 999px; }
+
+@media (hover: hover) {
+  :root[data-design] :is(.cell.tap, .tabbar button:not(.on), button.ib, .design-option:not([aria-pressed="true"])):hover {
+    background-color: var(--wash);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  :root[data-design="liquid"].glass {
+    --pane: var(--card);
+    --glass: var(--card);
+    --bar: var(--card);
+    --rim: transparent;
+  }
+  :root[data-design="liquid"].glass :is(.topbar.on, .tabbar, .guide-card, .ed-selbar, .sheet) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--card);
+  }
+}
+@media (forced-colors: active) {
+  :root[data-design] :is(.seg button.on, .design-option[aria-pressed="true"], .tabbar button.on, .chip.on) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  :root[data-design] :is(.grp, .tile, .stu, .guide-card, .sheet) { border: 1px solid CanvasText; }
+}
