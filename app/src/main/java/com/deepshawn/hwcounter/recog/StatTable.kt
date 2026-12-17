@@ -288,6 +288,8 @@ object StatTable {
         else {
             val st = ex.statuses.toMutableMap(); val cm = ex.comments.toMutableMap()
             val changed = changes(d).toSet()
+            // 只改了评语的学生保留补交；登记状态变了才作废
+            val restated = changed.filter { (d.statuses[it] ?: HwStatus.NONE) != (ex.statuses[it] ?: HwStatus.NONE) }.toSet()
             for (id in changed) {
                 val v = d.statuses[id] ?: HwStatus.NONE
                 if (v == HwStatus.NONE) st.remove(id) else st[id] = v
@@ -297,7 +299,7 @@ object StatTable {
             ex.copy(
                 statuses = st, comments = cm,
                 // 草稿改过登记的学生，旧的补交标记作废（和直接改状态一致）
-                makeup = ex.makeup.filter { it !in changed },
+                makeup = ex.makeup.filter { it !in restated },
                 title = if (d.title != d.baseTitle) d.title.ifBlank { ex.title } else ex.title,
                 subject = if (d.subject != d.baseSubject) d.subject else ex.subject,
             )
