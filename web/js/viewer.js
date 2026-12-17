@@ -261,7 +261,7 @@ function Home({ c, data, setPrefs, open, ed }) {
             <span class="home-kicker"><${LIcon} name="notebook_pen" size=${18}/>最近一次作业</span>
             <strong class="hero-title">${latest.title}</strong>
             <span class="home-date">${fmtDate(latest.createdAt)}${latest.subject && ` · ${latest.subject}`}</span>
-            <span class="hero-counts">${['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'REVIEW', 'PLAG', 'LEAVE', 'NONE']
+            <span class="hero-counts">${['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'REVIEW', 'MAKEUP', 'PLAG', 'LEAVE', 'NONE']
               .filter((k) => counts.has(k)).map((k) => html`<span><i style=${{ background: SV(k).color }}></i>${SV(k).label} ${counts.get(k)}</span>`)}</span>
           </span>
           <${Ring} value=${rows[0].result.rate} size=${98} stroke=${7} color="currentColor"><b>${pct(rows[0].result.rate)}</b><span>交齐率</span></${Ring}>
@@ -366,7 +366,7 @@ function AssignView({ c, rules, id, back, open, prefs, setPrefs, ed, data }) {
       <${Ring} value=${sm.rate} color=${rateColor(sm.rate)}><b>${pct(sm.rate)}</b><span>交齐率</span></${Ring}>
       <div class="hero-main">
         <div class="hero-title">已交 ${sm.handedIn} / 应交 ${sm.expected}</div>
-        <div class="hero-counts">${['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'REVIEW', 'PLAG', 'LEAVE', 'NONE'].filter((k) => count(k)).map((k) => html`<span style=${{ color: SV(k).color }}>${SV(k).label} ${count(k)}</span>`)}</div>
+        <div class="hero-counts">${['SUBMITTED', 'EXCELLENT', 'LATE', 'MISSING', 'REVIEW', 'MAKEUP', 'PLAG', 'LEAVE', 'NONE'].filter((k) => count(k)).map((k) => html`<span style=${{ color: SV(k).color }}>${SV(k).label} ${count(k)}</span>`)}</div>
         ${a.countedBooks != null && html`<div class="cell-sub">数本数：${a.countedBooks} 本</div>`}
       </div>
     </section>
@@ -496,7 +496,7 @@ function StudentView({ c, rules, id, back, open, ed, data }) {
       <${Tile} label="未交" value=${cnt('MISSING') + cnt('REVIEW') + cnt('MAKEUP') + cnt('PLAG')} color=${STATUS.MISSING.color} />
       ${cnt('PLAG') > 0 && html`<${Tile} label="抄袭" value=${cnt('PLAG')} color=${PLAG.color} />`}
       <${Tile} label="复审不合格" value=${cnt('REVIEW')} color=${REVIEW.color} />
-      ${cnt('MAKEUP') > 0 && html`<${Tile} label="补交" value=${cnt('MAKEUP')} color=${MAKEUP.color} />`}
+      ${hist.some((a) => madeUp(a, id)) && html`<${Tile} label="补交" value=${hist.filter((a) => madeUp(a, id)).length} color=${MAKEUP.color} />`}
       <${Tile} label="请假" value=${cnt('LEAVE')} color=${STATUS.LEAVE.color} />
       <${Tile} label="考试" value=${exams.filter((e) => e.scores?.[id] != null).length} />
     </div>

@@ -343,7 +343,7 @@ fun StudentPage(x: Ctx, id: String) {
             Tile("迟交", "${cnt(View.LATE)}", View.LATE.c()); Tile("未交", "${cnt(View.MISSING) + cnt(View.REVIEW) + cnt(View.MAKEUP) + cnt(View.PLAG)}", View.MISSING.c())
         }
         Tiles {
-            Tile("复审不合格", "${cnt(View.REVIEW)}", View.REVIEW.c()); Tile("补交", "${cnt(View.MAKEUP)}", View.MAKEUP.c()); Tile("抄袭", "${cnt(View.PLAG)}", View.PLAG.c()); Tile("请假", "${cnt(View.LEAVE)}", View.LEAVE.c())
+            Tile("复审不合格", "${cnt(View.REVIEW)}", View.REVIEW.c()); Tile("补交", "${hist.count { it.madeUp(id) }}", View.MAKEUP.c()); Tile("抄袭", "${cnt(View.PLAG)}", View.PLAG.c()); Tile("请假", "${cnt(View.LEAVE)}", View.LEAVE.c())
             Tile("考试", "${exams.count { it.scores[id] != null }}")
         }
         if (hist.isNotEmpty()) {
