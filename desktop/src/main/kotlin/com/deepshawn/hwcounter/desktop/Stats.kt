@@ -299,7 +299,7 @@ private fun Heatmap(x: Ctx, rep: Analytics.Report) {
             }
             Column { Text("交齐率", fontSize = 10.sp, color = sub(), modifier = Modifier.height(16.dp)); rows.forEach { s -> Text(pct(ins[s.id]?.rate ?: 1f), Modifier.width(44.dp).height(21.dp), fontSize = 11.5.sp, textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold) } }
         }
-        Legend(listOf(View.SUBMITTED, View.EXCELLENT, View.LEAVE, View.LATE, View.MISSING, View.REVIEW, View.PLAG, View.NONE).map { it.c() to it.label })
+        Legend(listOf(View.SUBMITTED, View.EXCELLENT, View.LEAVE, View.LATE, View.MISSING, View.REVIEW, View.MAKEUP, View.PLAG, View.NONE).map { it.c() to it.label })
         Note("左右滚动查看更早的作业，点格子进入该次作业")
     }
 }

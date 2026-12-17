@@ -200,7 +200,7 @@ struct AssignmentDetailView: View {
                     if rows { studentRow(c, a, student, penalty: penalties[student.id] ?? 0) }
                     else {
                         StudentTile(st: student, status: a.status(student.id), comment: a.comments[student.id],
-                                    selecting: selecting, selected: pick.contains(student.id), plagiarized: a.plagiarized(student.id))
+                                    selecting: selecting, selected: pick.contains(student.id), plagiarized: a.plagiarized(student.id), madeUp: a.madeUp(student.id))
                     }
                 }
                 .appButton(.row)
@@ -212,7 +212,7 @@ struct AssignmentDetailView: View {
     private func studentRow(_ c: SchoolClass, _ a: Assignment, _ student: Student, penalty: Double) -> some View {
         let status = a.status(student.id)
         let points = (c.autoPoints(store.data.rules, student.id)[a.id] ?? 0) + penalty
-        let statusColor = a.plagiarized(student.id) ? plagiarismColor : status.color
+        let statusColor = a.plagiarized(student.id) ? plagiarismColor : a.madeUp(student.id) ? makeupColor : status.color
         return HStack(spacing: 10) {
             Capsule().fill(statusColor).frame(width: 4, height: 33)
             if selecting {
@@ -236,7 +236,7 @@ struct AssignmentDetailView: View {
                 Text(signed(points)).font(.callout.bold().monospacedDigit())
                     .foregroundStyle(points > 0 ? HwStatus.SUBMITTED.color : HwStatus.MISSING.color)
             }
-            Chip(text: a.plagiarized(student.id) ? "抄袭" : status.label, color: statusColor)
+            Chip(text: a.plagiarized(student.id) ? "抄袭" : a.madeUp(student.id) ? "补交" : status.label, color: statusColor)
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -273,6 +273,12 @@ struct AssignmentDetailView: View {
                         }
                         .appButton(.glass).tint(.purple).disabled(targets.isEmpty)
                     }
+                    Button("补交") {
+                        store.markMakeup(a.id, targets.map(\.id))
+                        store.say("已将 \(targets.count) 人记为补交（仍记未交，扣分减半）")
+                        pick.removeAll()
+                    }
+                    .appButton(.glass).tint(makeupColor).disabled(targets.isEmpty)
                     Button("抄袭…") { plagFor = PlagRequest(ids: targets.map(\.id)) }
                         .appButton(.glass).tint(plagiarismColor).disabled(targets.isEmpty)
                 }
@@ -473,6 +479,8 @@ struct AssignmentDetailView: View {
         if store.data.rules.review.enabled {
             Button { store.markReviewFailed(a.id, [st.id]) } label: { Text("复审不合格（扣分×\(fmtNum(store.data.rules.review.multiplier))）") }
         }
+        if a.madeUp(st.id) { Button { store.clearMakeup(a.id, [st.id]) } label: { Text("取消补交") } }
+        else { Button { store.markMakeup(a.id, [st.id]) } label: { Text("补交（仍记未交，扣分减半）") } }
         Button { plagFor = PlagRequest(ids: [st.id]) } label: { Text("抄袭…（选出抄了谁的）") }
         if a.plagiarized(st.id) { Button { store.clearPlagiarism(a.id, [st.id]) } label: { Text("取消抄袭标记") } }
     }
@@ -534,11 +542,13 @@ struct StudentTile: View {
     var selecting = false
     var selected = false
     var plagiarized = false
+    var madeUp = false
     var body: some View {
         VStack(spacing: 4) {
             Text(st.no).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
             Text(st.name).font(.headline).lineLimit(1).minimumScaleFactor(0.7)
             if plagiarized { Text("抄袭").font(.caption.weight(.semibold)).foregroundStyle(plagiarismColor) }
+            else if madeUp { Text("补交").font(.caption.weight(.semibold)).foregroundStyle(makeupColor) }
             else { Text("\(status.label)").font(.caption.weight(.semibold)).foregroundStyle(status.color) }
         }
         .frame(maxWidth: .infinity, minHeight: 84)
@@ -574,13 +584,14 @@ struct StudentStatusSheet: View {
                 Section("状态") {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 10) {
                         let failed = a?.failedReview(student.id) ?? false
+                        let made = a?.madeUp(student.id) ?? false
                         ForEach(HwStatus.allCases) { s in
                             Button {
                                 store.setStatus(assignmentId, [student.id], s); dismiss()
                             } label: {
                                 VStack { Image(systemName: lineSymbol(s.emoji)).font(.title2).foregroundStyle(s.color); Text(s.label).font(.caption) }
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
-                                    .background(s == cur && !failed ? s.color.opacity(0.25) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+                                    .background(s == cur && !failed && !made ? s.color.opacity(0.25) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
                             }
                             .appButton(.row)
                             .disabled(store.readOnly)
@@ -596,6 +607,16 @@ struct StudentStatusSheet: View {
                             .appButton(.row)
                             .disabled(store.readOnly)
                         }
+                        Button {
+                            if made { store.clearMakeup(assignmentId, [student.id]) } else { store.markMakeup(assignmentId, [student.id]) }
+                            dismiss()
+                        } label: {
+                            VStack { Image(systemName: "clock.arrow.circlepath").font(.title2).foregroundStyle(makeupColor); Text(made ? "取消补交" : "补交").font(.caption) }
+                                .frame(maxWidth: .infinity).padding(.vertical, 8)
+                                .background(made ? makeupColor.opacity(0.25) : Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        .appButton(.row)
+                        .disabled(store.readOnly)
                         Button { picking = true } label: {
                             VStack { Image(systemName: lineSymbol("🕵️")).font(.title2); Text("抄袭").font(.caption) }
                                 .frame(maxWidth: .infinity).padding(.vertical, 8)
@@ -615,7 +636,7 @@ struct StudentStatusSheet: View {
                             if !store.readOnly { Button("取消抄袭") { store.clearPlagiarism(assignmentId, [student.id]) } }
                         }
                     }
-                    Text(store.data.rules.plagiarism.text).font(.caption).foregroundStyle(.secondary)
+                    Text("补交：仍记一次未交（组长惩罚照常），扣分减半。" + store.data.rules.plagiarism.text).font(.caption).foregroundStyle(.secondary)
                 }
                 Section("评语") {
                     TextField("给这次作业写一句评语", text: $comment, axis: .vertical).disabled(store.readOnly)

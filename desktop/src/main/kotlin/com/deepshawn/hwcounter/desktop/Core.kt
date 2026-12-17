@@ -82,15 +82,16 @@ sealed interface Route {
 
 enum class Tab(val label: String, val icon: String) { HOME("首页", "🏠"), ROSTER("名单", "👥"), SCORES("积分", "🏆"), STATS("统计", "📈"), SETTINGS("设置", "⚙️") }
 
-/** 显示用的状态：在原有状态上加“复审不合格”“抄袭” */
+/** 显示用的状态：在原有状态上加“复审不合格”“补交”“抄袭” */
 enum class View(val label: String, val color: Long) {
     SUBMITTED("已交", 0xFF1DB57A), EXCELLENT("优秀", 0xFFD99A00), LATE("迟交", 0xFFFF8A3D), MISSING("未交", 0xFFF0475A),
-    REVIEW("复审不合格", 0xFFB0306F), PLAG("抄袭", 0xFFD9480F), LEAVE("请假", 0xFF4A8CFF), NONE("未登记", 0xFF9AA0A8),
+    REVIEW("复审不合格", 0xFFB0306F), MAKEUP("补交", 0xFF1F8A8A), PLAG("抄袭", 0xFFD9480F), LEAVE("请假", 0xFF4A8CFF), NONE("未登记", 0xFF9AA0A8),
 }
 
 fun viewOf(a: Assignment, sid: String): View = when {
     a.plagiarized(sid) -> View.PLAG
     a.failedReview(sid) -> View.REVIEW
+    a.madeUp(sid) -> View.MAKEUP
     else -> when (a.statuses[sid] ?: HwStatus.NONE) {
         HwStatus.SUBMITTED -> View.SUBMITTED; HwStatus.EXCELLENT -> View.EXCELLENT; HwStatus.LATE -> View.LATE
         HwStatus.MISSING -> View.MISSING; HwStatus.LEAVE -> View.LEAVE; HwStatus.NONE -> View.NONE

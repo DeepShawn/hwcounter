@@ -47,3 +47,18 @@ test('several members add their actual halves and old settings default to off', 
   assert.equal(normalizeData({}).settings.rules.leaderPenaltyEnabled, false);
   assert.equal(normalizeData({ settings: { rules: { leaderPenaltyEnabled: true } } }).settings.rules.leaderPenaltyEnabled, true);
 });
+
+test('a makeup halves the member deduction, still counts as missing and still charges the leader', async () => {
+  const { leaderPenaltySources, leaderPenaltyNote } = await import('../../web/js/model.js');
+  const c = classroom('MISSING', 'MISSING', 'MISSING');
+  c.assignments[2].makeup = ['member'];
+  assert.equal(autoPoints(c, rules, 'member').a2, -4);
+  const member = studentStats(c, rules).find((s) => s.student.id === 'member');
+  assert.equal(member.missing, 3);
+  assert.equal(member.score, 90);
+  assert.deepEqual({ ...leaderPenaltyPoints(c, rules).leader }, { a1: -2, a2: -4 });
+  const src = leaderPenaltySources(c, rules).leader.a2;
+  assert.equal(leaderPenaltyNote(c, src), '组员补交（连续第 3 次未交，按未交 -8 算）的一半 -4');
+  c.assignments[2].statuses.member = 'SUBMITTED';
+  assert.equal(autoPoints({ ...c, assignments: [...c.assignments] }, rules, 'member').a2, 0);
+});

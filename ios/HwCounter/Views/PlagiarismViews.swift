@@ -2,6 +2,8 @@ import SwiftUI
 
 /// 抄袭的颜色（深橙），与安卓、网页一致
 let plagiarismColor = Color(red: 0.85, green: 0.28, blue: 0.06)
+/// 补交的颜色（青），三端一致
+let makeupColor = Color(red: 0.12, green: 0.54, blue: 0.54)
 private let providerColor = Color(red: 0.91, green: 0.47, blue: 0.17)
 private let copierColor = Color(red: 0.90, green: 0.22, blue: 0.30)
 private let bothColor = Color(red: 0.56, green: 0.27, blue: 0.68)

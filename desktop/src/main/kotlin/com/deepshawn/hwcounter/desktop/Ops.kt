@@ -37,12 +37,18 @@ object Ops {
     fun editAssignment(c: SchoolClass, id: String, f: (Assignment) -> Assignment) = c.copy(assignments = c.assignments.map { if (it.id == id) f(it) else it })
     fun deleteAssignment(c: SchoolClass, id: String) = c.copy(assignments = c.assignments.filterNot { it.id == id })
 
-    /** 登记状态；改成其他状态时取消复审不合格和抄袭标记 */
+    /** 登记状态；改成其他状态时取消复审不合格、补交和抄袭标记 */
     fun setStatus(c: SchoolClass, aid: String, ids: Collection<String>, st: HwStatus) = editAssignment(c, aid) { a ->
         val m = a.statuses.toMutableMap()
         ids.forEach { if (st == HwStatus.NONE) m.remove(it) else m[it] = st }
-        a.copy(statuses = m, reviewFailed = a.reviewFailed - ids.toSet()).withoutPlagiarism(ids)
+        a.copy(statuses = m, reviewFailed = a.reviewFailed - ids.toSet(), makeup = a.makeup - ids.toSet()).withoutPlagiarism(ids)
     }
+    /** 补交：仍记为未交（照常算未交次数、组长惩罚），这一次扣分减半 */
+    fun markMakeup(c: SchoolClass, aid: String, ids: Collection<String>) = editAssignment(c, aid) { a ->
+        a.copy(statuses = a.statuses + ids.associateWith { HwStatus.MISSING }, makeup = (a.makeup + ids).distinct())
+    }
+    /** 取消补交（仍为未交，扣分恢复） */
+    fun clearMakeup(c: SchoolClass, aid: String, ids: Collection<String>) = editAssignment(c, aid) { a -> a.copy(makeup = a.makeup - ids.toSet()) }
     /** 复审不合格：记为未交（多算一次未交），扣分翻倍 */
     fun markReviewFailed(c: SchoolClass, aid: String, ids: Collection<String>) = editAssignment(c, aid) { a ->
         a.copy(statuses = a.statuses + ids.associateWith { HwStatus.MISSING }, reviewFailed = (a.reviewFailed + ids).distinct())
@@ -86,7 +92,7 @@ object Ops {
         groupLeaders = c.groupLeaders.filterValues { it != id },
         reps = c.reps - id,
         recharges = c.recharges.mapNotNull { r -> if (id !in r.studentIds) r else r.copy(studentIds = r.studentIds - id, before = r.before - id).takeIf { it.studentIds.isNotEmpty() } },
-        assignments = c.assignments.map { it.copy(statuses = it.statuses - id, comments = it.comments - id, reviewFailed = it.reviewFailed - id).withoutPlagiarism(listOf(id)) },
+        assignments = c.assignments.map { it.copy(statuses = it.statuses - id, comments = it.comments - id, reviewFailed = it.reviewFailed - id, makeup = it.makeup - id).withoutPlagiarism(listOf(id)) },
         seating = c.seating?.let { it.copy(seats = it.seats - id) },
     )
     /** 保存同学，同时设置课代表、组长 */

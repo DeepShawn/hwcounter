@@ -522,7 +522,8 @@ struct ScoreSheet: View {
     }
 
     @ViewBuilder private func leaderPenaltyHistory(_ classroom: SchoolClass, studentId: String) -> some View {
-        let deductions = classroom.leaderPenaltyPoints(store.data.rules)[studentId] ?? [:]
+        let sources = classroom.leaderPenaltySources(store.data.rules)[studentId] ?? [:]
+        let deductions = sources.mapValues { xs in xs.reduce(0.0) { $0 + $1.points } }
         if !deductions.isEmpty {
             let latestReset = classroom.latestRecharges()[studentId]
             let assignments = classroom.assignments.filter { deductions[$0.id] != nil }.sorted { $0.createdAt > $1.createdAt }
@@ -533,6 +534,7 @@ struct ScoreSheet: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(assignment.title)
                             Text(fmtDate(assignment.date) + (counts ? "" : " · 重置前")).font(.caption).foregroundStyle(.secondary)
+                            Text(classroom.leaderPenaltyNote(sources[assignment.id] ?? [])).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Text(signed(deductions[assignment.id] ?? 0)).font(.callout.bold().monospacedDigit()).foregroundStyle(.red)

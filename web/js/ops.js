@@ -27,7 +27,7 @@ export function deleteClass(d, id) {
 /** 新建作业：长期请假的同学自动记为请假 */
 export function createAssignment(c, title, subject = '', createdAt = Date.now()) {
   const statuses = Object.fromEntries(c.students.filter((s) => s.longLeave).map((s) => [s.id, 'LEAVE']));
-  const a = { id: newId(), title: String(title).trim() || '作业', subject: String(subject || '').trim(), createdAt, statuses, comments: {}, countedBooks: null, pinned: false, reviewFailed: [], plagiarism: {} };
+  const a = { id: newId(), title: String(title).trim() || '作业', subject: String(subject || '').trim(), createdAt, statuses, comments: {}, countedBooks: null, pinned: false, reviewFailed: [], plagiarism: {}, makeup: [] };
   return { c: { ...c, assignments: [...c.assignments, a] }, id: a.id };
 }
 export const editAssignment = (c, id, f) => ({ ...c, assignments: c.assignments.map((a) => (a.id === id ? f(a) : a)) });
@@ -42,17 +42,23 @@ export function withoutPlagiarism(a, ids) {
   for (const [r, ps] of Object.entries(p)) { if (set.has(r)) continue; const rest = ps.filter((x) => !set.has(x)); if (rest.length) out[r] = rest; }
   return { ...a, plagiarism: out };
 }
-/** 登记状态；改成其他状态时取消复审不合格和抄袭标记 */
+/** 登记状态；改成其他状态时取消复审不合格、补交和抄袭标记 */
 export const setStatus = (c, aid, ids, status) => editAssignment(c, aid, (a) => {
   const m = { ...a.statuses };
   for (const id of ids) { if (status === 'NONE') delete m[id]; else m[id] = status; }
   const set = new Set(ids);
-  return withoutPlagiarism({ ...a, statuses: m, reviewFailed: (a.reviewFailed || []).filter((x) => !set.has(x)) }, ids);
+  return withoutPlagiarism({ ...a, statuses: m, reviewFailed: (a.reviewFailed || []).filter((x) => !set.has(x)), makeup: (a.makeup || []).filter((x) => !set.has(x)) }, ids);
 });
 /** 复审不合格：记为未交（多算一次未交），扣分翻倍 */
 export const markReviewFailed = (c, aid, ids) => editAssignment(c, aid, (a) => ({
   ...a, statuses: { ...a.statuses, ...Object.fromEntries(ids.map((id) => [id, 'MISSING'])) }, reviewFailed: [...new Set([...(a.reviewFailed || []), ...ids])],
 }));
+/** 补交：仍记为未交（照常算未交次数、组长惩罚），这一次扣分减半 */
+export const markMakeup = (c, aid, ids) => editAssignment(c, aid, (a) => ({
+  ...a, statuses: { ...a.statuses, ...Object.fromEntries(ids.map((id) => [id, 'MISSING'])) }, makeup: [...new Set([...(a.makeup || []), ...ids])],
+}));
+/** 取消补交（仍为未交，扣分恢复） */
+export const clearMakeup = (c, aid, ids) => editAssignment(c, aid, (a) => ({ ...a, makeup: (a.makeup || []).filter((x) => !ids.includes(x)) }));
 /** 抄袭：抄袭者和提供者都记为未交；一个提供者都没选 = 提供者不明 */
 export const markPlagiarism = (c, aid, receivers, providers) => editAssignment(c, aid, (a) => {
   const p = { ...(a.plagiarism || {}) };
@@ -92,7 +98,7 @@ export function deleteStudent(c, id) {
     groupLeaders: Object.fromEntries(Object.entries(c.groupLeaders || {}).filter(([, v]) => v !== id)),
     reps: (c.reps || []).filter((x) => x !== id),
     recharges: (c.recharges || []).flatMap((r) => (!(r.studentIds || []).includes(id) ? [r] : (r.studentIds.length > 1 ? [{ ...r, studentIds: r.studentIds.filter((x) => x !== id), before: without(r.before, [id]) }] : []))),
-    assignments: c.assignments.map((a) => withoutPlagiarism({ ...a, statuses: without(a.statuses, [id]), comments: without(a.comments, [id]), reviewFailed: (a.reviewFailed || []).filter((x) => x !== id) }, [id])),
+    assignments: c.assignments.map((a) => withoutPlagiarism({ ...a, statuses: without(a.statuses, [id]), comments: without(a.comments, [id]), reviewFailed: (a.reviewFailed || []).filter((x) => x !== id), makeup: (a.makeup || []).filter((x) => x !== id) }, [id])),
     seating: c.seating ? { ...c.seating, seats: without(c.seating.seats, [id]) } : c.seating,
   };
 }

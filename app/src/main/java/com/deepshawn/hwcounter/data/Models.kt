@@ -64,7 +64,12 @@ data class Assignment(
     val reviewFailed: List<String> = emptyList(),
     /** 抄袭：抄袭者 id → 提供者 id 列表（提供者不明时为 [[UNKNOWN_PROVIDER]]）。抄袭者和提供者都记为未交，扣分按 [PlagiarismRules] 翻倍、累犯加重 */
     val plagiarism: Map<String, List<String>> = emptyMap(),
+    /** 补交的同学：状态仍记为未交（照常算未交次数、组长惩罚），这一次的扣分 × [MAKEUP_FACTOR]（减半） */
+    val makeup: List<String> = emptyList(),
 ) {
+    /** 这位同学是否补交（只有状态仍是“未交”时才算） */
+    fun madeUp(studentId: String): Boolean = studentId in makeup && statuses[studentId] == HwStatus.MISSING
+
     /** 这位同学是否复审不合格（只有状态仍是“未交”时才算） */
     fun failedReview(studentId: String): Boolean = studentId in reviewFailed && statuses[studentId] == HwStatus.MISSING
 

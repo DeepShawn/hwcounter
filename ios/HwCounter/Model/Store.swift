@@ -248,8 +248,9 @@ final class Store: ObservableObject {
     func setStatus(_ aid: String, _ ids: [String], _ st: HwStatus) {
         editAssignment(aid) { a in
             for id in ids { if st == .NONE { a.statuses.removeValue(forKey: id) } else { a.statuses[id] = st.rawValue } }
-            // 改成其他状态时取消复审不合格和抄袭标记
+            // 改成其他状态时取消复审不合格、补交和抄袭标记
             a.reviewFailed.removeAll { ids.contains($0) }
+            a.makeup.removeAll { ids.contains($0) }
             a.removePlagiarism(ids)
         }
     }
@@ -271,6 +272,14 @@ final class Store: ObservableObject {
             for id in ids { a.statuses[id] = HwStatus.MISSING.rawValue; if !a.reviewFailed.contains(id) { a.reviewFailed.append(id) } }
         }
     }
+    /// 补交：仍记为未交（照常算未交次数、组长惩罚），这一次扣分减半
+    func markMakeup(_ aid: String, _ ids: [String]) {
+        editAssignment(aid) { a in
+            for id in ids { a.statuses[id] = HwStatus.MISSING.rawValue; if !a.makeup.contains(id) { a.makeup.append(id) } }
+        }
+    }
+    /// 取消补交（仍为未交，扣分恢复）
+    func clearMakeup(_ aid: String, _ ids: [String]) { editAssignment(aid) { a in a.makeup.removeAll { ids.contains($0) } } }
     func fillRemaining(_ aid: String, _ st: HwStatus) {
         updateClass { c in
             guard let i = c.assignments.firstIndex(where: { $0.id == aid }) else { return }

@@ -69,7 +69,7 @@ class Ctx(val state: AppState, val c: SchoolClass, val rules: ScoreRules) {
 }
 
 fun sortStudents(l: List<Student>) = l.sortedWith { a, b -> compareStudentNumbers(a.no, b.no).takeIf { it != 0 } ?: a.name.compareTo(b.name) }
-private val ORDER = listOf(View.SUBMITTED, View.EXCELLENT, View.LATE, View.MISSING, View.REVIEW, View.PLAG, View.LEAVE, View.NONE)
+private val ORDER = listOf(View.SUBMITTED, View.EXCELLENT, View.LATE, View.MISSING, View.REVIEW, View.MAKEUP, View.PLAG, View.LEAVE, View.NONE)
 private fun pts(d: Double) = if (d > 0) GOOD else BAD
 
 @Composable
@@ -194,7 +194,7 @@ fun AssignPage(x: Ctx, id: String) {
                     Chip("剩余标为已交", false) { x.edit("剩余 $none 人标为已交") { Ops.fillRemaining(it, a.id, com.deepshawn.hwcounter.data.HwStatus.SUBMITTED) } }
                 }
             }
-            Text(if (batch) "点同学选中，再在下面统一登记" else "点一下同学：已交 ↔ 未登记；右键或长按：优秀、迟交、未交、请假、复审不合格、抄袭、评语",
+            Text(if (batch) "点同学选中，再在下面统一登记" else "点一下同学：已交 ↔ 未登记；右键或长按：优秀、迟交、未交、请假、复审不合格、补交、抄袭、评语",
                 Modifier.padding(start = 28.dp, end = 28.dp, bottom = 8.dp), fontSize = 12.5.sp, color = sub())
             if (batch) Group("已选 ${picked.size} 人") {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -202,6 +202,7 @@ fun AssignPage(x: Ctx, id: String) {
                     val ids = picked.toList()
                     StatusButtons(enabled = ids.isNotEmpty(), extra = {
                         ColorBtn("复审不合格", View.REVIEW.c(), ids.isNotEmpty()) { x.edit("${ids.size} 人：复审不合格") { Ops.markReviewFailed(it, a.id, ids) } }
+                        ColorBtn("补交", View.MAKEUP.c(), ids.isNotEmpty()) { x.edit("${ids.size} 人：补交（仍记未交，扣分减半）") { Ops.markMakeup(it, a.id, ids) } }
                         ColorBtn("加减分", MiuixTheme.colorScheme.primary, ids.isNotEmpty()) { x.dialog { ScoreDialog(x.state, c, ids, "给 ${ids.size} 人加减分", "「${a.title}」") } }
                     }) { st -> x.edit("${ids.size} 人：${st.label}") { Ops.setStatus(it, a.id, ids, st) } }
                 }
@@ -339,10 +340,10 @@ fun StudentPage(x: Ctx, id: String) {
         }
         Tiles {
             Tile("交齐率", pct(r), rateColor(r)); Tile("已交", "${cnt(View.SUBMITTED)}", View.SUBMITTED.c()); Tile("优秀", "${cnt(View.EXCELLENT)}", View.EXCELLENT.c())
-            Tile("迟交", "${cnt(View.LATE)}", View.LATE.c()); Tile("未交", "${cnt(View.MISSING) + cnt(View.REVIEW) + cnt(View.PLAG)}", View.MISSING.c())
+            Tile("迟交", "${cnt(View.LATE)}", View.LATE.c()); Tile("未交", "${cnt(View.MISSING) + cnt(View.REVIEW) + cnt(View.MAKEUP) + cnt(View.PLAG)}", View.MISSING.c())
         }
         Tiles {
-            Tile("复审不合格", "${cnt(View.REVIEW)}", View.REVIEW.c()); Tile("抄袭", "${cnt(View.PLAG)}", View.PLAG.c()); Tile("请假", "${cnt(View.LEAVE)}", View.LEAVE.c())
+            Tile("复审不合格", "${cnt(View.REVIEW)}", View.REVIEW.c()); Tile("补交", "${cnt(View.MAKEUP)}", View.MAKEUP.c()); Tile("抄袭", "${cnt(View.PLAG)}", View.PLAG.c()); Tile("请假", "${cnt(View.LEAVE)}", View.LEAVE.c())
             Tile("考试", "${exams.count { it.scores[id] != null }}")
         }
         if (hist.isNotEmpty()) {

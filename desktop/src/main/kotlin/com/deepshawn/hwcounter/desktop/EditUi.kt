@@ -198,6 +198,8 @@ fun StudentSheet(state: AppState, c: SchoolClass, a: Assignment, s: Student, onP
         Text("${s.no}${if (s.group.isNotBlank()) " · ${s.group}" else ""} · 当前：${viewOf(a, s.id).label}${if (line.isNotBlank()) "（$line）" else ""}", fontSize = 13.sp, color = sub())
         StatusButtons(extra = {
             ColorBtn("复审不合格", View.REVIEW.c()) { act("${s.name}：复审不合格") { Ops.markReviewFailed(it, a.id, listOf(s.id)) } }
+            if (a.madeUp(s.id)) ColorBtn("取消补交", Color(0xFF8E8E93)) { act("已取消 ${s.name} 的补交（仍为未交）") { Ops.clearMakeup(it, a.id, listOf(s.id)) } }
+            else ColorBtn("补交", View.MAKEUP.c()) { act("${s.name}：补交（仍记未交，扣分减半）") { Ops.markMakeup(it, a.id, listOf(s.id)) } }
             ColorBtn("抄袭…", View.PLAG.c()) { plag = true }
             if (line.isNotBlank()) ColorBtn("取消抄袭", Color(0xFF8E8E93)) { act("已取消 ${s.name} 的抄袭标记") { Ops.clearPlagiarism(it, a.id, listOf(s.id)) } }
         }) { st -> act("${s.name}：${st.label}") { Ops.setStatus(it, a.id, listOf(s.id), st) } }
