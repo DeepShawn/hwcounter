@@ -288,11 +288,13 @@ object StatTable {
         else {
             val st = ex.statuses.toMutableMap(); val cm = ex.comments.toMutableMap()
             val changed = changes(d).toSet()
-            // 只改了评语的学生保留补交；登记状态变了才作废
-            val restated = changed.filter { (d.statuses[it] ?: HwStatus.NONE) != (ex.statuses[it] ?: HwStatus.NONE) }.toSet()
+            // 草稿真正改了登记的学生才写状态、作废补交；只改评语的保留现在的状态和补交
+            val restated = changed.filter { (d.statuses[it] ?: HwStatus.NONE) != (d.baseStatuses[it] ?: HwStatus.NONE) }.toSet()
             for (id in changed) {
-                val v = d.statuses[id] ?: HwStatus.NONE
-                if (v == HwStatus.NONE) st.remove(id) else st[id] = v
+                if (id in restated) {
+                    val v = d.statuses[id] ?: HwStatus.NONE
+                    if (v == HwStatus.NONE) st.remove(id) else st[id] = v
+                }
                 val t = d.comments[id].orEmpty()
                 if (t.isNotEmpty()) cm[id] = t else cm.remove(id)
             }
