@@ -155,12 +155,13 @@ fun ColorBtn(text: String, color: Color, enabled: Boolean = true, onClick: () ->
 @Composable
 fun AssignDialog(state: AppState, c: SchoolClass, a: Assignment?, onCreated: (String) -> Unit = {}) {
     var title by remember { mutableStateOf(a?.title ?: "") }; var subject by remember { mutableStateOf(a?.subject ?: "") }
+    var graded by remember { mutableStateOf(a?.graded ?: false) }
     val close = { state.dialog = null }
     val save = {
         if (title.isNotBlank()) {
             close()
-            if (a == null) { var id = ""; state.updateClass(c.id, "已新建作业「${title.trim()}」") { val (n, i) = Ops.createAssignment(it, title, subject); id = i; n }; if (id.isNotEmpty()) onCreated(id) }
-            else state.updateClass(c.id, "已保存") { Ops.editAssignment(it, a.id) { x -> x.copy(title = title.trim(), subject = subject.trim()) } }
+            if (a == null) { var id = ""; state.updateClass(c.id, "已新建作业「${title.trim()}」") { val (n, i) = Ops.createAssignment(it, title, subject, graded = graded); id = i; n }; if (id.isNotEmpty()) onCreated(id) }
+            else state.updateClass(c.id, "已保存") { Ops.editAssignment(it, a.id) { x -> x.copy(title = title.trim(), subject = subject.trim(), graded = graded) } }
         }
     }
     Dialog(if (a == null) "新建作业" else "修改作业", close, buttons = {
@@ -170,6 +171,31 @@ fun AssignDialog(state: AppState, c: SchoolClass, a: Assignment?, onCreated: (St
         Field("作业名称", title, "如：练习册 P12", onDone = save) { title = it }
         Field("科目", subject, "可不填") { subject = it }
         PickChips(state.data?.settings?.subjects.orEmpty(), subject) { subject = if (subject == it) "" else it }
+        SuperSwitch(title = "开启作业评分", summary = "给每位同学打完成度（0–100%），像考试一样统计，但只看完成度、不加减积分", checked = graded, onCheckedChange = { graded = it })
+    }
+}
+
+/** 作业评分：逐人录入完成度（0–100%），回车或点保存；请假的同学不评分 */
+@Composable
+fun GradeRow(state: AppState, c: SchoolClass, a: Assignment, s: Student) {
+    val leave = a.statuses[s.id] == HwStatus.LEAVE; val v = a.grades[s.id]
+    var t by remember(a.id, s.id, v) { mutableStateOf(v?.fmt() ?: "") }
+    val commit = {
+        val x = num(t.removeSuffix("%"))
+        when {
+            t.isBlank() -> if (v != null) state.updateClass(c.id) { Ops.setGrades(it, a.id, listOf(s.id), null) }
+            x == null || x < 0 || x > 100 -> t = v?.fmt() ?: ""
+            x != v -> state.updateClass(c.id) { Ops.setGrades(it, a.id, listOf(s.id), x) }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f)) { Text(s.name, fontWeight = FontWeight.Medium); Text("${s.no} · ${(a.statuses[s.id] ?: HwStatus.NONE).label}", fontSize = 12.sp, color = sub()) }
+        if (leave) Pill("请假不计", Color(0xFF8E8E93))
+        else {
+            Box(Modifier.width(110.dp)) { Field(null, t, "—", onDone = commit) { t = it } }
+            if (t != (v?.fmt() ?: "")) Text("保存", Modifier.clip(CircleShape).clickable(onClick = commit).padding(8.dp), color = MiuixTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+            Chip("100%", false) { state.updateClass(c.id) { Ops.setGrades(it, a.id, listOf(s.id), 100.0) } }
+        }
     }
 }
 

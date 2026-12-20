@@ -2,6 +2,7 @@
 
 package com.deepshawn.hwcounter.desktop
 
+import com.deepshawn.hwcounter.data.gradeReport
 import com.deepshawn.hwcounter.data.analysisExams
 
 import androidx.compose.foundation.background
@@ -140,6 +141,14 @@ private fun Homework(x: Ctx) {
     val k = rep.kpi; val p = rep.previous
     if (rep.points.isEmpty()) { Empty("📈", if (c.assignments.isEmpty()) "还没有作业数据" else "这个范围里没有作业，换一个时间范围看看"); rep.progress?.let { ProgressCard(it, x) }; return }
     Group("主要发现") { Insights(rep.insights) }
+    remember(c) { c.gradeReport() }?.let { gr ->
+        Group("作业评分 · ${gr.assignments.size} 次 · 平均完成度 ${com.deepshawn.hwcounter.data.gradeText(gr.avg)}") {
+            HBars(gr.assignments.takeLast(8).reversed().map { (a, st) -> Triple(a.title, st.avg / 100, "${com.deepshawn.hwcounter.data.gradeText(st.avg)} · ${st.count}人") }, labelWidth = 120.dp)
+            if (gr.low.isNotEmpty()) Note("平均完成度不足 60%：" + gr.low.take(20).joinToString("、") { "${it.student.name} ${com.deepshawn.hwcounter.data.gradeText(it.avg)}" })
+            if (gr.top.isNotEmpty()) Note("平均完成度 ≥95%：" + gr.top.take(30).joinToString("、") { it.student.name })
+            Note("评分只看完成度，不加减积分")
+        }
+    }
     Tiles { Kpi("交齐率", pct(k.handInRate), p?.let { (k.handInRate - it.handInRate).toDouble() }); Kpi("按时率", pct(k.onTimeRate), p?.let { (k.onTimeRate - it.onTimeRate).toDouble() }); Kpi("优秀率", pct(k.excellentRate), p?.let { (k.excellentRate - it.excellentRate).toDouble() }) }
     Tiles { Kpi("缺交率", pct(k.missingRate), p?.let { (k.missingRate - it.missingRate).toDouble() }, false); Kpi("迟交率", pct(k.lateRate), p?.let { (k.lateRate - it.lateRate).toDouble() }, false); Kpi("全员交齐", "${k.perfect} 次", null) }
     Meta("${k.assignments} 次作业 · 应交 ${k.expected} 人次 · 缺交 ${k.missing} · 迟交 ${k.late} · 请假 ${k.leave}" + (if (k.unregistered > 0) " · 未登记 ${k.unregistered}" else "") + (p?.let { " · 对比${rep.window.prevLabel} ${it.assignments} 次" } ?: ""))
