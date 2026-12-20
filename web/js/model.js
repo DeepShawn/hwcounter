@@ -729,3 +729,48 @@ export function parseRoster(text) {
   list.forEach((s, i) => { if (!s.no) s.no = String(i + 1).padStart(2, '0'); });
   return { className, students: list };
 }
+
+// ---------------- 作业评分（只看完成度，与安卓 Grading.kt 同一算法） ----------------
+/** 完成度快捷档 */
+export const GRADE_PRESETS = [100, 90, 80, 70, 60, 50, 30, 0];
+/** 完成度规整到 0–100，保留一位小数 */
+export const cleanGrade = (x) => Math.round(Math.min(100, Math.max(0, x)) * 10) / 10;
+/** 这位同学这次作业的完成度（请假或未评分为 null） */
+export function gradeOf(a, sid) {
+  if (a.statuses?.[sid] === 'LEAVE') return null;
+  const v = a.grades?.[sid];
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+export const gradeText = (x) => fmtNum(x) + '%';
+/** 一次作业的评分统计：请假不计；比例以已评分人数为分母 */
+export function gradeStat(students, a) {
+  const leave = students.filter((s) => a.statuses?.[s.id] === 'LEAVE').length;
+  const v = students.map((s) => gradeOf(a, s.id)).filter((x) => x != null).sort((x, y) => x - y);
+  const n = v.length;
+  const avg = n ? v.reduce((t, x) => t + x, 0) / n : 0;
+  const median = !n ? 0 : n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
+  const std = n < 2 ? 0 : Math.sqrt(v.reduce((t, x) => t + (x - avg) ** 2, 0) / n);
+  const share = (f) => (n ? v.filter(f).length / n : 0);
+  const bins = Array.from({ length: 10 }, (_, k) => [`${k * 10}–${k * 10 + 10}`, v.filter((x) => x >= k * 10 && (x < k * 10 + 10 || (k === 9 && x <= 100))).length]);
+  return { count: n, leave, ungraded: Math.max(0, students.length - leave - n), avg, median, max: n ? v[n - 1] : 0, min: n ? v[0] : 0, std,
+    fullRate: share((x) => x >= 100), highRate: share((x) => x >= 80), passRate: share((x) => x >= 60), lowRate: share((x) => x < 60), bins };
+}
+/** 开启了评分且至少有一人评过分的作业（按布置时间） */
+export const gradedAssignments = (c) => c.assignments.filter((a) => a.graded && c.students.some((s) => gradeOf(a, s.id) != null)).sort((x, y) => x.createdAt - y.createdAt);
+/** 全班作业评分汇总（没有评过分的作业时为 null） */
+export function gradeReport(c) {
+  const list = gradedAssignments(c);
+  if (!list.length) return null;
+  const all = list.flatMap((a) => c.students.map((s) => gradeOf(a, s.id)).filter((x) => x != null));
+  const per = c.students.map((s) => {
+    const g = list.map((a) => gradeOf(a, s.id)).filter((x) => x != null);
+    return g.length ? { student: s, count: g.length, avg: g.reduce((t, x) => t + x, 0) / g.length, last: g[g.length - 1] } : null;
+  }).filter(Boolean).sort((x, y) => y.avg - x.avg || compareStudentNumbers(x.student.no, y.student.no));
+  return {
+    assignments: list.map((a) => ({ a, stat: gradeStat(c.students, a) })),
+    avg: all.length ? all.reduce((t, x) => t + x, 0) / all.length : 0,
+    students: per,
+    low: per.filter((x) => x.avg < 60).sort((x, y) => x.avg - y.avg),
+    top: per.filter((x) => x.avg >= 95),
+  };
+}

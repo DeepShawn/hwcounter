@@ -19,7 +19,8 @@ const students = names.map((n, i) => ({ id: `s${i}`, no: String(i + 1).padStart(
 const st = (i, k) => ((i * 7 + k * 3) % 11 === 0 ? 'MISSING' : (i + k) % 9 === 0 ? 'LATE' : (i * 3 + k) % 7 === 0 ? 'EXCELLENT' : (i + k) % 13 === 0 ? 'LEAVE' : 'SUBMITTED');
 const assignments = Array.from({ length: 12 }, (_, k) => ({ id: `a${k}`, title: `练习${k + 1}`, subject: ['语文', '数学', '英语'][k % 3], createdAt: now - (12 - k) * 2 * DAY,
   statuses: Object.fromEntries(students.map((s, i) => [s.id, (k === 11 && i === 3) || (k === 10 && (i === 2 || i === 4)) || (k === 8 && (i === 6 || i === 7)) || (k === 9 && i === 9) ? 'MISSING' : st(i, k)])), comments: k === 11 ? { s1: '字迹潦草' } : {}, reviewFailed: k === 11 ? ['s3'] : [],
-  plagiarism: k === 10 ? { s4: ['s2'] } : k === 8 ? { s7: ['s6'] } : k === 9 ? { s9: ['?'] } : {} }));
+  plagiarism: k === 10 ? { s4: ['s2'] } : k === 8 ? { s7: ['s6'] } : k === 9 ? { s9: ['?'] } : {},
+  ...(k === 11 ? { graded: true, grades: { s0: 100, s1: 90, s2: 70, s4: 55, s5: 80 } } : {}) }));
 const seed = { version: 1, currentClassId: 'c1', settings: { rules: {} },
   classes: [{ id: 'c1', name: '高一(3)班', emoji: '🚀', students, assignments, groupLeaders: { 第1组: 's0', 第2组: 's1' }, reps: ['s1'],
     scores: [{ id: 'm1', studentId: 's0', delta: 2, reason: '课堂表现好', time: now - DAY }, { id: 'm2', studentId: 's5', delta: -1, reason: '迟到', time: now - 3 * DAY }],
@@ -100,6 +101,13 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   check(await page.isVisible('text=-4'), '复审不合格扣分翻倍（-4）');
   check((await page.locator('button:has-text("多选"), button:has-text("剩余标未交"), button:has-text("语音登记"), form').count()) === 0, '作业页没有任何登记 / 修改按钮');
   await shot('2-assignment');
+  // 作业评分（只读）：完成度统计
+  await page.click('.cell:has-text("作业评分")');
+  await page.waitForSelector('h1:has-text("作业评分")');
+  check(await page.isVisible('.tile:has-text("平均完成度") >> text=81.3%') && await page.isVisible('text=未评分 · ') && await page.isVisible('text=请假不计 · 1 人'), '作业评分：只读显示平均完成度，请假不计入');
+  check((await page.locator('button:has-text("录入完成度"), input[aria-label$="的完成度"]').count()) === 0, '作业评分：未登录时不能打分');
+  await shot('2b-grading');
+  await page.goBack(); await page.waitForSelector('.stu');
   // 浏览器手势已禁用：不下拉刷新、不左右滑动前进 / 后退、不缩放；左边缘右滑由页面自己返回
   check(await page.evaluate(() => getComputedStyle(document.scrollingElement).overscrollBehaviorY === 'none' && getComputedStyle(document.scrollingElement).overscrollBehaviorX === 'none'), '浏览器手势：禁用下拉刷新和左右滑动前进 / 后退');
   const wheel = await page.evaluate(() => {
@@ -528,6 +536,17 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   check((await p3.locator('.stu').count()) === 12 && await p3.isVisible('text=未登记 12'), '新建作业并打开');
   await p3.click('.chip:has-text("剩余标为已交")');
   check(await p3.isVisible('text=已交 12'), '剩余一键标为已交');
+  // 作业评分：编辑作业时开启，已交未评分的一键记为 100%，再改一人
+  await p3.click('.ib[aria-label="编辑作业"]'); await p3.click('.ed-sheet .sw[aria-label="开启作业评分"]'); await p3.click('.ed-sheet .btn1:has-text("保存")');
+  await p3.click('.cell:has-text("作业评分")'); await p3.waitForSelector('h1:has-text("作业评分")');
+  await p3.click('.chip:has-text("已交未评分的记为 100%")');
+  check(await p3.isVisible('.tile:has-text("平均完成度") >> text=100%'), '作业评分：已交未评分的一键记为 100%');
+  await p3.click('.seg button:has-text("录入完成度")');
+  await p3.fill('input[aria-label="张锦宇 的完成度"]', '40'); await p3.press('input[aria-label="张锦宇 的完成度"]', 'Enter');
+  await p3.click('.seg button:has-text("完成度统计")');
+  check(await p3.isVisible('.tile:has-text("最低") >> text=40%') && await p3.isVisible('.tile:has-text("不足60%") >> text=8%'), '作业评分：录入完成度后统计更新');
+  await p3.screenshot({ path: path.join(OUT, '21b-teacher-grading.png'), fullPage: true });
+  await p3.goBack(); await p3.waitForSelector('.stu');
   await p3.goBack(); await p3.waitForSelector('.tabbar');
   // 名单：添加同学、修改、加减分、删除加减分
   await p3.click('.tabbar button:has-text("名单")'); await p3.click('.ib[aria-label="添加同学"]');

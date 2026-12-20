@@ -1,6 +1,6 @@
 // 修改数据的操作（与安卓 AppViewModel、iPad Store 同样的规则）：都是纯函数，输入旧数据返回新数据，不改原对象。
 // 班级级别的操作写成 (c, ...) => c，配合 onClass(d, classId, f) 用在整份数据上。
-import { newId, rechargeScores, removeRecharge, addStudentScores } from './model.js';
+import { newId, rechargeScores, removeRecharge, addStudentScores, cleanGrade } from './model.js';
 
 const without = (o, ids) => { const s = new Set(ids); return Object.fromEntries(Object.entries(o || {}).filter(([k]) => !s.has(k))); };
 const UNKNOWN = '?';
@@ -25,9 +25,9 @@ export function deleteClass(d, id) {
 
 // ---------- 作业 ----------
 /** 新建作业：长期请假的同学自动记为请假 */
-export function createAssignment(c, title, subject = '', createdAt = Date.now()) {
+export function createAssignment(c, title, subject = '', createdAt = Date.now(), graded = false) {
   const statuses = Object.fromEntries(c.students.filter((s) => s.longLeave).map((s) => [s.id, 'LEAVE']));
-  const a = { id: newId(), title: String(title).trim() || '作业', subject: String(subject || '').trim(), createdAt, statuses, comments: {}, countedBooks: null, pinned: false, reviewFailed: [], plagiarism: {}, makeup: [] };
+  const a = { id: newId(), title: String(title).trim() || '作业', subject: String(subject || '').trim(), createdAt, statuses, comments: {}, countedBooks: null, pinned: false, reviewFailed: [], plagiarism: {}, makeup: [], graded: !!graded, grades: {} };
   return { c: { ...c, assignments: [...c.assignments, a] }, id: a.id };
 }
 export const editAssignment = (c, id, f) => ({ ...c, assignments: c.assignments.map((a) => (a.id === id ? f(a) : a)) });
@@ -48,6 +48,11 @@ export const setStatus = (c, aid, ids, status) => editAssignment(c, aid, (a) => 
   for (const id of ids) { if (status === 'NONE') delete m[id]; else m[id] = status; }
   const set = new Set(ids);
   return withoutPlagiarism({ ...a, statuses: m, reviewFailed: (a.reviewFailed || []).filter((x) => !set.has(x)), makeup: (a.makeup || []).filter((x) => !set.has(x)) }, ids);
+});
+/** 作业评分：设置 / 清除一批同学的完成度（value 为 null 时清除） */
+export const setGrades = (c, aid, ids, value) => editAssignment(c, aid, (a) => {
+  const g = value == null ? without(a.grades, ids) : { ...(a.grades || {}), ...Object.fromEntries(ids.map((id) => [id, cleanGrade(value)])) };
+  return { ...a, grades: g };
 });
 /** 复审不合格：记为未交（多算一次未交），扣分翻倍 */
 export const markReviewFailed = (c, aid, ids) => editAssignment(c, aid, (a) => ({

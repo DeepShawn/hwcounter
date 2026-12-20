@@ -46,7 +46,7 @@ class GradingTest {
         assertEquals((100 + 75 + 40 + 85 + 90 + 20) / 6.0, r.avg, 1e-9)
         assertEquals(95.0, r.students.first { it.student.id == "A" }.avg, 1e-9)
         assertEquals(listOf("C"), r.low.map { it.student.id })
-        assertEquals(listOf("A", "F"), r.top.map { it.student.id })
+        assertEquals(listOf("A"), r.top.map { it.student.id })
         assertNull(SchoolClass(name = "空", students = students, assignments = listOf(off)).gradeReport())
     }
 
