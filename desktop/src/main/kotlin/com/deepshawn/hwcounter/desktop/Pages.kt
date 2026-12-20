@@ -51,6 +51,9 @@ import com.deepshawn.hwcounter.data.signed
 import com.deepshawn.hwcounter.data.stat
 import com.deepshawn.hwcounter.data.studentStats
 import com.deepshawn.hwcounter.data.summary
+import com.deepshawn.hwcounter.data.gradeOf
+import com.deepshawn.hwcounter.data.gradeStat
+import com.deepshawn.hwcounter.data.gradeText
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.extra.SuperSwitch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -178,6 +181,10 @@ fun AssignPage(x: Ctx, id: String) {
                 Counts(c, a)
                 a.countedBooks?.let { Text("数本数：$it 本", fontSize = 13.sp, color = sub()) }
             }
+        }
+        if (a.graded) {
+            val g = a.gradeStat(c.students)
+            Group { Cell("作业评分", if (g.count > 0) "平均完成度 ${gradeText(g.avg)} · 已评 ${g.count} 人" + (if (g.ungraded > 0) " · 未评 ${g.ungraded} 人" else "") else if (x.ed) "还没有评分，点这里给同学打完成度" else "还没有评分", onClick = { x.open(Route.Grading(a.id)) }) }
         }
         // 这次作业自己的抄袭关系图（每次作业各自一张图）
         val plag = remember(c, x.rules, id) { if (a.plagiarism.isEmpty()) null else com.deepshawn.hwcounter.data.PlagiarismGraph.report(c, x.rules, id) }
@@ -438,6 +445,46 @@ fun ExamListPage(x: Ctx) {
         exams.count { it.skipAnalysis }.takeIf { it > 0 }?.let { Meta("$it 场考试不计入分析") }
         if (exams.isEmpty()) Empty("📝", if (x.ed) "还没有考试，点右上角新建" else "还没有考试")
         if (exams.isNotEmpty()) Group { exams.forEach { e -> val st = e.stat(x.c.students); Cell(e.title, (if (e.skipAnalysis) "不计入分析 · " else "") + "${fmtDay(e.date)}" + (if (e.subject.isNotBlank()) " · ${e.subject}" else "") + " · ${st.count} 人", right = { Text(if (st.count == 0) "—" else st.avg.fmt(), fontWeight = FontWeight.Bold) }, onClick = { x.open(Route.Exam(e.id)) }) } }
+    }
+}
+
+@Composable
+fun GradingPage(x: Ctx, id: String) {
+    val c = x.c
+    val a = c.assignments.firstOrNull { it.id == id } ?: run { Page("作业评分", x::back) { Empty(text = "这次作业已被删除") }; return }
+    val g = a.gradeStat(c.students)
+    val sorted = sortStudents(c.students)
+    val rows = sorted.mapNotNull { s -> a.gradeOf(s.id)?.let { s to it } }.sortedByDescending { it.second }
+    val leave = sorted.filter { a.statuses[it.id] == com.deepshawn.hwcounter.data.HwStatus.LEAVE }
+    val none = sorted.filter { a.statuses[it.id] != com.deepshawn.hwcounter.data.HwStatus.LEAVE && a.gradeOf(it.id) == null }
+    val handed = setOf(com.deepshawn.hwcounter.data.HwStatus.SUBMITTED, com.deepshawn.hwcounter.data.HwStatus.EXCELLENT, com.deepshawn.hwcounter.data.HwStatus.LATE)
+    val pending = sorted.filter { a.statuses[it.id] in handed && a.gradeOf(it.id) == null }.map { it.id }
+    var tab by remember(id) { mutableStateOf("list") }
+    fun v(d: Double) = if (g.count == 0) "—" else gradeText(d)
+    Page("作业评分", x::back, actions = if (x.ed) ({
+        if (pending.isNotEmpty()) Act("已交未评分的记为 100%") { x.edit("已把 ${pending.size} 人记为完成 100%") { Ops.setGrades(it, a.id, pending, 100.0) } }
+        if (a.grades.isNotEmpty()) Act("清除全部评分") { x.edit("已清除全部评分") { Ops.setGrades(it, a.id, a.grades.keys, null) } }
+        Act("关闭评分") { x.edit("已关闭「${a.title}」的作业评分") { Ops.editAssignment(it, a.id) { y -> y.copy(graded = false) } }; x.back() }
+    }) else null) {
+        Meta(a.title + (if (a.subject.isNotBlank()) " · ${a.subject}" else "") + " · 只看完成度，不加减积分")
+        if (x.ed) Seg(listOf("list" to "完成度统计", "edit" to "录入完成度"), tab, Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp)) { tab = it }
+        if (x.ed && tab == "edit") { Group("录入完成度（0–100%，回车或点保存）") { sorted.forEach { s -> GradeRow(x.state, c, a, s) } }; return@Page }
+        Tiles { Tile("平均完成度", v(g.avg)); Tile("中位数", v(g.median)); Tile("最高", v(g.max), GOOD); Tile("最低", v(g.min), BAD) }
+        Tiles { Tile("全部完成", pct(g.fullRate)); Tile("完成≥80%", pct(g.highRate)); Tile("完成≥60%", pct(g.passRate)); Tile("不足60%", pct(g.lowRate), if (g.lowRate > 0) BAD else null) }
+        Meta("已评 ${g.count} 人" + (if (g.ungraded > 0) " · 未评 ${g.ungraded} 人" else "") + (if (g.leave > 0) " · 请假 ${g.leave} 人不计" else "") + " · 标准差 ${g.std.fmt()}")
+        if (g.count > 0) Group("完成度分布（每 10% 一档）") {
+            val first = (g.bins.indexOfFirst { it.second > 0 } - 1).coerceAtLeast(0)
+            Histogram(g.bins.drop(first).map { (l, n) -> l.substringBefore("–") to n })
+        }
+        Group("完成度 · ${rows.size} 人") {
+            if (rows.isEmpty()) Cell(if (x.ed) "还没有评分：切到“录入完成度”给同学打分" else "还没有评分")
+            rows.forEach { (s, d) ->
+                Cell(s.name, "${s.no} · ${(a.statuses[s.id] ?: com.deepshawn.hwcounter.data.HwStatus.NONE).label}", left = { Avatar(s.name, 34.dp) },
+                    right = { Text(gradeText(d), fontWeight = FontWeight.Bold, color = if (d >= 85) GOOD else if (d < 60) BAD else MiuixTheme.colorScheme.onSurface) }, onClick = { x.open(Route.Student(s.id)) })
+            }
+        }
+        if (none.isNotEmpty()) Group("未评分 · ${none.size} 人") { Cell(none.joinToString("、") { it.name }) }
+        if (leave.isNotEmpty()) Group("请假不计 · ${leave.size} 人") { Cell(leave.joinToString("、") { it.name }) }
     }
 }
 

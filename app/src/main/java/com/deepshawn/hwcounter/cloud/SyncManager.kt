@@ -490,6 +490,9 @@ class SyncManager internal constructor(
                     countedBooks = la.countedBooks ?: ra.countedBooks,
                     // 补交标记跟着登记状态走：哪边的状态被采用，就用哪边的补交标记
                     makeup = (la.makeup + ra.makeup.filter { it !in la.statuses }).distinct(),
+                    // 作业评分：任一边开启就保留开启，完成度按学生合并（本机优先）
+                    graded = la.graded || ra.graded,
+                    grades = ra.grades + la.grades,
                 )
             }
             val scores = (r.scores + l.scores).distinctBy { it.id }

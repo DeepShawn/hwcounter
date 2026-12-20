@@ -235,8 +235,9 @@ final class Store: ObservableObject {
 
     // 作业
     @discardableResult
-    func createAssignment(title: String, subject: String) -> String {
+    func createAssignment(title: String, subject: String, graded: Bool = false) -> String {
         var a = Assignment(title: title, subject: subject)
+        a.graded = graded
         if let c = data.currentClass {
             for s in c.students where s.longLeave { a.statuses[s.id] = HwStatus.LEAVE.rawValue }
         }
@@ -244,6 +245,8 @@ final class Store: ObservableObject {
         updateClass { $0.assignments.append(new) }
         return a.id
     }
+    /// 作业评分：设置 / 清除一批同学的完成度（value 为 nil 时清除）
+    func setGrades(_ aid: String, _ ids: [String], _ value: Double?) { editAssignment(aid) { $0.setGrades(ids, value) } }
     func deleteAssignment(_ id: String) { updateClass { $0.assignments.removeAll { $0.id == id } } }
     func setStatus(_ aid: String, _ ids: [String], _ st: HwStatus) {
         editAssignment(aid) { a in

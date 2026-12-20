@@ -49,14 +49,15 @@ export const Toast = ({ toast, onUndo }) => toast && html`<div class="ed-toast" 
 
 // ---------- 作业 ----------
 export function AssignDialog({ initial, subjects, onSave, onDelete, onClose }) {
-  const [f, setF] = useState(() => ({ title: initial?.title || '', subject: initial?.subject || '', at: initial?.createdAt || Date.now() }));
+  const [f, setF] = useState(() => ({ title: initial?.title || '', subject: initial?.subject || '', at: initial?.createdAt || Date.now(), graded: !!initial?.graded }));
   const ok = f.title.trim();
   return html`<${Sheet} title=${initial ? '修改作业' : '新建作业'} onClose=${onClose}
-    foot=${html`${onDelete && html`<button class="btn2 danger-t" onClick=${onDelete}>删除</button>`}<button class="btn1" disabled=${!ok} onClick=${() => { onSave({ title: f.title.trim(), subject: f.subject.trim(), createdAt: f.at }); onClose(); }}>${initial ? '保存' : '新建'}</button>`}>
+    foot=${html`${onDelete && html`<button class="btn2 danger-t" onClick=${onDelete}>删除</button>`}<button class="btn1" disabled=${!ok} onClick=${() => { onSave({ title: f.title.trim(), subject: f.subject.trim(), createdAt: f.at, graded: f.graded }); onClose(); }}>${initial ? '保存' : '新建'}</button>`}>
     <${Field} label="作业名称"><input autoFocus placeholder="如：练习册 P12" value=${f.title} onInput=${(e) => setF({ ...f, title: e.target.value })} /></${Field}>
     <${Field} label="科目"><input placeholder="可不填" value=${f.subject} onInput=${(e) => setF({ ...f, subject: e.target.value })} /></${Field}>
     <${Chips} items=${subjects} value=${f.subject} onPick=${(x) => setF({ ...f, subject: f.subject === x ? '' : x })} />
     <${Field} label="日期"><input type="date" value=${dayInput(f.at)} onInput=${(e) => setF({ ...f, at: fromDayInput(e.target.value, f.at) })} /></${Field}>
+    <div class="ed-sw"><span>开启作业评分<small class="muted">给每位同学打完成度（0–100%），像考试一样统计，但只看完成度、不加减积分</small></span><${K.Switch} label="开启作业评分" on=${f.graded} onChange=${(v) => setF({ ...f, graded: v })} /></div>
   </${Sheet}>`;
 }
 
@@ -195,6 +196,22 @@ export function ExamScores({ c, e, sorted, onScore }) {
         : html`<input type="number" inputmode="decimal" aria-label=${`${s.name} 的成绩`} ref=${(el) => { refs.current[i] = el; }} value=${v ?? ''} placeholder="—"
           onBlur=${(ev) => commit(ev.target)} onKeyDown=${(ev) => { if (ev.key === 'Enter') { commit(ev.target); refs.current[i + 1]?.focus(); } }} />`}
       <button class="chip" onClick=${() => onScore(s.id, null, !ab)}>${ab ? '取消缺考' : '缺考'}</button>
+    </div>`;
+  })}</${K.Group}>`;
+}
+
+/** 作业评分：逐人录入完成度（0–100%），回车跳到下一位；请假的同学不评分 */
+export function GradeScores({ a, sorted, onGrade }) {
+  const refs = useRef([]);
+  return html`<${K.Group} title="录入完成度（0–100%）">${sorted.map((s, i) => {
+    const leave = a.statuses?.[s.id] === 'LEAVE'; const v = a.grades?.[s.id];
+    const commit = (el) => { const x = num(String(el.value).replace('%', '')); if (el.value.trim() === '') { if (v != null) onGrade(s.id, null); return; } if (x == null || x < 0 || x > 100) { el.value = v ?? ''; return; } if (x !== v) onGrade(s.id, x); };
+    return html`<div class="cell ed-exam" key=${s.id}>
+      <div class="cell-main"><div class="cell-title">${s.name}</div><div class="cell-sub">${s.no} · ${STATUS[a.statuses?.[s.id] || 'NONE'].label}</div></div>
+      ${leave ? html`<span class="pill" style=${{ color: '#8e8e93', background: '#8e8e931f' }}>请假不计</span>`
+        : html`<input type="number" min="0" max="100" inputmode="decimal" aria-label=${`${s.name} 的完成度`} ref=${(el) => { refs.current[i] = el; }} value=${v ?? ''} placeholder="—"
+          onBlur=${(ev) => commit(ev.target)} onKeyDown=${(ev) => { if (ev.key === 'Enter') { commit(ev.target); refs.current[i + 1]?.focus(); } }} />
+          <button class="chip" onClick=${() => onGrade(s.id, 100)}>100%</button>`}
     </div>`;
   })}</${K.Group}>`;
 }

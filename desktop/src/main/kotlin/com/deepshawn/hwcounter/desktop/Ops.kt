@@ -1,5 +1,6 @@
 package com.deepshawn.hwcounter.desktop
 
+import com.deepshawn.hwcounter.data.withGrades
 import com.deepshawn.hwcounter.data.AppData
 import com.deepshawn.hwcounter.data.Assignment
 import com.deepshawn.hwcounter.data.Exam
@@ -30,12 +31,15 @@ object Ops {
 
     // ---------- 作业 ----------
     /** 新建作业：长期请假的同学自动记为请假 */
-    fun createAssignment(c: SchoolClass, title: String, subject: String, createdAt: Long = System.currentTimeMillis()): Pair<SchoolClass, String> {
-        val a = Assignment(title = title.trim().ifBlank { "作业" }, subject = subject.trim(), createdAt = createdAt, statuses = c.students.filter { it.longLeave }.associate { it.id to HwStatus.LEAVE })
+    fun createAssignment(c: SchoolClass, title: String, subject: String, createdAt: Long = System.currentTimeMillis(), graded: Boolean = false): Pair<SchoolClass, String> {
+        val a = Assignment(title = title.trim().ifBlank { "作业" }, subject = subject.trim(), createdAt = createdAt, statuses = c.students.filter { it.longLeave }.associate { it.id to HwStatus.LEAVE }, graded = graded)
         return c.copy(assignments = c.assignments + a) to a.id
     }
     fun editAssignment(c: SchoolClass, id: String, f: (Assignment) -> Assignment) = c.copy(assignments = c.assignments.map { if (it.id == id) f(it) else it })
     fun deleteAssignment(c: SchoolClass, id: String) = c.copy(assignments = c.assignments.filterNot { it.id == id })
+
+    /** 作业评分：设置 / 清除一批同学的完成度（value 为 null 时清除） */
+    fun setGrades(c: SchoolClass, aid: String, ids: Collection<String>, value: Double?) = editAssignment(c, aid) { it.withGrades(ids, value) }
 
     /** 登记状态；改成其他状态时取消复审不合格、补交和抄袭标记 */
     fun setStatus(c: SchoolClass, aid: String, ids: Collection<String>, st: HwStatus) = editAssignment(c, aid) { a ->

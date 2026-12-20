@@ -193,8 +193,10 @@ struct RootView: View {
 }
 
 private struct StatisticsView: View {
+    @EnvironmentObject var store: Store
     var body: some View {
         AppList {
+            if let r = store.data.currentClass?.gradeReport() { GradeReportSection(report: r) }
             Section("作业分析") {
                 NavigationLink { HeatmapView() } label: { Label("提交热力图", systemImage: "square.grid.3x3.fill") }
                 NavigationLink { PlagiarismView() } label: { Label("抄袭关系", systemImage: "arrow.triangle.branch") }

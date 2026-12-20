@@ -66,6 +66,10 @@ data class Assignment(
     val plagiarism: Map<String, List<String>> = emptyMap(),
     /** 补交的同学：状态仍记为未交（照常算未交次数、组长惩罚），这一次的扣分 × [MAKEUP_FACTOR]（减半） */
     val makeup: List<String> = emptyList(),
+    /** 开启作业评分：给每位同学打完成度（0–100%），统计像考试一样，但只看完成度，不加减积分 */
+    val graded: Boolean = false,
+    /** 作业评分：学生 id → 完成度（0–100） */
+    val grades: Map<String, Double> = emptyMap(),
 ) {
     /** 这位同学是否补交（只有状态仍是“未交”时才算） */
     fun madeUp(studentId: String): Boolean = studentId in makeup && statuses[studentId] == HwStatus.MISSING

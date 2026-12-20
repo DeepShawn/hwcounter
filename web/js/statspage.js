@@ -6,7 +6,7 @@ import htm from '../vendor/htm.module.js';
 import { analysisXlsx, analysisHtml } from './reportexport.js';
 import { StockTab, creditColor } from './stockpage.js';
 import { Icon } from './icons.js';
-import { STATUS, fmtNum, signed, compareStudentNumbers, rechargeCounts, defaultPlagiarism, plagiarismFactor, copiedFrom, copiedBy, plagiarized, plagiarismDesc, creditAll, creditGroups, creditLevel, r2, analysisExams } from './model.js';
+import { STATUS, fmtNum, signed, compareStudentNumbers, rechargeCounts, defaultPlagiarism, plagiarismFactor, copiedFrom, copiedBy, plagiarized, plagiarismDesc, creditAll, creditGroups, creditLevel, r2, analysisExams, gradeReport, gradeText } from './model.js';
 import {
   report as buildReport, text as reportText, examReport, periodBounds, periodLabel, difficultyText, discriminationText,
   attention, attentionWeekly, ATT_LEVELS, stockBoard, groupStockBoard, SPANS, groupReport, groupDuel, classResets, plagiarismReport, plagiarismAssignments,
@@ -68,7 +68,7 @@ function Kpi({ label, value, delta, goodWhenUp = true }) {
   return html`<div class="tile kpi"><b>${value}</b><span>${label}</span>${d}</div>`;
 }
 const Insights = ({ items }) => html`<div class="an-ins">${items.length ? items.map((x, i) => html`<div key=${i}><i style=${{ background: LEVEL_COLOR[x.level] }}></i><span>${x.text}</span></div>`) : html`<div class="muted">数据还不多，暂时没有明显结论。</div>`}</div>`;
-function HBars({ rows, color }) {
+export function HBars({ rows, color }) {
   return html`<div class="an-hbars">${rows.map(([l, v, t]) => html`<div class="bar-row" key=${l}><span class="bar-l" title=${l}>${l}</span><i><em style=${{ width: `${Math.max(2, Math.min(100, v * 100))}%`, background: color || (v >= 0.9 ? GOOD : v >= 0.7 ? 'var(--accent)' : v >= 0.6 ? WARN : BAD) }}></em></i><b class="an-wide">${t}</b></div>`)}</div>`;
 }
 function Line({ values, labels, tips, lo = 0, hi = 1, fmt = pct, height = 130 }) {
@@ -86,7 +86,7 @@ function Line({ values, labels, tips, lo = 0, hi = 1, fmt = pct, height = 130 })
     </svg>
     <div class="axis"><span>${labels[0]}</span><span>虚线为平均 ${fmt(a)}</span><span>${labels[n - 1]}</span></div></div>`;
 }
-function Histogram({ bins }) {
+export function Histogram({ bins }) {
   const max = Math.max(1, ...bins.map((b) => b[1]));
   return html`<div class="an-hist">${bins.map(([l, n]) => html`<div key=${l} title=${`${l}：${n} 人`}><small>${n || ''}</small><i style=${{ height: `${n / max * 100}%` }}></i><span>${l}</span></div>`)}</div>`;
 }
@@ -131,6 +131,18 @@ function specOf(top, cal, offset, from, to) {
   return r === 'CUSTOM' ? { range: r, from, to } : { range: r, offset };
 }
 
+/** 作业评分（只看完成度）：各次平均完成度、平均完成度偏低 / 很高的同学 */
+function GradeCard({ c, open }) {
+  const g = useMemo(() => gradeReport(c), [c]);
+  if (!g) return null;
+  return html`<${Card} title=${`作业评分 · ${g.assignments.length} 次 · 平均完成度 ${gradeText(g.avg)}`}>
+    <div class="an-pad"><${HBars} rows=${g.assignments.slice(-8).reverse().map((x) => [x.a.title, x.stat.avg / 100, `${gradeText(x.stat.avg)} · ${x.stat.count}人`])} /></div>
+    ${g.low.length > 0 && html`<${Chips} title="平均完成度不足 60%" items=${g.low.slice(0, 20).map((x) => [x.student, gradeText(x.avg)])} color=${BAD} open=${open} />`}
+    ${g.top.length > 0 && html`<${Chips} title="平均完成度 ≥95%" items=${g.top.slice(0, 30).map((x) => [x.student, gradeText(x.avg)])} color=${GOOD} open=${open} />`}
+    <div class="an-pad muted" style=${{ fontSize: '12px' }}>评分只看完成度，不加减积分。点作业页的“作业评分”给同学打分。</div>
+  </${Card}>`;
+}
+
 function Homework({ kit, c, rules, open, share, setShare }) {
   const { Seg, Empty, Avatar, Cell } = kit;
   const [top, setTop] = useKeep('top'); const [cal, setCal] = useKeep('cal'); const [offset, setOffset] = useKeep('offset');
@@ -157,6 +169,7 @@ function Homework({ kit, c, rules, open, share, setShare }) {
   const roundBest = Math.max(...r.rounds.filter((x) => x.kpi.assignments > 0).map((x) => x.kpi.handInRate));
   return html`${picker}
     <${Card} title="主要发现"><${Insights} items=${r.insights} /></${Card}>
+    <${GradeCard} c=${c} open=${open} />
     <div class="tiles three">
       <${Kpi} label="交齐率" value=${pct(k.handInRate)} delta=${p && k.handInRate - p.handInRate} />
       <${Kpi} label="按时率" value=${pct(k.onTimeRate)} delta=${p && k.onTimeRate - p.onTimeRate} />

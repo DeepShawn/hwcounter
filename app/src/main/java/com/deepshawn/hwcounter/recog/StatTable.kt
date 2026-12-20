@@ -284,7 +284,7 @@ object StatTable {
     fun applyDraft(data: AppData, d: Draft): AppData {
         val c = data.classes.firstOrNull { it.id == d.classId } ?: error("草稿所属的班级已不存在")
         val ex = c.assignments.firstOrNull { it.id == d.assignmentId }
-        val na = if (ex == null) Assignment(id = d.assignmentId, title = d.title.ifBlank { "未命名作业" }, subject = d.subject, createdAt = d.createdAt, statuses = d.statuses, comments = d.comments)
+        val na = if (ex == null) Assignment(id = d.assignmentId, title = d.title.ifBlank { "未命名作业" }, subject = d.subject, createdAt = d.createdAt, statuses = d.statuses, comments = d.comments, graded = d.graded)
         else {
             val st = ex.statuses.toMutableMap(); val cm = ex.comments.toMutableMap()
             val changed = changes(d).toSet()

@@ -4,16 +4,16 @@ import { h, render } from '../vendor/preact.module.js';
 import { useState, useEffect, useMemo, useRef, useLayoutEffect } from '../vendor/hooks.module.js';
 import htm from '../vendor/htm.module.js';
 import {
-  STATUS, normalizeData, summary, studentStats, compareStudentNumbers, autoPoints, leaderPenaltyPoints, leaderPenaltySources, leaderPenaltyNote, madeUp, ruleOf, fmtNum, signed, fmtDate,
+  STATUS, normalizeData, summary, gradeStat, gradeOf, gradeText, studentStats, compareStudentNumbers, autoPoints, leaderPenaltyPoints, leaderPenaltySources, leaderPenaltyNote, madeUp, ruleOf, fmtNum, signed, fmtDate,
   latestRecharges, entryCounts, assignmentCounts, rechargeCounts, examDelta, failedReview, plagiarized, copiedFrom, copiedBy, defaultPlagiarism, plagiarismFactor, defaultReview, plagiarismDesc, leaderPeriods, leaderOf, groupRankPoints, creditPoints, creditLevel,
 } from './model.js';
 import { api, session } from './cloud.js';
 import { useStore } from './store.js';
 import * as O from './ops.js';
-import { setKit, useLongPress, Sheet, Confirm, Toast, AssignDialog, StudentSheet, SelectBar, StudentEdit, RosterImport, ScoreDialog, RechargeDialog, ExamDialog, ExamScores, SkipExamsDialog, ClassDialog, CloudCard, HistorySheet, ConflictSheet, RulesEditor } from './editui.js';
+import { setKit, useLongPress, Sheet, Confirm, Toast, AssignDialog, StudentSheet, SelectBar, StudentEdit, RosterImport, ScoreDialog, RechargeDialog, ExamDialog, ExamScores, GradeScores, SkipExamsDialog, ClassDialog, CloudCard, HistorySheet, ConflictSheet, RulesEditor } from './editui.js';
 import { AccountSection, AccountsPage, TradePanel, refreshMe, useAccount, isMember, setLoginUnlocked } from './trade.js';
 import { installGestureGuard } from './gestures.js';
-import { StatsPage, PlagGraph } from './statspage.js';
+import { StatsPage, PlagGraph, Histogram } from './statspage.js';
 import { Icon as LIcon } from './icons.js';
 import { StockDetail, GroupStockDetail } from './stockpage.js';
 import { plagiarismReport } from './analytics.js';
@@ -253,7 +253,7 @@ function Home({ c, data, setPrefs, open, ed }) {
   return html`<${Page} title=${c.name} large=${c.name} actions=${actions}>
     <div class="meta home-meta"><${LIcon} name="users" size=${16} />${c.students.length} 名同学</div>
     ${adding && html`<${AssignDialog} subjects=${data.settings.subjects || []} onClose=${() => setAdding(false)}
-      onSave=${(f) => { let id; ed.cls((x) => { const r = O.createAssignment(x, f.title, f.subject, f.createdAt); id = r.id; return r.c; }, `已新建作业「${f.title}」`); if (id) open({ view: 'assign', id }); }} />`}
+      onSave=${(f) => { let id; ed.cls((x) => { const r = O.createAssignment(x, f.title, f.subject, f.createdAt, f.graded); id = r.id; return r.c; }, `已新建作业「${f.title}」`); if (id) open({ view: 'assign', id }); }} />`}
     <div class="home-dashboard">
       <div class=${'home-overview' + (rows.length > 1 ? ' has-trend' : '')}>
         ${latest ? html`<button class="grp hero home-latest" onClick=${() => open({ view: 'assign', id: latest.id })}>
@@ -370,6 +370,7 @@ function AssignView({ c, rules, id, back, open, prefs, setPrefs, ed, data }) {
         ${a.countedBooks != null && html`<div class="cell-sub">数本数：${a.countedBooks} 本</div>`}
       </div>
     </section>
+    ${a.graded && (() => { const g = gradeStat(c.students, a); return html`<section class="grp"><${Cell} title="作业评分" sub=${g.count ? `平均完成度 ${gradeText(g.avg)} · 已评 ${g.count} 人${g.ungraded ? ` · 未评 ${g.ungraded} 人` : ''}` : (ed ? '还没有评分，点这里给同学打完成度' : '还没有评分')} onClick=${() => open({ view: 'grading', id: a.id })} /></section>`; })()}
     ${plag && plag.cases.length > 0 && html`<${Title}>本次抄袭关系图 · ${plag.copiers} 人抄袭、${plag.providers} 人提供</${Title}>
       <section class="grp an-pad"><${PlagGraph} r=${plag} open=${open} />
         <div class="cell-sub" style=${{ paddingTop: '6px' }}>${[...plag.cases.filter((k) => k.unknown).map((k) => `提供者不明 → ${k.receiver.name}`), ...plag.edges.map((e) => `${e.provider.name} → ${e.receiver.name}`)].join('　')}</div></section>`}
@@ -590,6 +591,51 @@ function ExamList({ c, back, open, ed, data }) {
     <${Group}>${exams.map((e) => { const x = examStats(c, e); return html`<${Cell} key=${e.id} title=${e.title} sub=${`${e.skipAnalysis ? '不计入分析 · ' : ''}${fmtDate(e.date)}${e.subject ? ' · ' + e.subject : ''} · ${x.n} 人`} right=${html`<b>${x.avg == null ? '—' : fmtNum(x.avg)}</b>`} onClick=${() => open({ view: 'exam', id: e.id })} />`; })}</${Group}>
   </${Page}>`;
 }
+/** 作业评分：给同学打完成度（0–100%），统计参考考试，但只看完成度（不排名次、不加减积分） */
+function GradingView({ c, id, back, open, ed }) {
+  const a = c.assignments.find((x) => x.id === id);
+  const [tab, setTab] = useState('list');
+  if (!a) return html`<${Page} title="作业评分" onBack=${back}><${Empty} text="这次作业已被删除" /></${Page}>`;
+  const g = gradeStat(c.students, a);
+  const sorted = sortStudents(c.students);
+  const rows = sorted.filter((s) => gradeOf(a, s.id) != null).sort((x, y) => gradeOf(a, y.id) - gradeOf(a, x.id));
+  const leave = sorted.filter((s) => a.statuses?.[s.id] === 'LEAVE');
+  const none = sorted.filter((s) => a.statuses?.[s.id] !== 'LEAVE' && gradeOf(a, s.id) == null);
+  const pending = sorted.filter((s) => HANDED.has(a.statuses?.[s.id]) && gradeOf(a, s.id) == null).map((s) => s.id);
+  const v = (x) => (g.count ? gradeText(x) : '—');
+  const col = (x) => (x >= 85 ? '#16a34a' : x < 60 ? '#e5384d' : null);
+  const first = Math.max(0, g.bins.findIndex((b) => b[1] > 0) - 1);
+  return html`<${Page} title="作业评分" onBack=${back}>
+    <div class="meta">${a.title}${a.subject ? ' · ' + a.subject : ''} · 只看完成度，不加减积分</div>
+    ${ed && html`<div class="chips ed-tools">
+      ${pending.length > 0 && html`<button class="chip" onClick=${() => ed.cls((x) => O.setGrades(x, a.id, pending, 100), `已把 ${pending.length} 人记为完成 100%`)}>已交未评分的记为 100%（${pending.length} 人）</button>`}
+      ${Object.keys(a.grades || {}).length > 0 && html`<button class="chip" onClick=${() => ed.cls((x) => O.setGrades(x, a.id, Object.keys(a.grades || {}), null), '已清除全部评分')}>清除全部评分</button>`}
+      <button class="chip" onClick=${() => { ed.cls((x) => O.editAssignment(x, a.id, (y) => ({ ...y, graded: false })), `已关闭「${a.title}」的作业评分`); back(); }}>关闭作业评分</button>
+    </div>
+    <div class="pad"><${Seg} items=${[['list', '完成度统计'], ['edit', '录入完成度']]} value=${tab} onChange=${setTab} /></div>`}
+    ${ed && tab === 'edit' ? html`<${GradeScores} a=${a} sorted=${sorted} onGrade=${(sid, x) => ed.cls((y) => O.setGrades(y, a.id, [sid], x), null)} />` : html`
+    <div class="tiles">
+      <${Tile} label="平均完成度" value=${v(g.avg)} />
+      <${Tile} label="中位数" value=${v(g.median)} />
+      <${Tile} label="最高" value=${v(g.max)} color="#16a34a" />
+      <${Tile} label="最低" value=${v(g.min)} color="#e5384d" />
+    </div>
+    <div class="tiles">
+      <${Tile} label="全部完成" value=${pct(g.fullRate)} />
+      <${Tile} label="完成≥80%" value=${pct(g.highRate)} />
+      <${Tile} label="完成≥60%" value=${pct(g.passRate)} />
+      <${Tile} label="不足60%" value=${pct(g.lowRate)} color=${g.lowRate > 0 ? '#e5384d' : null} />
+    </div>
+    <div class="meta">已评 ${g.count} 人${g.ungraded ? ` · 未评 ${g.ungraded} 人` : ''}${g.leave ? ` · 请假 ${g.leave} 人不计` : ''} · 标准差 ${fmtNum(g.std)}</div>
+    ${g.count > 0 && html`<${Group} title="完成度分布（每 10% 一档）"><div class="an-pad"><${Histogram} bins=${g.bins.slice(first).map(([l, n]) => [l.split('–')[0], n])} /></div></${Group}>`}
+    <${Group} title=${`完成度 · ${rows.length} 人`}>${rows.length ? rows.map((s) => { const x = gradeOf(a, s.id); return html`<${Cell} key=${s.id}
+      left=${html`<${Avatar} name=${s.name} size=${34} />`} title=${s.name} sub=${`${s.no} · ${STATUS[a.statuses?.[s.id] || 'NONE'].label}`}
+      right=${html`<b style=${col(x) ? { color: col(x) } : null}>${gradeText(x)}</b>`} onClick=${() => open({ view: 'student', id: s.id })} />`; }) : html`<div class="cell"><span class="cell-sub">${ed ? '还没有评分：切到“录入完成度”给同学打分' : '还没有评分'}</span></div>`}</${Group}>
+    ${none.length > 0 && html`<${Group} title=${`未评分 · ${none.length} 人`}><div class="cell"><span class="cell-sub">${none.map((s) => s.name).join('、')}</span></div></${Group}>`}
+    ${leave.length > 0 && html`<${Group} title=${`请假不计 · ${leave.length} 人`}><div class="cell"><span class="cell-sub">${leave.map((s) => s.name).join('、')}</span></div></${Group}>`}`}
+  </${Page}>`;
+}
+
 function ExamView({ c, rules, id, back, open, ed, data }) {
   const e = (c.exams || []).find((x) => x.id === id);
   const [tab, setTab] = useState('rank'); const [editing, setEditing] = useState(false); const [del, setDel] = useState(false);
@@ -864,7 +910,7 @@ function Workspace({ prefs, setPrefs }) {
   const props = { c, data, rules, open, back, prefs, setPrefs, ed };
   let body;
   if (top) {
-    const V = { assign: AssignView, student: StudentView, group: GroupView, exam: ExamView, exams: ExamList, stock: StockView, gstock: GroupStockView, accounts: AccountsView }[top.view];
+    const V = { assign: AssignView, student: StudentView, group: GroupView, exam: ExamView, grading: GradingView, exams: ExamList, stock: StockView, gstock: GroupStockView, accounts: AccountsView }[top.view];
     body = V ? h(V, { ...props, id: top.id, metric: top.metric }) : null;
   } else if (tab === 'home') body = h(Home, props);
   else if (tab === 'roster') body = h(Roster, props);

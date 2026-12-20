@@ -386,8 +386,8 @@ fun DraftScreen(vm: AppViewModel, data: AppData, draftId: String) {
         vm.editDraft(d.id) { it.copy(scheduledAt = at) }; sched = false
         kit.toast(if (at != null) "将在 ${fmtTime(at)} 自动上传" else "已取消定时上传")
     }
-    if (edit) NewAssignmentDialog(data.settings.subjects, d.title, d.subject, "保存", onDismiss = { edit = false }) { tt, ss ->
-        vm.editDraft(d.id) { it.copy(title = tt, subject = ss) }; edit = false
+    if (edit) NewAssignmentDialog(data.settings.subjects, d.title, d.subject, "保存", initialGraded = d.graded, showGraded = d.isNew, onDismiss = { edit = false }) { tt, ss, g ->
+        vm.editDraft(d.id) { it.copy(title = tt, subject = ss, graded = g && it.isNew) }; edit = false
     }
     if (confirmDelete) ConfirmDialog("删除草稿？", "里面的登记不会上传。", "删除", { confirmDelete = false }) {
         confirmDelete = false; vm.deleteDraft(d.id); kit.toast("已删除草稿")
@@ -657,9 +657,9 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
     }
     if (saveAs) {
         val guess = header.takeIf { it.isNotBlank() && !Regex("^第\\d+列$").matches(it) } ?: "$today 作业"
-        NewAssignmentDialog(data.settings.subjects, guess, "", "存为草稿", onDismiss = { saveAs = false }) { tt, ss ->
+        NewAssignmentDialog(data.settings.subjects, guess, "", "存为草稿", onDismiss = { saveAs = false }) { tt, ss, g ->
             saveAs = false
-            val d = StatTable.newDraft(c, null, tt, ss, st)
+            val d = StatTable.newDraft(c, null, tt, ss, st).copy(graded = g)
             vm.addDraft(d); kit.toast("已存为草稿（只保存在本机）"); kit.nav.replace(Route.Draft(d.id))
         }
     }
@@ -691,6 +691,18 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
             },
             dismissButton = { TextButton(onClick = { into = false }) { Text("取消") } },
         )
+    }
+}
+
+/** 新建 / 编辑作业对话框里的“作业评分”选项 */
+@Composable
+fun GradingCheckbox(checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, onChange)
+        Column {
+            Text("开启作业评分", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("给每位同学打完成度（0–100%），像考试一样统计，但只看完成度、不加减积分", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

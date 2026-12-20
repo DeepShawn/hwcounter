@@ -294,7 +294,7 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
             show = true, title = a.title, onDismiss = { rowMenu = null },
             actions = listOf(
                 com.deepshawn.hwcounter.ui.components.SheetAction(if (a.pinned) "取消置顶" else "置顶") { vm.editAssignment(a.id) { it.copy(pinned = !it.pinned) } },
-                com.deepshawn.hwcounter.ui.components.SheetAction("编辑名称和科目") { editA = a },
+                com.deepshawn.hwcounter.ui.components.SheetAction("编辑名称、科目和评分") { editA = a },
                 com.deepshawn.hwcounter.ui.components.SheetAction("删除", danger = true) { deleteA = a },
             ),
         )
@@ -306,14 +306,14 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
     if (showNew) {
         NewAssignmentDialog(
             data.settings.subjects,
-            onDraft = if (afterCreate == null) { t, s ->
+            onDraft = if (afterCreate == null) { t, s, g ->
                 showNew = false
-                val d = com.deepshawn.hwcounter.recog.StatTable.newDraft(c, null, t, s)
+                val d = com.deepshawn.hwcounter.recog.StatTable.newDraft(c, null, t, s).copy(graded = g)
                 vm.addDraft(d); kit.toast("已建草稿：只保存在本机，登记完再上传"); kit.nav.push(Route.Draft(d.id))
             } else null,
             onDismiss = { showNew = false; afterCreate = null },
-        ) { t, s ->
-            val id = vm.createAssignment(t, s)
+        ) { t, s, g ->
+            val id = vm.createAssignment(t, s, g)
             showNew = false
             val next = afterCreate
             afterCreate = null
@@ -321,8 +321,8 @@ fun HomeScreen(vm: AppViewModel, data: AppData) {
         }
     }
     editA?.let { a ->
-        NewAssignmentDialog(data.settings.subjects, a.title, a.subject, "保存", onDismiss = { editA = null }) { t, s ->
-            vm.editAssignment(a.id) { it.copy(title = t, subject = s) }; editA = null
+        NewAssignmentDialog(data.settings.subjects, a.title, a.subject, "保存", initialGraded = a.graded, onDismiss = { editA = null }) { t, s, g ->
+            vm.editAssignment(a.id) { it.copy(title = t, subject = s, graded = g) }; editA = null
         }
     }
     deleteA?.let { a ->

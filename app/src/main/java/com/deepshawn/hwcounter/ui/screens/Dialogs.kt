@@ -62,12 +62,17 @@ fun NewAssignmentDialog(
     initialTitle: String = "",
     initialSubject: String = "",
     confirmText: String = "创建",
+    /** 作业评分开关的初始值 */
+    initialGraded: Boolean = false,
+    /** 是否显示作业评分开关 */
+    showGraded: Boolean = true,
     /** 非空时显示“先存为草稿”选项，勾选后走这里 */
-    onDraft: ((title: String, subject: String) -> Unit)? = null,
+    onDraft: ((title: String, subject: String, graded: Boolean) -> Unit)? = null,
     onDismiss: () -> Unit,
-    onConfirm: (title: String, subject: String) -> Unit,
+    onConfirm: (title: String, subject: String, graded: Boolean) -> Unit,
 ) {
     var asDraft by remember { mutableStateOf(false) }
+    var graded by remember { mutableStateOf(initialGraded) }
     var subject by remember { mutableStateOf(initialSubject.ifBlank { subjects.firstOrNull() ?: "" }) }
     val today = remember { SimpleDateFormat("M月d日", Locale.CHINA).format(Date()) }
     var title by remember { mutableStateOf(initialTitle) }
@@ -87,8 +92,9 @@ fun NewAssignmentDialog(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     subjects.forEach { s -> Chip2(s, s == subject, { subject = s }) }
                 }
+                Spacer(Modifier.height(8.dp))
+                if (showGraded) GradingCheckbox(graded) { graded = it }
                 if (onDraft != null) {
-                    Spacer(Modifier.height(8.dp))
                     DraftCheckbox(asDraft) { asDraft = it }
                 }
             }
@@ -96,7 +102,7 @@ fun NewAssignmentDialog(
         confirmButton = {
             TextButton(onClick = {
                 val tt = title.ifBlank { "$today $subject 作业" }
-                if (asDraft && onDraft != null) onDraft(tt, subject) else onConfirm(tt, subject)
+                if (asDraft && onDraft != null) onDraft(tt, subject, graded) else onConfirm(tt, subject, graded)
             }) { Text(if (asDraft && onDraft != null) "创建草稿" else confirmText) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },

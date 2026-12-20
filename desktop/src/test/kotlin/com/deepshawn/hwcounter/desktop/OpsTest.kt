@@ -8,6 +8,7 @@ import com.deepshawn.hwcounter.data.Student
 import com.deepshawn.hwcounter.data.studentStats
 import com.deepshawn.hwcounter.data.analysisExams
 import com.deepshawn.hwcounter.data.Analytics
+import com.deepshawn.hwcounter.data.gradeStat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -16,6 +17,20 @@ import kotlin.test.assertFalse
 class OpsTest {
     private val stu = listOf(Student(id = "a", no = "01", name = "甲", group = "1组"), Student(id = "b", no = "02", name = "乙", group = "1组", longLeave = true), Student(id = "c", no = "03", name = "丙"))
     private val c0 = SchoolClass(id = "c1", name = "班", students = stu)
+
+    @Test fun gradingMatchesAndroid() {
+        val (c1, aid) = Ops.createAssignment(c0, "练习", "数学", graded = true)
+        assertTrue(c1.assignments.single().graded)
+        var c = Ops.setGrades(c1, aid, listOf("a", "b", "c"), 80.0)
+        c = Ops.setGrades(c, aid, listOf("c"), null)
+        val st = c.assignments.single().gradeStat(c.students)
+        assertEquals(1, st.count, "请假的乙不计入，丙已清除")
+        assertEquals(1, st.leave); assertEquals(1, st.ungraded)
+        val remote = AppData(classes = listOf(c.copy(assignments = listOf(c.assignments.single().copy(grades = mapOf("c" to 50.0))))))
+        val local = AppData(classes = listOf(c.copy(assignments = listOf(c.assignments.single().copy(graded = false)))))
+        val m = Account.merge(local, remote).classes.single().assignments.single()
+        assertTrue(m.graded); assertEquals(50.0, m.grades["c"]); assertEquals(80.0, m.grades["a"])
+    }
 
     @Test fun assignmentFlowMatchesAndroid() {
         val (c1, aid) = Ops.createAssignment(c0, "练习", "数学")

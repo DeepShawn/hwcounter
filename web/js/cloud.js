@@ -195,7 +195,7 @@ export function merge(local, remote) {
     const assigns = new Map(r.assignments.map((a) => [a.id, a]));
     for (const la of l.assignments) {
       const ra = assigns.get(la.id);
-      assigns.set(la.id, ra ? { ...la, statuses: { ...ra.statuses, ...la.statuses }, comments: { ...ra.comments, ...la.comments }, countedBooks: la.countedBooks ?? ra.countedBooks, makeup: [...new Set([...(la.makeup || []), ...(ra.makeup || []).filter((id) => !(id in (la.statuses || {})))])] } : la);
+      assigns.set(la.id, ra ? { ...la, statuses: { ...ra.statuses, ...la.statuses }, comments: { ...ra.comments, ...la.comments }, countedBooks: la.countedBooks ?? ra.countedBooks, makeup: [...new Set([...(la.makeup || []), ...(ra.makeup || []).filter((id) => !(id in (la.statuses || {})))])], graded: !!(la.graded || ra.graded), grades: { ...(ra.grades || {}), ...(la.grades || {}) } } : la);
     }
     const scores = [...new Map([...r.scores, ...l.scores].map((e) => [e.id, e])).values()];
     const recharges = [...new Map([...(r.recharges || []), ...(l.recharges || [])].map((x) => [x.id, x])).values()].sort((a, b) => a.time - b.time);

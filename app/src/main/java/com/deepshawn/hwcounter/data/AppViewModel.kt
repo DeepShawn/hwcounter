@@ -365,8 +365,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- 作业 ----------
-    fun createAssignment(title: String, subject: String): String {
-        val a0 = Assignment(title = title, subject = subject)
+    fun createAssignment(title: String, subject: String, graded: Boolean = false): String {
+        val a0 = Assignment(title = title, subject = subject, graded = graded)
         var id = a0.id
         updateClass { c ->
             val leaves = c.students.filter { it.longLeave }.associate { it.id to HwStatus.LEAVE }
@@ -406,6 +406,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun markReviewFailed(assignmentId: String, studentIds: Collection<String>) = editAssignment(assignmentId) { a ->
         a.copy(statuses = a.statuses + studentIds.associateWith { HwStatus.MISSING }, reviewFailed = (a.reviewFailed + studentIds).distinct())
     }
+
+    /** 作业评分：设置 / 清除一批同学的完成度（value 为 null 时清除） */
+    fun setGrades(assignmentId: String, studentIds: Collection<String>, value: Double?) = editAssignment(assignmentId) { it.withGrades(studentIds, value) }
 
     /** 补交：仍记为未交（照常算未交次数、组长惩罚），这一次扣分减半 */
     fun markMakeup(assignmentId: String, studentIds: Collection<String>) = editAssignment(assignmentId) { a ->

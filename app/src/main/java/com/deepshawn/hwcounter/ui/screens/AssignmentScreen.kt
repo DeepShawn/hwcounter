@@ -127,6 +127,8 @@ import com.deepshawn.hwcounter.data.summary
 import com.deepshawn.hwcounter.export.Exporter
 import com.deepshawn.hwcounter.ui.LocalKit
 import com.deepshawn.hwcounter.ui.Route
+import com.deepshawn.hwcounter.data.gradeStat
+import com.deepshawn.hwcounter.data.gradeText
 import com.deepshawn.hwcounter.ui.components.Avatar
 import com.deepshawn.hwcounter.ui.components.GradientHeader
 import com.deepshawn.hwcounter.ui.components.ProgressRing
@@ -427,6 +429,7 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                     Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    if (a.graded) ActionChip("作业评分", Icons.Filled.Checklist) { kit.nav.push(Route.Grading(a.id)) }
                     ActionChip("语音登记", Icons.Filled.Mic) { kit.nav.push(Route.Voice(a.id)) }
                     ActionChip(if (typing) "收起首字母" else "首字母登记", Icons.Filled.Keyboard) { typing = !typing }
                     ActionChip("拍照识别", Icons.Filled.CameraAlt) { photoSheet = true }
@@ -443,6 +446,18 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                         val miss = c.students.filter { (a.statuses[it.id] ?: HwStatus.NONE) in setOf(HwStatus.MISSING, HwStatus.NONE) }
                         speak(if (miss.isEmpty()) "全部同学都交齐了，真棒！" else "还有${miss.size}位同学没交作业：" + miss.joinToString("，") { it.name } + "。请尽快上交。")
                     }
+                }
+            }
+            if (a.graded) item(span = { GridItemSpan(maxLineSpan) }) {
+                val gs = remember(a, c.students) { a.gradeStat(c.students) }
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).clip(MaterialTheme.shapes.medium).controlClick { kit.nav.push(Route.Grading(a.id)) },
+                ) {
+                    Text(
+                        "作业评分 · " + (if (gs.count == 0) "还没有评分，点这里给同学打完成度" else "平均完成度 ${gradeText(gs.avg)} · 已评 ${gs.count} 人" + (if (gs.ungraded > 0) " · 未评 ${gs.ungraded} 人" else "")) + " ›",
+                        color = MaterialTheme.colorScheme.onSecondaryContainer, fontSize = 13.sp, modifier = Modifier.padding(10.dp),
+                    )
                 }
             }
             if (myDraft != null) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -697,8 +712,8 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
     }
     if (photoSheet) PhotoSourceSheet({ photoSheet = false }, { photoSheet = false; photo.takePhoto() }, { photoSheet = false; photo.pickGallery() })
     if (edit) {
-        NewAssignmentDialog(settings.subjects, a.title, a.subject, "保存", onDismiss = { edit = false }) { t, sub ->
-            vm.editAssignment(a.id) { it.copy(title = t, subject = sub) }; edit = false
+        NewAssignmentDialog(settings.subjects, a.title, a.subject, "保存", initialGraded = a.graded, onDismiss = { edit = false }) { t, sub, g ->
+            vm.editAssignment(a.id) { it.copy(title = t, subject = sub, graded = g) }; edit = false
         }
     }
     if (confirmFill) {

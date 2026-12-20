@@ -22,6 +22,8 @@ struct Draft: Codable, Identifiable, Equatable {
     var baseSubject: String = ""
     var baseStatuses: [String: String] = [:]
     var baseComments: [String: String] = [:]
+    /// 新作业草稿上传时是否开启作业评分（可选：旧草稿没有这个字段）
+    var graded: Bool? = nil
 
     func status(_ sid: String) -> HwStatus { HwStatus(rawValue: statuses[sid] ?? "") ?? .NONE }
 }
@@ -381,7 +383,7 @@ enum StatTable {
             out.classes[ci].assignments[ai] = a
         } else {
             var a = Assignment(title: d.title.isEmpty ? "未命名作业" : d.title, subject: d.subject, statuses: d.statuses)
-            a.id = d.assignmentId; a.createdAt = d.createdAt; a.comments = d.comments
+            a.id = d.assignmentId; a.createdAt = d.createdAt; a.comments = d.comments; a.graded = d.graded ?? false
             out.classes[ci].assignments.append(a)
         }
         return out

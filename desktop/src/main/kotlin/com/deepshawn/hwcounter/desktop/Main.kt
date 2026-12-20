@@ -210,6 +210,7 @@ private fun Content(state: AppState, reload: () -> Unit) {
         is Route.Student -> StudentPage(ctx, top.id)
         is Route.Group -> GroupPage(ctx, top.id)
         is Route.Exam -> ExamPage(ctx, top.id)
+        is Route.Grading -> GradingPage(ctx, top.id)
         Route.Exams -> ExamListPage(ctx)
         null -> when (state.tab) {
             Tab.HOME -> HomePage(ctx)

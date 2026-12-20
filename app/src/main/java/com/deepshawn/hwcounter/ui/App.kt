@@ -120,6 +120,7 @@ sealed interface Route {
     /** 设置的二级页面 */
     data class SettingsPage(val key: String) : Route
     data class Assign(val id: String) : Route
+    data class Grading(val assignmentId: String) : Route
     data class Recognize(val assignmentId: String, val uris: List<Uri>) : Route
     data class Live(val assignmentId: String) : Route
     data class Stack(val assignmentId: String?) : Route
@@ -431,6 +432,7 @@ private fun RouteContent(route: Route, vm: AppViewModel, data: AppData) {
         Route.Settings -> SettingsScreen(vm, data)
         is Route.SettingsPage -> SettingsScreen(vm, data, route.key)
         is Route.Assign -> AssignmentScreen(vm, data, route.id)
+        is Route.Grading -> com.deepshawn.hwcounter.ui.screens.GradingScreen(vm, data, route.assignmentId)
         is Route.Recognize -> RecognizeScreen(vm, data, route.assignmentId, route.uris)
         is Route.Live -> LiveScanScreen(vm, data, route.assignmentId)
         is Route.Stack -> StackCountScreen(vm, data, route.assignmentId)
