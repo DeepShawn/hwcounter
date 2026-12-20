@@ -688,6 +688,32 @@ do {
     let saved = try! JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(data))
     check(saved.rules.leaderPenaltyEnabled, "开关随计分规则同步")
 }
+do {
+    print("== 作业评分（与安卓 GradingTest、网页 grading.test.mjs 同一组数据）")
+    func check(_ ok: Bool, _ msg: String) { total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
+    let students = ["A", "B", "C", "D", "E", "F"].enumerated().map { Student(id: $0.element, no: "\($0.offset + 1)", name: $0.element) }
+    var a = Assignment(title: "练习", subject: "", statuses: ["A": "SUBMITTED", "B": "SUBMITTED", "C": "MISSING", "D": "LEAVE", "F": "SUBMITTED"])
+    a.id = "a"; a.createdAt = 1000; a.graded = true
+    a.grades = ["A": 100, "B": 75, "C": 40, "D": 90, "F": 85]
+    let st = a.gradeStat(students)
+    check(st.count == 4 && st.leave == 1 && st.ungraded == 1, "请假不计入，未评分单独统计")
+    check(st.avg == 75 && st.median == 80 && st.max == 100 && st.min == 40 && abs(st.std - 22.0794) < 1e-4, "平均、中位、最高、最低、标准差")
+    check([st.fullRate, st.highRate, st.passRate, st.lowRate] == [0.25, 0.5, 0.75, 0.25], "全部完成、≥80%、≥60%、不足 60%")
+    check(st.bins.map { $0.1 } == [0, 0, 0, 0, 1, 0, 0, 1, 1, 1] && st.bins[9].0 == "90–100", "每 10% 一档，最后一档含 100%")
+    var b = Assignment(title: "第二次", subject: "")
+    b.id = "b"; b.createdAt = 1001; b.graded = true; b.grades = ["A": 90, "C": 20]
+    var off = Assignment(title: "没开评分", subject: ""); off.grades = ["A": 0]
+    var c = SchoolClass(name: "班", students: students); c.assignments = [a, b, off]
+    let r = c.gradeReport()!
+    check(r.assignments.map { $0.0.id } == ["a", "b"] && abs(r.avg - 410.0 / 6) < 1e-9, "汇总只看开启评分的作业")
+    check(r.low.map { $0.student.id } == ["C"] && r.top.map { $0.student.id } == ["A"], "平均完成度偏低 / 很高的同学")
+    a.setGrades(["E"], 123.456); a.setGrades(["A"], nil)
+    check(a.grades["E"] == 100 && a.grades["A"] == nil && cleanGrade(66.66) == 66.7, "完成度限制在 0–100、可清除")
+    let saved = try! JSONDecoder().decode(Assignment.self, from: JSONEncoder().encode(a))
+    check(saved.graded && saved.grades == a.grades, "评分随作业保存和同步")
+    let old = try! JSONDecoder().decode(Assignment.self, from: Data(#"{"id":"x","title":"旧作业"}"#.utf8))
+    check(!old.graded && old.grades.isEmpty, "旧数据没有评分字段也能读")
+}
 statPhotoTests { ok, msg in total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
 print("\n通过 \(pass)/\(total)")
 exit(pass == total ? 0 : 1)

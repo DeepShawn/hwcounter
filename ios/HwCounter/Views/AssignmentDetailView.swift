@@ -19,6 +19,7 @@ struct AssignmentDetailView: View {
     @State private var openDraft: IdBox? = nil
     @State private var plagFor: PlagRequest? = nil
     @State private var showIntensity = false
+    @State private var showGrading = false
     @State private var searching = false
     @State private var studentQuery = ""
     @AppStorage("liquidAssignmentLayout") private var selectedLayout = AssignmentLayout.list
@@ -51,6 +52,19 @@ struct AssignmentDetailView: View {
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 18) {
                 header(a, s)
+                if a.graded {
+                    let g = a.gradeStat(c.students)
+                    Button { showGrading = true } label: {
+                        HStack {
+                            Image(systemName: "checklist")
+                            Text(gradeLine(g))
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                        }
+                        .font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                        .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    }.appButton(.row)
+                }
                 if !store.readOnly, let dr = store.drafts.first(where: { $0.assignmentId == a.id }) {
                     Button { openDraft = IdBox(id: dr.id) } label: {
                         Text("这次作业有一份未上传的草稿（改动 \(StatTable.changes(dr).count) 人），上传后才会写进这里 · 打开 ›").font(.callout)
@@ -122,6 +136,14 @@ struct AssignmentDetailView: View {
                     if appearance.enabled && !store.readOnly {
                         Button { showIntensity = true } label: { Label("惩戒强度", systemImage: "slider.horizontal.below.rectangle") }
                     }
+                    if !store.readOnly {
+                        Button {
+                            let on = !a.graded
+                            store.editAssignment(a.id) { $0.graded = on }
+                            store.say(on ? "已开启作业评分：给同学打完成度，不加减积分" : "已关闭作业评分，评分记录保留")
+                            if on { showGrading = true }
+                        } label: { Label(a.graded ? "关闭作业评分" : "开启作业评分", systemImage: "checklist") }
+                    }
                     Button { exportURL = Xlsx.file("\(a.subject)_\(a.title)_统计名单", Xlsx.statListSheets(c, title: a.title, subject: a.subject, date: a.date, statuses: a.statuses, comments: a.comments)) } label: { Label("统计名单 Excel", systemImage: "list.bullet.rectangle") }
                     Button { exportURL = Xlsx.file("\(c.name)_各次作业统计名单", [Xlsx.classStatSheet(c)]) } label: { Label("全班各次统计名单 Excel", systemImage: "tablecells") }
                     Button { exportURL = Exporter.assignmentCSV(c, a) } label: { Label("本次 CSV", systemImage: "doc.text") }
@@ -129,6 +151,7 @@ struct AssignmentDetailView: View {
             }
         }
         .navigationDestination(isPresented: $showIntensity) { HomeworkIntensityView() }
+        .navigationDestination(isPresented: $showGrading) { GradingView(assignmentId: a.id) }
         .sheet(item: $picked) { st in StudentStatusSheet(assignmentId: a.id, student: st) }
         .sheet(item: $scoreFor) { request in
             let targets = store.data.classes.first(where: { $0.id == request.classId })?.students.filter { request.studentIds.contains($0.id) } ?? []
@@ -289,6 +312,13 @@ struct AssignmentDetailView: View {
             .appButton(.filled).disabled(targets.isEmpty)
         }
         .padding().appBarSurface()
+    }
+
+    private func gradeLine(_ g: GradeStat) -> String {
+        if g.count == 0 { return store.readOnly ? "作业评分 · 还没有评分" : "作业评分 · 还没有评分，点这里给同学打完成度" }
+        var t = "作业评分 · 平均完成度 \(gradeText(g.avg)) · 已评 \(g.count) 人"
+        if g.ungraded > 0 { t += " · 未评 \(g.ungraded) 人" }
+        return t
     }
 
     @ViewBuilder private func header(_ a: Assignment, _ s: Summary) -> some View {

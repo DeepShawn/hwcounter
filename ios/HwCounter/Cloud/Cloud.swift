@@ -306,6 +306,9 @@ final class CloudClient {
                     m.comments = ra.comments.merging(la.comments) { _, n in n }
                     m.countedBooks = la.countedBooks ?? ra.countedBooks
                     m.makeup = la.makeup + ra.makeup.filter { la.statuses[$0] == nil && !la.makeup.contains($0) }
+                    // 作业评分：任一边开启就保留开启，完成度按学生合并（本机优先）
+                    m.graded = la.graded || ra.graded
+                    m.grades = ra.grades.merging(la.grades) { _, n in n }
                     assigns[i] = m
                 } else { assigns.append(la) }
             }

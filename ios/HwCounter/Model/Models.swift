@@ -152,6 +152,10 @@ struct Assignment: Codable, Identifiable, Equatable {
     var plagiarism: [String: [String]] = [:]
     /// 补交的同学：状态仍记为未交（照常算未交次数、组长惩罚），这一次扣分 × makeupFactor（减半）
     var makeup: [String] = []
+    /// 开启作业评分：给每位同学打完成度（0–100%），统计像考试一样，但只看完成度，不加减积分
+    var graded: Bool = false
+    /// 作业评分：学生 id → 完成度（0–100）
+    var grades: [String: Double] = [:]
 
     init(title: String, subject: String, statuses: [String: String] = [:]) {
         self.title = title; self.subject = subject; self.statuses = statuses
@@ -169,6 +173,8 @@ struct Assignment: Codable, Identifiable, Equatable {
         reviewFailed = try c.decodeIfPresent([String].self, forKey: .reviewFailed) ?? []
         plagiarism = try c.decodeIfPresent([String: [String]].self, forKey: .plagiarism) ?? [:]
         makeup = try c.decodeIfPresent([String].self, forKey: .makeup) ?? []
+        graded = try c.decodeIfPresent(Bool.self, forKey: .graded) ?? false
+        grades = try c.decodeIfPresent([String: Double].self, forKey: .grades) ?? [:]
     }
     func status(_ sid: String) -> HwStatus { HwStatus(rawValue: statuses[sid] ?? "") ?? .NONE }
     /// 复审不合格（只有状态仍是未交时才算）
@@ -193,6 +199,87 @@ struct Assignment: Codable, Identifiable, Equatable {
         plagiarism = p
     }
     var date: Date { Date(timeIntervalSince1970: Double(createdAt) / 1000) }
+    /// 这位同学这次作业的完成度（请假或未评分为 nil）
+    func gradeOf(_ sid: String) -> Double? {
+        if status(sid) == .LEAVE { return nil }
+        guard let v = grades[sid], v.isFinite else { return nil }
+        return v
+    }
+    /// 设置 / 清除一批同学的完成度（value 为 nil 时清除）
+    mutating func setGrades(_ ids: [String], _ value: Double?) {
+        for id in ids { if let v = value { grades[id] = cleanGrade(v) } else { grades.removeValue(forKey: id) } }
+    }
+    /// 一次作业的评分统计：请假不计；比例以已评分人数为分母（与安卓 Grading.kt、网页 model.js 同一算法）
+    func gradeStat(_ students: [Student]) -> GradeStat {
+        let leave = students.filter { status($0.id) == .LEAVE }.count
+        let v = students.compactMap { gradeOf($0.id) }.sorted()
+        let n = v.count
+        let avg = n == 0 ? 0 : v.reduce(0, +) / Double(n)
+        let median = n == 0 ? 0 : n % 2 == 1 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2
+        let std = n < 2 ? 0 : (v.reduce(0) { $0 + ($1 - avg) * ($1 - avg) } / Double(n)).squareRoot()
+        func share(_ f: (Double) -> Bool) -> Double { n == 0 ? 0 : Double(v.filter(f).count) / Double(n) }
+        let bins: [(String, Int)] = (0..<10).map { k in
+            let lo = Double(k * 10), hi = lo + 10
+            return ("\(k * 10)–\(k * 10 + 10)", v.filter { $0 >= lo && ($0 < hi || (k == 9 && $0 <= hi)) }.count)
+        }
+        return GradeStat(count: n, leave: leave, ungraded: max(0, students.count - leave - n), avg: avg, median: median,
+                         max: v.last ?? 0, min: v.first ?? 0, std: std,
+                         fullRate: share { $0 >= 100 }, highRate: share { $0 >= 80 }, passRate: share { $0 >= 60 }, lowRate: share { $0 < 60 }, bins: bins)
+    }
+}
+
+// MARK: - 作业评分（只看完成度，不排名次、不加减积分）
+
+/// 完成度快捷档
+let gradePresets: [Double] = [100, 90, 80, 70, 60, 50, 30, 0]
+/// 完成度规整到 0–100，保留一位小数
+func cleanGrade(_ x: Double) -> Double { (min(100, max(0, x)) * 10).rounded() / 10 }
+/// 完成度文字：“85%”“92.5%”
+func gradeText(_ x: Double) -> String { fmtNum(x) + "%" }
+
+struct GradeStat {
+    /// 已评分人数、请假（不计）、应评分但还没评分
+    let count: Int, leave: Int, ungraded: Int
+    let avg: Double, median: Double, max: Double, min: Double, std: Double
+    /// 全部完成（100%）、完成 ≥80%、完成 ≥60%、不足 60% 的比例
+    let fullRate: Double, highRate: Double, passRate: Double, lowRate: Double
+    /// 完成度分段：0–10 … 90–100（最后一段含 100）
+    let bins: [(String, Int)]
+}
+
+struct GradeStudent { let student: Student; let count: Int; let avg: Double; let last: Double? }
+
+struct GradeReport {
+    let assignments: [(Assignment, GradeStat)]
+    /// 所有评分的平均完成度
+    let avg: Double
+    let students: [GradeStudent]
+    /// 平均完成度不足 60%（低到高）、≥95%（高到低）
+    let low: [GradeStudent]
+    let top: [GradeStudent]
+}
+
+extension SchoolClass {
+    /// 开启了评分且至少有一人评过分的作业（按布置时间）
+    var gradedAssignments: [Assignment] {
+        assignments.filter { a in a.graded && students.contains { a.gradeOf($0.id) != nil } }.sorted { $0.createdAt < $1.createdAt }
+    }
+    /// 全班作业评分汇总（没有评过分的作业时为 nil）
+    func gradeReport() -> GradeReport? {
+        let list = gradedAssignments
+        if list.isEmpty { return nil }
+        let all = list.flatMap { a in students.compactMap { a.gradeOf($0.id) } }
+        let per: [GradeStudent] = students.compactMap { s in
+            let g = list.compactMap { $0.gradeOf(s.id) }
+            return g.isEmpty ? nil : GradeStudent(student: s, count: g.count, avg: g.reduce(0, +) / Double(g.count), last: g.last)
+        }.sorted { $0.avg != $1.avg ? $0.avg > $1.avg : compareStudentNumbers($0.student.no, $1.student.no) < 0 }
+        return GradeReport(
+            assignments: list.map { ($0, $0.gradeStat(students)) },
+            avg: all.isEmpty ? 0 : all.reduce(0, +) / Double(all.count),
+            students: per,
+            low: per.filter { $0.avg < 60 }.sorted { $0.avg < $1.avg },
+            top: per.filter { $0.avg >= 95 })
+    }
 }
 
 struct ScoreEntry: Codable, Identifiable, Equatable {

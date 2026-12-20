@@ -166,12 +166,19 @@ struct NewAssignmentSheet: View {
     @State private var title = ""
     @State private var subject = ""
     @State private var asDraft = false
+    @State private var graded = false
 
     var body: some View {
         NavigationStack {
             AppForm {
                 TextField("作业名称，如 数学练习册 P12", text: $title)
                 Section {
+                    Toggle(isOn: $graded) {
+                        VStack(alignment: .leading) {
+                            Text("开启作业评分")
+                            Text("给每位同学打完成度（0–100%），像考试一样统计，但只看完成度、不加减积分").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     Toggle(isOn: $asDraft) {
                         VStack(alignment: .leading) {
                             Text("先存为草稿")
@@ -202,12 +209,13 @@ struct NewAssignmentSheet: View {
                         let t = title.trimmingCharacters(in: .whitespaces)
                         let name = t.isEmpty ? "\(subject.isEmpty ? "" : subject)作业 \(fmtDate(Date()))" : t
                         if asDraft, let c = store.data.currentClass {
-                            let d = StatTable.newDraft(c, nil, title: name, subject: subject)
+                            var d = StatTable.newDraft(c, nil, title: name, subject: subject)
+                            if graded { d.graded = true }
                             store.addDraft(d); dismiss()
                             store.say("已建草稿：只保存在本机，登记完再上传")
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { onDraft?(d.id) }
                         } else {
-                            store.createAssignment(title: name, subject: subject)
+                            store.createAssignment(title: name, subject: subject, graded: graded)
                             dismiss()
                         }
                     }
