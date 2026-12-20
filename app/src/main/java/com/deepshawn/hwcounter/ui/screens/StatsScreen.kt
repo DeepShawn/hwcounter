@@ -1,5 +1,6 @@
 package com.deepshawn.hwcounter.ui.screens
 
+import com.deepshawn.hwcounter.data.gradeReport
 import com.deepshawn.hwcounter.ui.liquid.controlClick
 import com.deepshawn.hwcounter.ui.liquid.controlSurface
 import android.content.ClipData
@@ -170,6 +171,7 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
     val groupReport = remember(c, rules, mode == 3) { if (mode == 3) com.deepshawn.hwcounter.data.GroupAnalysis.report(c, rules) else null }
     val subjectsWithExams = remember(c.exams) { c.exams.map { it.subject }.filter { it.isNotBlank() }.distinct() }
     var examSubject by rememberSaveable { mutableIntStateOf(0) }
+    val gradeReport = remember(c, mode == 0) { if (mode == 0) c.gradeReport() else null }
     val examReport = if (mode == 1) remember(c, examSubject) { Analytics.examReport(c, subjectsWithExams.getOrNull(examSubject - 1)) } else null
 
     MiuixPage(
@@ -194,6 +196,7 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
                     spec, report.window.label, onCustom = { a, b -> customFrom = a; customTo = b },
                 )
             }
+            gradeReport?.let { gr -> item(key = "grading") { GradeReportCard(gr, { kit.nav.push(Route.Grading(it)) }, { kit.nav.push(Route.StudentDetail(it)) }) } }
             homeworkSections(
                 c, report, onOpenAssignment = { kit.nav.push(Route.Assign(it)) }, onOpenStudent = { kit.nav.push(Route.StudentDetail(it)) }, onReport = { share = true },
                 onScore = if (readOnly) null else { ids, reason -> scoreFor = ids to reason },

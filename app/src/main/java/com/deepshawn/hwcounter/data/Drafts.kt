@@ -26,4 +26,6 @@ data class Draft(
     val baseSubject: String = "",
     val baseStatuses: Map<String, HwStatus> = emptyMap(),
     val baseComments: Map<String, String> = emptyMap(),
+    /** 新作业草稿上传时是否开启作业评分 */
+    val graded: Boolean = false,
 )
