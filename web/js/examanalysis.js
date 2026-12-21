@@ -7,6 +7,11 @@ export const EPS = 1e-9;
 export const STEADY = 3;
 export const LEVELS = ['优秀', '良好', '及格', '不及格'];
 export const levelOf = (p) => (p >= 85 - EPS ? 0 : p >= 75 - EPS ? 1 : p >= 60 - EPS ? 2 : 3);
+export const BAND_LABELS = ['优秀', '良好', '及格', '不及格', '低分'];
+export const bandOf = (p) => (p >= 85 - EPS ? 0 : p >= 75 - EPS ? 1 : p >= 60 - EPS ? 2 : p >= 40 - EPS ? 3 : 4);
+export const LINES = [100, 90, 85, 80, 75, 70, 60, 50, 40];
+export const SHIFTS = ['↓15 以上', '↓8–15', '↓3–8', '±3 以内', '↑3–8', '↑8–15', '↑15 以上'];
+export const shiftOf = (d) => (d <= -15 + EPS ? 0 : d <= -8 + EPS ? 1 : d <= -STEADY + EPS ? 2 : d < STEADY - EPS ? 3 : d < 8 - EPS ? 4 : d < 15 - EPS ? 5 : 6);
 const DAY = 86400000;
 const HANDED = new Set(['SUBMITTED', 'EXCELLENT', 'LATE']);
 const mean = (v) => (v.length ? v.reduce((s, x) => s + x, 0) / v.length : null);
@@ -96,6 +101,16 @@ export function examAnalysis(c, exam, rules = {}) {
       count: count(v, (x) => x >= lo - EPS && (x < hi - EPS || (i === 9 && x <= hi + EPS))) };
   });
   const bonus = full ? count(v, (x) => x > full + EPS) : 0;
+  const lines = !full || !n ? [] : LINES.map((l) => { const k = count(pcts, (p) => p >= l - EPS); return { pct: l, count: k, rate: rate(k, n) }; });
+  let tiers = [];
+  if (n >= 3) {
+    const byRank = cur.ordered.filter((r) => r.score != null).map((r) => cur.pct(r.score));
+    const k = Math.round(n / 3);
+    tiers = [['前 1/3', byRank.slice(0, k)], ['中间 1/3', byRank.slice(k, n - k)], ['后 1/3', byRank.slice(n - k)]].map(([label, list]) => {
+      const ps = list.filter((x) => x != null);
+      return { label, count: list.length, avgPct: mean(ps), minPct: ps.length ? Math.min(...ps) : null, maxPct: ps.length ? Math.max(...ps) : null };
+    });
+  }
 
   // —— 小组与性别 ——
   const stat = (name, members) => {
@@ -105,7 +120,8 @@ export function examAnalysis(c, exam, rules = {}) {
     const best = got.reduce((b, s) => (b == null || cur.scores[s.id] > cur.scores[b.id] ? s : b), null);
     return { name, members: members.length, scored: got.length, avg: m, pct: p, diff: p != null && avgPct != null ? p - avgPct : null,
       passRate: full ? rate(count(ps, (x) => x >= 60 - EPS), ps.length) : null, excellentRate: full ? rate(count(ps, (x) => x >= 85 - EPS), ps.length) : null,
-      minPct: ps.length ? Math.min(...ps) : null, maxPct: ps.length ? Math.max(...ps) : null, best };
+      minPct: ps.length ? Math.min(...ps) : null, maxPct: ps.length ? Math.max(...ps) : null, best,
+      bands: full ? ps.reduce((b, x) => { b[bandOf(x)]++; return b; }, [0, 0, 0, 0, 0]) : [] };
   };
   const byKey = (f) => { const m = new Map(); for (const s of roster) { const k = f(s); if (!m.has(k)) m.set(k, []); m.get(k).push(s); } return m; };
   const groups = [...byKey((s) => s.group?.trim() || '未分组')].map(([g, m]) => stat(g, m))
@@ -145,6 +161,7 @@ export function examAnalysis(c, exam, rules = {}) {
       toPass: moves.filter((m) => m.before < 60 - EPS && m.now >= 60 - EPS).map((m) => m.student),
       toFail: moves.filter((m) => m.before >= 60 - EPS && m.now < 60 - EPS).map((m) => m.student),
       stability: pearson(moves.map((m) => m.before), moves.map((m) => m.now)),
+      shifts: moves.reduce((b, m) => { b[shiftOf(m.change)]++; return b; }, [0, 0, 0, 0, 0, 0, 0]),
     };
   }
   const compareNote = !subject ? '本场未设置科目，无法与其他考试对比' : !prev ? '没有更早且计入分析的同科考试' : compare.moves.length ? '' : '两场都有有效成绩的同学为 0 人';
@@ -155,7 +172,8 @@ export function examAnalysis(c, exam, rules = {}) {
     .slice(-12).map((x) => {
       const s = x.id === exam.id ? cur : examSample(c, x);
       if (s.avgPct == null) return null;
-      return { exam: x, pct: s.avgPct, passRate: rate(count(s.values, (y) => s.pct(y) >= 60 - EPS), s.values.length) ?? 0, count: s.values.length, current: x.id === exam.id };
+      return { exam: x, pct: s.avgPct, passRate: rate(count(s.values, (y) => s.pct(y) >= 60 - EPS), s.values.length) ?? 0,
+        excellentRate: rate(count(s.values, (y) => s.pct(y) >= 85 - EPS), s.values.length) ?? 0, count: s.values.length, current: x.id === exam.id };
     }).filter(Boolean);
   if (!subject || trend.length < 2) trend = [];
 
@@ -184,8 +202,12 @@ export function examAnalysis(c, exam, rules = {}) {
   const hp = ordered.map((s) => ({ student: s, rate: hwRate[s.id], pct: cur.pct(cur.scores[s.id] ?? null) })).filter((p) => p.rate != null && p.pct != null);
   if (hp.length >= 3) {
     const bucket = (label, f) => { const l = hp.filter((p) => f(p.rate)); return { label, count: l.length, avgPct: mean(l.map((p) => p.pct)) }; };
+    const mx = mean(hp.map((p) => p.rate)); const my = mean(hp.map((p) => p.pct));
+    const sxx = hp.reduce((t, p) => t + (p.rate - mx) ** 2, 0);
+    const slope = sxx > EPS ? hp.reduce((t, p) => t + (p.rate - mx) * (p.pct - my), 0) / sxx : null;
     homework = { assignments: win.length, points: hp, r: pearson(hp.map((p) => p.rate), hp.map((p) => p.pct)),
-      buckets: [bucket('≥90%', (r) => r >= 90 - EPS), bucket('70–90%', (r) => r >= 70 - EPS && r < 90 - EPS), bucket('<70%', (r) => r < 70 - EPS)] };
+      buckets: [bucket('≥90%', (r) => r >= 90 - EPS), bucket('70–90%', (r) => r >= 70 - EPS && r < 90 - EPS), bucket('<70%', (r) => r < 70 - EPS)],
+      slope, intercept: slope == null ? null : my - slope * mx };
   }
 
   // —— 明细与关注 ——
@@ -221,7 +243,7 @@ export function examAnalysis(c, exam, rules = {}) {
   students.filter((r) => (r.self ?? 0) <= -8 + EPS).sort((a, b) => a.self - b.self).forEach((r) => w(r.student, 'BELOW_SELF', `${pts(r.self)} 个百分点`));
 
   const a = {
-    className: c.name, exam, full, participation, summary, bands, bins, bonus, groups, genders, compare, compareNote, trend, homework, form, students, watch,
+    className: c.name, exam, full, participation, summary, bands, bins, bonus, lines, tiers, groups, genders, compare, compareNote, trend, homework, form, students, watch,
     subtitle: [c.name, exam.title, exam.subject, fmtDay(exam.date)].filter(Boolean).join(' · '),
     fileStem: `${(c.name || '').slice(0, 16)}_${(exam.title || '').slice(0, 28)}_考试分析_${fmtDay(exam.date)}`,
   };
@@ -251,6 +273,14 @@ export function examFindings(a) {
       if (spread >= 0.18) add('WARN', `分数很分散（标准差 ${num(s.std)} 分），两极分化明显，适合分层讲评。`);
       else if (spread < 0.08) add('INFO', `分数比较集中（标准差 ${num(s.std)} 分）。`);
     }
+    if (s.count >= 5) {
+      const b = [...a.bins].reverse().reduce((m, x) => (m == null || x.count > m.count ? x : m), null);
+      if (b && b.count > 0) add('INFO', `成绩最集中在 ${b.label}（${b.count} 人，占 ${pct(b.count * 100 / s.count)}）。`);
+    }
+    if (s.count >= 6 && a.tiers.length === 3 && a.tiers[0].avgPct != null && a.tiers[2].avgPct != null) {
+      const gap = a.tiers[0].avgPct - a.tiers[2].avgPct;
+      add(gap >= 40 ? 'WARN' : 'INFO', `前 1/3 同学平均得分率 ${pct(a.tiers[0].avgPct)}，后 1/3 为 ${pct(a.tiers[2].avgPct)}，相差 ${ab(gap)} 个百分点。`);
+    }
   }
   const c = a.compare;
   if (c && c.moves.length) {
@@ -262,6 +292,8 @@ export function examFindings(a) {
     else add('INFO', `${head}基本持平${tail}。`);
     const x = c.toPass.length; const y = c.toFail.length;
     if (x + y > 0) add(x > y ? 'GOOD' : y > x ? 'WARN' : 'INFO', `${x} 人由不及格转为及格，${y} 人跌破及格线；共 ${c.levelUp} 人升档、${c.levelDown} 人降档。`);
+    const big = c.shifts[5] + c.shifts[6]; const drop = c.shifts[0] + c.shifts[1];
+    if (big + drop > 0) add(big > drop ? 'GOOD' : drop > big ? 'WARN' : 'INFO', `${big} 人提高 8 个百分点以上，${drop} 人下降 8 个百分点以上。`);
   }
   if (a.trend.length >= 3) {
     const now = a.trend.find((t) => t.current); const subject = (a.exam.subject || '').trim();
@@ -282,7 +314,8 @@ export function examFindings(a) {
   if (h && h.points.length >= 8 && h.r != null) {
     const hi = h.buckets[0]; const lo = h.buckets[2];
     const extra = hi.count > 0 && lo.count > 0 ? `：近 30 天作业完成率 ≥90% 的同学平均得分率 ${pct(hi.avgPct)}，低于 70% 的同学 ${pct(lo.avgPct)}` : '';
-    if (h.r >= 0.3) add('INFO', `作业完成情况与本次成绩正相关（r = ${coef(h.r)}）${extra}。`);
+    const per10 = h.slope != null && h.slope > 0 ? `；完成率每高 10 个百分点，得分率平均约高 ${num(Math.round(h.slope * 100) / 10)} 个百分点` : '';
+    if (h.r >= 0.3) add('INFO', `作业完成情况与本次成绩正相关（r = ${coef(h.r)}）${extra}${per10}。`);
     else add('INFO', `作业完成情况与本次成绩关系不明显（r = ${coef(h.r)}）。`);
   }
   if (a.form) {
@@ -321,8 +354,10 @@ export function analysisTables(a) {
   add('概览', ['项目', '数值', '说明'], ov, '百分比按 0–100 表示。难度系数越大越容易；区分度 ≥0.4 很好，0.3–0.4 良好，0.2–0.3 一般。');
   add('分档', ['档位', '得分率范围', '人数', '占有效成绩（%）'], a.bands.map((b) => [b.label, bandRange(b), b.count, b.rate]), '分档不累计。', 2);
   add('分数段', ['得分率', '原始分', '人数'], [...a.bins.map((b) => [b.label, `${num(b.rawLo)}–${num(b.rawHi)}`, b.count]), ...(a.bonus ? [['>100%', `>${num(a.full)}`, a.bonus]] : [])], '每段含下限，末段含满分。', 2);
-  add('小组与性别', ['分组', '人数', '有效成绩', '平均分', '平均得分率（%）', '距全班（百分点）', '及格率（%）', '优秀率（%）', '最低得分率（%）', '最高得分率（%）', '组内最高'],
-    [...a.groups, ...a.genders].map((g) => [g.name, g.members, g.scored, g.avg, g.pct, g.diff, g.passRate, g.excellentRate, g.minPct, g.maxPct, g.best?.name ?? null]), '各组以本组有效成绩为分母。', 4);
+  add('达线情况', ['得分率线', '对应分数', '达到人数', '占有效成绩（%）'], a.lines.map((l) => [`≥${l.pct}%`, a.full ? a.full * l.pct / 100 : null, l.count, l.rate]), '累计人数：达到该得分率（含）的有效成绩。', 2);
+  if (a.tiers.length) add('三段分层', ['分层', '人数', '平均得分率（%）', '最低得分率（%）', '最高得分率（%）'], a.tiers.map((x) => [x.label, x.count, x.avgPct, x.minPct, x.maxPct]), '按名次分成前、中、后三段，前后两段人数相同。', 2);
+  add('小组与性别', ['分组', '人数', '有效成绩', '平均分', '平均得分率（%）', '距全班（百分点）', '及格率（%）', '优秀率（%）', '最低得分率（%）', '最高得分率（%）', '组内最高', ...BAND_LABELS],
+    [...a.groups, ...a.genders].map((g) => [g.name, g.members, g.scored, g.avg, g.pct, g.diff, g.passRate, g.excellentRate, g.minPct, g.maxPct, g.best?.name ?? null, ...g.bands]), '各组以本组有效成绩为分母。', 4);
   const c = a.compare;
   if (!c) add('同科对比', ['项目', '说明'], [['可比情况', a.compareNote]]);
   else {
@@ -335,15 +370,16 @@ export function analysisTables(a) {
       ['由不及格转为及格', c.toPass.length, names(c.toPass, 50)], ['跌破及格线', c.toFail.length, names(c.toFail, 50)], ['两场相关系数', c.stability, '越接近 1，名次越稳定'],
     ], '只比较两场都有有效成绩的同学，按各场满分折算得分率。');
     add('档位流向', ['前一场＼本场', ...LEVELS], c.matrix.map((r, i) => [LEVELS[i], ...r]), '行为前一场档位，列为本场档位。');
+    add('变化分布', ['得分率变化（百分点）', '人数'], SHIFTS.map((l, i) => [l, c.shifts[i]]), '变化在 ±3 个百分点以内算持平。', 1);
     add('进退明细', ['姓名', '学号', '前一场得分率（%）', '本场得分率（%）', '变化（百分点）', '前一场名次', '本场名次', '名次进退'],
       [...c.moves].sort((x, y) => y.change - x.change).map((m) => [m.student.name, m.student.no, m.before, m.now, m.change, m.oldRank, m.newRank, m.rankMove]));
   }
-  if (a.trend.length) add('历次走势', ['考试', '日期', '有效成绩', '平均得分率（%）', '及格率（%）', '本场'],
-    a.trend.map((x) => [x.exam.title, fmtDay(x.exam.date), x.count, x.pct, x.passRate, x.current ? '是' : '']), '同科、计入分析的考试，最多 12 场。', 3);
+  if (a.trend.length) add('历次走势', ['考试', '日期', '有效成绩', '平均得分率（%）', '及格率（%）', '优秀率（%）', '本场'],
+    a.trend.map((x) => [x.exam.title, fmtDay(x.exam.date), x.count, x.pct, x.passRate, x.excellentRate, x.current ? '是' : '']), '同科、计入分析的考试，最多 12 场。', 3);
   if (a.homework) {
     const h = a.homework;
     add('作业关联', ['姓名', '学号', '近 30 天作业完成率（%）', '本场得分率（%）'], h.points.map((x) => [x.student.name, x.student.no, x.rate, x.pct]),
-      `统计 ${h.assignments} 次作业，至少 3 次登记才计算。相关系数 r = ${coef(h.r)}。 ` + h.buckets.map((b) => `完成率${b.label} ${b.count} 人，平均得分率 ${pct(b.avgPct)}`).join('；'));
+      `统计 ${h.assignments} 次作业，至少 3 次登记才计算。相关系数 r = ${coef(h.r)}。` + (h.slope != null ? `回归：得分率 ≈ ${num(h.intercept)} + ${coef(h.slope)} × 完成率。` : '') + ' ' + h.buckets.map((b) => `完成率${b.label} ${b.count} 人，平均得分率 ${pct(b.avgPct)}`).join('；'));
   }
   add('关注名单', ['类别', '姓名', '学号', '情况', '建议'], a.watch.map((x) => [x.label, x.student.name, x.student.no, x.note, x.advice]));
   add('学生明细', ['名次', '姓名', '学号', '小组', '状态', '原始分', '得分率（%）', '标准分', '超过同学（%）', '距平均分', '前一场得分率（%）', '较前一场（百分点）', '名次进退', '相对自身（百分点）', '作业完成率（%）', '考试积分'],

@@ -620,4 +620,11 @@ main:has(.ed-selbar) { padding-bottom: calc(200px + env(safe-area-inset-bottom))
 .ea-rows { margin-top: 0; }
 .ea-rows tr.tap { cursor: pointer; }
 .ea-rows tr.tap:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.ea-sub.first { margin-top: 0; }
+.ea-stack.mini { height: 14px; border-radius: 4px; margin-top: 0; }
+.ea-range em { position: absolute; top: 0; bottom: 0; border-radius: 99px; opacity: .35; }
+.ea-range s { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; box-shadow: 0 0 0 2px var(--card); text-decoration: none; }
+.ea-xlabels { display: flex; gap: 6px; margin-top: 4px; }
+.ea-xlabels span { flex: 1; min-width: 0; text-align: center; font-size: 10.5px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ea-xlabels span.on { color: var(--fg); font-weight: 600; }
 @media (max-width: 520px) { .ea-kpis { grid-template-columns: repeat(2, 1fr); } }

@@ -2,7 +2,7 @@
 import { h } from '../vendor/preact.module.js';
 import { useMemo, useState } from '../vendor/hooks.module.js';
 import htm from '../vendor/htm.module.js';
-import { examAnalysis, analysisTables, analysisHtml, watchOf, WATCH, LEVELS, STEADY, num, pct, pts, coef } from './examanalysis.js';
+import { examAnalysis, analysisTables, analysisHtml, watchOf, WATCH, LEVELS, STEADY, BAND_LABELS, SHIFTS, bandOf, shiftOf, num, pct, pts, coef } from './examanalysis.js';
 import { workbook, saveFile, printHtml, safeName } from './documents.js';
 import { fmtDay } from './analytics.js';
 
@@ -126,7 +126,7 @@ function Quality({ a }) {
   </div>`;
 }
 
-function Scatter({ points, xLabel, yLabel, diagonal, hint, open }) {
+function Scatter({ points, xLabel, yLabel, diagonal, hint, open, fit }) {
   const [sel, setSel] = useState(null);
   if (!points.length) return null;
   const lo = Math.min(90, Math.max(0, Math.floor(Math.min(...points.map((p) => Math.min(p.x, p.y))) / 10) * 10));
@@ -142,6 +142,8 @@ function Scatter({ points, xLabel, yLabel, diagonal, hint, open }) {
       ${[lo, mid, hi].map((g) => html`<line x1=${P} x2=${W - P} y1=${sy(g)} y2=${sy(g)} stroke="var(--line)" /><line x1=${sx(g)} x2=${sx(g)} y1=${P} y2=${H - P} stroke="var(--line)" />`)}
       ${diagonal && html`<line x1=${sx(lo)} y1=${sy(lo)} x2=${sx(hi)} y2=${sy(hi)} stroke="var(--sub)" stroke-dasharray="5 4" />`}
       ${lo < 60 && html`<line x1=${P} x2=${W - P} y1=${sy(60)} y2=${sy(60)} stroke=${WARN} stroke-opacity="0.5" stroke-dasharray="3 4" />`}
+      ${fit && (() => { const xs = points.map((p) => p.x); const x0 = Math.min(...xs); const x1 = Math.max(...xs); const f = (x) => Math.max(lo, Math.min(hi, fit[0] + fit[1] * x));
+        return x1 > x0 ? html`<line class="ea-fit" x1=${sx(x0)} y1=${sy(f(x0))} x2=${sx(x1)} y2=${sy(f(x1))} stroke=${WARN} stroke-width="2" stroke-linecap="round" />` : null; })()}
       ${points.map((p, i) => html`<circle key=${p.id} class="tap" cx=${sx(p.x)} cy=${sy(p.y)} r=${sel === i ? 6 : 4.5} fill=${color(p)} fill-opacity=${sel == null || sel === i ? 0.85 : 0.35}
         stroke=${sel === i ? 'var(--fg)' : 'none'} stroke-width="1.5" onClick=${() => setSel(sel === i ? null : i)}><title>${p.label}</title></circle>`)}
     </svg></div>
@@ -181,6 +183,8 @@ function Compare({ a, open }) {
     <div class="ea-stack thin">${[[c.up, GOOD], [c.flat, GRAY], [c.down, BAD]].map(([n, col]) => n > 0 && html`<i style=${{ flex: n / total, background: col }}></i>`)}</div>
     <${Legend} items=${[[GOOD, `进步 ${c.up}`], [GRAY, `持平 ${c.flat}`], [BAD, `退步 ${c.down}`]]} />
     <${Note}>变化在 ±3 个百分点以内算持平。</${Note}>
+    <div class="ea-sub">变化分布</div><${Shifts} c=${c} />
+    <div class="ea-sub">两场得分率对照</div>
     <${Scatter} points=${c.moves.map((m) => ({ id: m.student.id, x: m.before, y: m.now, label: `${m.student.name}：${pct(m.before)} → ${pct(m.now)}（${pts(m.change)} 个百分点）` }))}
       xLabel="上一场得分率" yLabel="本场得分率" diagonal hint="每个点是一位同学：虚线上方为提高，下方为下降" open=${open} />
     <${Matrix} c=${c} />
@@ -225,6 +229,7 @@ function Groups({ a, open }) {
     <div class="doc-scroll"><table class="ea-table"><thead><tr><th>小组</th><th>有效/人数</th><th>及格率</th><th>优秀率</th><th>最低–最高</th><th>组内最高</th></tr></thead>
       <tbody>${a.groups.map((g) => html`<tr><td>${g.name}</td><td>${g.scored}/${g.members}</td><td>${pct(g.passRate)}</td><td>${pct(g.excellentRate)}</td>
         <td>${g.minPct == null ? '—' : `${pct(g.minPct)}–${pct(g.maxPct)}`}</td><td>${g.best?.name ?? '—'}</td></tr>`)}</tbody></table></div>
+    <${GroupBands} a=${a} open=${open} />
     ${a.genders.length === 2 && html`<div class="ea-sub">男女生</div><${PctBars} rows=${a.genders.map((g) => [g.name, g.pct ?? 0, g.name.startsWith('男') ? BLUE : '#e0569b', `${pct(g.pct)} · 及格 ${pct(g.passRate)}`])} marker=${a.summary.pct} />`}
   </div>`;
 }
@@ -234,10 +239,12 @@ function Homework({ h, open }) {
   const word = r == null ? '' : r >= 0.5 ? '明显正相关' : r >= 0.3 ? '正相关' : r > -0.3 ? '关系不明显' : '负相关';
   return html`<div class="ea-pad">
     <${Note}>考前 30 天共 ${h.assignments} 次作业，${h.points.length} 人可比。${r != null ? `相关系数 r = ${coef(r)}（${word}）` : ''}</${Note}>
-    <${PctBars} rows=${bs.map((b) => [`完成率${b.label}`, b.avgPct ?? 0, forPct(b.avgPct ?? 0), `${pct(b.avgPct)} · ${b.count}人`])} />
+    <div class="ea-sub">按作业完成率分组</div>
+    <${PctBars} rows=${bs.map((b) => [b.label, b.avgPct ?? 0, forPct(b.avgPct ?? 0), `${pct(b.avgPct)} · ${b.count}人`])} />
     <${Note}>条长为该组同学本场平均得分率。</${Note}>
     <${Scatter} points=${h.points.map((p) => ({ id: p.student.id, x: p.rate, y: p.pct, label: `${p.student.name}：作业完成率 ${pct(p.rate)}，本场得分率 ${pct(p.pct)}` }))}
-      xLabel="作业完成率" yLabel="本场得分率" hint="每个点是一位同学，点按查看" open=${open} />
+      xLabel="作业完成率" yLabel="本场得分率" hint="每个点是一位同学，点按查看" open=${open} fit=${h.slope != null ? [h.intercept, h.slope] : null} />
+    ${h.slope != null && html`<${Note}>橙线为趋势线：完成率每高 10 个百分点，得分率平均${h.slope >= 0 ? '高' : '低'} ${num(Math.abs(h.slope) * 10)} 个百分点。</${Note}>`}
   </div>`;
 }
 
@@ -273,6 +280,102 @@ function Table({ a, open }) {
     <${Note}>标准分 = (分数 − 平均分) ÷ 标准差，0 为全班平均；超过：得分高于全班百分之多少的同学；作业：考前 30 天作业完成率。</${Note}>`;
 }
 
+// —— 扩展图表 ——
+function Strip({ a, open }) {
+  const [sel, setSel] = useState(null);
+  const rows = a.students.filter((r) => r.pct != null);
+  if (!rows.length) return null;
+  const top = Math.max(100, ...rows.map((r) => r.pct));
+  const W = 320; const R = 4.6; const cols = Math.floor(W / (R * 2 + 0.8)); const step = W / cols;
+  const col = rows.map((r) => Math.round(r.pct / top * (cols - 1)));
+  const used = {}; const lv = col.map((c) => { const k = used[c] || 0; used[c] = k + 1; return k; });
+  const stacks = Math.max(1, ...Object.values(used)); const H = stacks * (R * 2 + 1) + 6;
+  const x = (p) => (p / top * (cols - 1) + 0.5) * step;
+  const cy = (i) => H - R - 1 - lv[i] * (R * 2 + 1);
+  const r = sel == null ? null : rows[sel];
+  return html`<div>
+    <${Readout}>${r ? html`${r.student.name}：${num(r.score)} 分，得分率 ${pct(r.pct)}，第 ${r.rank} 名 <button class="link" onClick=${() => open(r.student.id)}>打开</button>` : '每个点是一位同学，点按查看；竖线为及格线、优秀线，虚线为平均'}</${Readout}>
+    <svg class="ea-svg" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`${rows.length} 位同学的得分率分布点图`}>
+      <line x1="0" x2=${W} y1=${H} y2=${H} stroke="var(--line)" />
+      <line x1=${x(60)} x2=${x(60)} y1="0" y2=${H} stroke=${WARN} stroke-opacity="0.6" />
+      <line x1=${x(85)} x2=${x(85)} y1="0" y2=${H} stroke=${GOOD} stroke-opacity="0.6" />
+      ${a.summary.pct != null && html`<line x1=${x(a.summary.pct)} x2=${x(a.summary.pct)} y1="0" y2=${H} stroke="var(--fg)" stroke-opacity="0.6" stroke-dasharray="5 4" />`}
+      ${rows.map((row, i) => html`<circle key=${row.student.id} class="tap" cx=${(col[i] + 0.5) * step} cy=${cy(i)} r=${R} fill=${BAND[bandOf(row.pct)]}
+        fill-opacity=${sel == null || sel === i ? 0.9 : 0.35} stroke=${sel === i ? 'var(--fg)' : 'none'} stroke-width="1.5" onClick=${() => setSel(sel === i ? null : i)}><title>${row.student.name} ${pct(row.pct)}</title></circle>`)}
+    </svg>
+    <div class="ea-xax" style=${{ paddingLeft: 0 }}><span>0</span><span>50%</span><span>${num(top)}%</span></div>
+  </div>`;
+}
+
+function LineBars({ a }) {
+  return html`<${PctBars} rows=${a.lines.map((l) => [`≥${l.pct}%`, l.rate ?? 0, forPct(l.pct), `${l.count} 人 · ${pct(l.rate)}`])} />
+    <${Note}>条长为达到该得分率（含）的人数占比${a.full ? `；及格线 ${num(a.full * 0.6)} 分，优秀线 ${num(a.full * 0.85)} 分` : ''}。</${Note}>`;
+}
+
+function RangeRows({ rows, marker, onClick }) {
+  const top = Math.max(100, ...rows.map((r) => r.hi));
+  const at = (v) => Math.max(0, Math.min(100, v / top * 100));
+  return html`<div class="ea-bars">${rows.map((r, i) => html`<div key=${r.label} class=${'ea-bar' + (onClick ? ' tap' : '')} onClick=${onClick && (() => onClick(i))}>
+    <span title=${r.label}>${r.label}</span>
+    <i class="ea-range"><em style=${{ left: at(r.lo) + '%', width: Math.max(1.5, at(r.hi) - at(r.lo)) + '%', background: r.color }}></em>
+      ${marker != null && html`<u style=${{ left: at(marker) + '%' }}></u>`}<s style=${{ left: at(r.avg) + '%', background: r.color }}></s></i>
+    <b>${r.tail}</b></div>`)}</div>`;
+}
+
+function Tiers({ a }) {
+  const list = a.tiers.filter((t) => t.avgPct != null);
+  if (!list.length) return html`<${Note}>至少 3 份有效成绩才分层。</${Note}>`;
+  const cols = [GOOD, BLUE, WARN];
+  return html`<${RangeRows} rows=${list.map((t, i) => ({ label: t.label, lo: t.minPct, avg: t.avgPct, hi: t.maxPct, color: cols[i % 3], tail: `平均 ${pct(t.avgPct)} · ${t.count}人` }))} marker=${a.summary.pct} />
+    <${Note}>浅色条为该段最低到最高得分率，圆点为平均，竖线为全班平均。${list.length === 3 ? `前后两段平均相差 ${num(Math.round((list[0].avgPct - list[2].avgPct) * 10) / 10)} 个百分点。` : ''}</${Note}>`;
+}
+
+function GroupBands({ a, open }) {
+  const list = a.groups.filter((g) => g.bands.reduce((t, x) => t + x, 0) > 0);
+  if (!list.length) return null;
+  const ranged = a.groups.filter((g) => g.pct != null && g.minPct != null);
+  return html`<div class="ea-sub">各组分档构成</div>
+    <div class="ea-bars">${list.map((g) => { const total = g.bands.reduce((t, x) => t + x, 0); return html`<div key=${g.name} class="ea-bar tap" onClick=${() => open({ view: 'group', id: g.name })}>
+      <span title=${g.name}>${g.name}</span><div class="ea-stack mini" role="img" aria-label=${g.bands.map((n, i) => `${BAND_LABELS[i]} ${n}`).join('，')}>${g.bands.map((n, i) => n > 0 && html`<i style=${{ flex: n / total, background: BAND[i] }}></i>`)}</div><b>${total}人</b></div>`; })}</div>
+    <${Legend} items=${BAND_LABELS.map((l, i) => [BAND[i], l])} />
+    ${ranged.length > 0 && html`<div class="ea-sub">各组得分率范围</div><${RangeRows} rows=${ranged.map((g) => ({ label: g.name, lo: g.minPct, avg: g.pct, hi: g.maxPct, color: forPct(g.pct), tail: `${pct(g.minPct)}–${pct(g.maxPct)}` }))}
+      marker=${a.summary.pct} onClick=${(i) => open({ view: 'group', id: ranged[i].name })} />`}`;
+}
+
+const SHIFT_COLOR = [BAD, BAD, BAD, GRAY, GOOD, GOOD, GOOD]; const SHIFT_OP = [1, 0.75, 0.5, 1, 0.5, 0.75, 1];
+function Shifts({ c }) {
+  const [sel, setSel] = useState(null);
+  const max = Math.max(1, ...c.shifts); const W = 320; const H = 110; const gap = 6; const bw = (W - gap * 6) / 7;
+  const who = sel == null ? [] : c.moves.filter((m) => shiftOf(m.change) === sel).map((m) => m.student.name);
+  return html`<div>
+    <${Readout}>${sel == null ? '得分率变化（百分点）的人数分布，点按查看名单' : `${SHIFTS[sel]}：${c.shifts[sel]} 人${who.length ? `（${who.slice(0, 8).join('、')}${who.length > 8 ? ' 等' : ''}）` : ''}`}</${Readout}>
+    <svg class="ea-svg" viewBox=${`0 0 ${W} ${H + 14}`} role="img" aria-label=${'变化分布：' + SHIFTS.map((l, i) => `${l} ${c.shifts[i]} 人`).join('，')}>
+      ${c.shifts.map((n, i) => { const h = n ? Math.max(3, (H - 16) * n / max) : 1; const bx = i * (bw + gap);
+        return html`<g key=${i} class="tap" onClick=${() => setSel(sel === i ? null : i)}><rect x=${bx} y="0" width=${bw} height=${H} fill="transparent" />
+          <rect x=${bx} y=${H - h} width=${bw} height=${h} rx="3" fill=${n ? SHIFT_COLOR[i] : 'var(--track)'} fill-opacity=${n ? SHIFT_OP[i] * (sel == null || sel === i ? 1 : 0.4) : 1} />
+          ${n > 0 && html`<text x=${bx + bw / 2} y=${H - h - 4} text-anchor="middle" class="ea-t">${n}</text>`}
+          <text x=${bx + bw / 2} y=${H + 12} text-anchor="middle" class="ea-t">${SHIFTS[i]}</text></g>`; })}
+    </svg></div>`;
+}
+
+function TrendMix({ trend }) {
+  const [sel, setSel] = useState(Math.max(0, trend.findIndex((t) => t.current)));
+  const W = 320; const H = 110; const n = trend.length; const gap = 6; const bw = (W - gap * (n - 1)) / n;
+  const t = trend[sel];
+  return html`<div>
+    <${Readout}>${t.exam.title}：优秀 ${pct(t.excellentRate)}，及格未优秀 ${pct(t.passRate - t.excellentRate)}，不及格 ${pct(100 - t.passRate)}</${Readout}>
+    <svg class="ea-svg" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label="历次成绩构成">
+      ${trend.map((p, i) => { const bx = i * (bw + gap); const e = p.excellentRate / 100 * H; const ps = (p.passRate - p.excellentRate) / 100 * H; const op = i === sel ? 1 : 0.55;
+        return html`<g key=${p.exam.id} class="tap" onClick=${() => setSel(i)}><title>${p.exam.title}</title>
+          <rect x=${bx} y="0" width=${bw} height=${H} rx="3" fill=${WARN} fill-opacity=${op} />
+          <rect x=${bx} y="0" width=${bw} height=${e + ps} fill=${TEAL} fill-opacity=${op} />
+          <rect x=${bx} y="0" width=${bw} height=${e} fill=${GOOD} fill-opacity=${op} /></g>`; })}
+    </svg>
+    <div class="ea-xlabels">${trend.map((p, i) => html`<span key=${p.exam.id} class=${i === sel ? 'on' : ''}>${p.exam.title}</span>`)}</div>
+    <${Legend} items=${[[GOOD, '优秀 ≥85%'], [TEAL, '及格未优秀'], [WARN, '不及格 <60%']]} />
+  </div>`;
+}
+
 function Exports({ a }) {
   const [msg, setMsg] = useState('');
   const run = (type) => {
@@ -300,10 +403,11 @@ export function ExamAnalysisPage({ c, rules, id, back, open, kit }) {
   const sections = [
     ['总览', html`<${Overview} a=${a} />`],
     ['主要发现', html`<${Findings} items=${a.findings} />`],
-    a.summary.count > 0 && ['成绩分布', html`<div class="ea-pad"><${Histogram} a=${a} /><${Bands} a=${a} /><${BoxPlot} a=${a} /></div>`],
+    a.summary.count > 0 && ['成绩分布', html`<div class="ea-pad"><${Histogram} a=${a} /><${Bands} a=${a} /><${BoxPlot} a=${a} /><div class="ea-sub">每位同学的位置</div><${Strip} a=${a} open=${student} /></div>`],
+    a.lines.length > 0 && ['达线与分层', html`<div class="ea-pad"><div class="ea-sub first">达线人数</div><${LineBars} a=${a} /><div class="ea-sub">前、中、后三段</div><${Tiers} a=${a} /></div>`],
     a.summary.count > 0 && ['试卷质量', html`<${Quality} a=${a} />`],
     ['与上一场同科考试比较', html`<${Compare} a=${a} open=${student} />`],
-    a.trend.length >= 2 && ['历次走势', html`<${Trend} trend=${a.trend} />`],
+    a.trend.length >= 2 && ['历次走势', html`<${Trend} trend=${a.trend} /><div class="ea-pad"><div class="ea-sub first">历次成绩构成</div><${TrendMix} trend=${a.trend} /></div>`],
     a.groups.some((g) => g.pct != null) && ['小组对比', html`<${Groups} a=${a} open=${open} />`],
     a.homework && ['作业与成绩', html`<${Homework} h=${a.homework} open=${student} />`],
     a.form && ['个人发挥', html`<${Form} f=${a.form} open=${student} />`],

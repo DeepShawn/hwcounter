@@ -82,7 +82,7 @@ class ExamAnalysisModelTest {
         assertEquals(listOf(0, 0, 0, 1, 0, 0, 2), a.compare!!.shifts)
         listOf(0.0, 25.0, 60.0).forEachIndexed { i, x -> assertEquals(x, a.trend[i].excellentRate, 1e-9) }
         assertEquals(15.0 / 14, a.homework!!.slope!!, 1e-9); assertEquals(-20.0 / 7, a.homework!!.intercept!!, 1e-9)
-        assertEquals(listOf(0, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6), listOf(-15.0, -14.9, -8.0, -3.0, -2.9, 2.9, 3.0, 7.9, 8.0, 14.9, 15.0).map { ExamAnalysis.shiftOf(it) })
+        assertEquals(listOf(0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6), listOf(-15.0, -14.9, -8.0, -3.0, -2.9, 2.9, 3.0, 7.9, 8.0, 14.9, 15.0).map { ExamAnalysis.shiftOf(it) })
     }
 
     @Test fun findings() {

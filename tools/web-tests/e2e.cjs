@@ -190,6 +190,8 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
     && await page.locator('.ea-section').count() === eaTitles.length
     && await page.locator('.doc-scroll[aria-label="成绩明细"] tbody tr').count() === students.length, '考试分析含各栏目与全员明细');
   check(await page.locator('.ea-section svg').count() >= 2 && await page.isVisible('text=难度系数 P（越大越容易）'), '考试分析含分布图、箱线图与试卷质量');
+  check(eaTitles.includes('达线与分层') && await page.isVisible('text=每位同学的位置') && await page.locator('.ea-range').count() >= 1
+    && await page.locator('svg[aria-label$="得分率分布点图"] circle').count() > 0, '考试分析含点图、达线与三段分层');
   await page.locator('.ea-section svg g.tap').nth(6).click();
   check(/人，占/.test(await page.locator('.ea-readout').first().textContent()), '点按分数段查看人数');
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '考试分析不会撑破手机页面');
