@@ -21,6 +21,7 @@ class SingleExamReportTest {
         assertEquals(2, r.tables[3].rows[9][2])
         assertEquals(1, r.tables[3].rows[10][2])
         assertEquals(listOf(1, 2, 2, 4, 5, null, null, null), r.tables.last().rows.map { it[4] })
+        assertEquals(-1, r.tables.last().rows[3][12])
         assertEquals(-3.0, r.tables.last().rows[5].last())
         assertEquals(2, r.tables[5].rows[4][1])
         assertEquals(10.0, r.tables[5].rows[5][3] as Double, 1e-8)

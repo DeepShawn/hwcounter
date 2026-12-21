@@ -59,7 +59,7 @@ struct SingleExamReport {
     }
 }
 
-private struct ExamSample {
+struct ExamSample {
     let exam: Exam
     let full: Double?
     let values: [Double]
@@ -153,17 +153,21 @@ extension SchoolClass {
         let k = max(1, Int((Double(n) * 0.27).rounded()))
         let top = n >= 4 ? cur.pct(avg(Array(v.suffix(k)))) : nil
         let bottom = n >= 4 ? cur.pct(avg(Array(v.prefix(k)))) : nil
+        let difficulty = cur.pct(mean).map { $0 >= 85 ? "偏易" : $0 >= 70 ? "适中" : $0 >= 55 ? "偏难" : "很难" }
+        let discrimination = diff(top, bottom).map { $0 >= 40 ? "很好" : $0 >= 30 ? "良好" : $0 >= 20 ? "一般" : "偏低" }
         add("成绩指标", ["指标", "数值", "说明"], [
             row("平均分", mean, "以 \(n) 份有效总分为分母"), row("平均得分率（%）", cur.pct(mean), "平均分 ÷ 满分"),
             row("最低分", v.first), row("最高分", v.last), row("极差", diff(v.last, v.first)), row("第 25 百分位（Q1）", q1),
             row("中位数（Q2）", q(v, 0.5)), row("第 75 百分位（Q3）", q3), row("四分位距", diff(q3, q1), "中间 50% 的分数跨度"),
             row("标准差", std, "总体标准差"), row("最高约 27% 平均得分率（%）", top), row("最低约 27% 平均得分率（%）", bottom),
-            row("高低分组得分率差（百分点）", diff(top, bottom), "至少 4 份有效成绩时计算")
+            row("高低分组得分率差（百分点）", diff(top, bottom), "至少 4 份有效成绩时计算"),
+            row("难度参考", difficulty, "根据本班平均得分率估计，受学生构成影响"),
+            row("区分度参考", discrimination, "依据高低分组得分率差，小样本仅供参考")
         ], "四分位数使用线性插值。有效成绩可包含超满分的加分成绩。")
-        let levels = [("低分（<40%）", 0.40), ("及格（≥60%）", 0.60), ("良好（≥75%）", 0.75), ("优秀（≥85%）", 0.85), ("满分及以上（≥100%）", 1.0)]
+        let levels = [("低分（<40%）", 40.0), ("及格（≥60%）", 60.0), ("良好（≥75%）", 75.0), ("优秀（≥85%）", 85.0), ("满分及以上（≥100%）", 100.0)]
         var thresholds = [Row]()
         for (i, level) in levels.enumerated() {
-            let cutoff = full.map { $0 * level.1 }
+            let cutoff = full.map { $0 * level.1 / 100 }
             let count = cutoff.map { line in v.filter { i == 0 ? $0 < line : $0 >= line }.count }
             thresholds.append(row(level.0, cutoff, count, count.flatMap { rate($0, n) }))
         }
@@ -171,7 +175,7 @@ extension SchoolClass {
         var bands = [Row]()
         if let full {
             for i in 0..<10 {
-                let lo = full * (Double(i) / 10), hi = full * (Double(i + 1) / 10)
+                let lo = full * Double(i) / 10, hi = full * Double(i + 1) / 10
                 let count = v.filter { $0 >= lo && ($0 < hi || (i == 9 && $0 == hi)) }.count
                 bands.append(row("\(i * 10)%–\((i + 1) * 10)%", "\(fmtNum(lo))–\(fmtNum(hi))", count, rate(count, n)))
             }
@@ -183,10 +187,10 @@ extension SchoolClass {
         for (label, members) in Dictionary(grouping: roster, by: group) {
             let a = members.compactMap { cur.exam.scores[$0.id] }.sorted()
             func count(_ mark: String) -> Int { members.filter { cur.marks[$0.id] == mark }.count }
-            func over(_ line: Double) -> Double? { full.flatMap { f in rate(a.filter { $0 >= f * line }.count, a.count) } }
+            func over(_ line: Double) -> Double? { full.flatMap { f in rate(a.filter { $0 >= f * line / 100 }.count, a.count) } }
             let m = avg(a), p = cur.pct(m)
             groups.append((p ?? -1, row(label, members.count, a.count, count("缺考"), count("未录入"), count("成绩异常"),
-                                        m, q(a, 0.5), p, diff(p, cur.pct(mean)), over(0.60), over(0.85))))
+                                        m, q(a, 0.5), p, diff(p, cur.pct(mean)), over(60), over(85))))
         }
         add("小组对比", ["小组", "名单人数", "有效成绩", "缺考", "未录入", "异常", "平均分", "中位数", "平均得分率（%）", "距全班平均（百分点）", "及格率（%）", "优秀率（%）"],
             groups.sorted { $0.0 > $1.0 }.map { $0.1 }, "各组采用当前分组，并以本组有效成绩为分母。")
@@ -200,13 +204,26 @@ extension SchoolClass {
             var reason: String?, gap: Double?
             if mark != "已录入" { reason = mark }
             else if let p, let full, let score {
-                if p < 40 { reason = "低于满分的 40%" }
-                else if p >= 55 && p < 60 { reason = "接近及格线"; gap = full * 0.60 - score }
-                else if p >= 80 && p < 85 { reason = "接近优秀线"; gap = full * 0.85 - score }
+                if p < 60 {
+                    reason = p < 40 ? "低于满分的 40%" : p < 55 ? "低于及格线" : "接近及格线"
+                    gap = full * 60 / 100 - score
+                }
+                else if p >= 80 && p < 85 { reason = "接近优秀线"; gap = full * 85 / 100 - score }
             }
-            if let reason { follow.append(row(s.name, s.no, group(s), reason, score, gap)) }
+            if let reason {
+                let action: String
+                switch reason {
+                case "缺考": action = "确认缺考原因与补考安排"
+                case "未录入", "成绩异常": action = "对照原卷核对登记"
+                case "低于满分的 40%": action = "单独核对基础题失分，安排分步练习"
+                case "低于及格线": action = "归类错题，复测基础题"
+                default: action = "按差距选取可追回分数的题目，订正后复测"
+                }
+                follow.append(row(s.name, s.no, group(s), reason, score, gap, action))
+            }
+            let rankChange = previous?.ranks[s.id].flatMap { old in cur.ranks[s.id].map { old - $0 } }
             details.append(row(s.name, s.no, group(s), mark, cur.ranks[s.id], score, p, diff(score, mean),
-                               previous?.ranks[s.id], prior, old, diff(p, old), rules.delta(cur.exam, s.id)))
+                               previous?.ranks[s.id], prior, old, diff(p, old), rankChange, rules.delta(cur.exam, s.id)))
         }
         var compare = [row("可比情况", subject.isEmpty ? "本场未设置科目" : "无更早且计入分析的同科考试")]
         if let previous {
@@ -215,13 +232,15 @@ extension SchoolClass {
                        row("各场有效成绩", n, previous.values.count), row("两场都有可比成绩", now.count),
                        row("同一批学生平均得分率（%）", avg(now), avg(before), avg(changes)),
                        row("同一批学生及格率（%）", pass(now), pass(before)),
+                       row("由不及格转为及格", now.indices.filter { before[$0] < 60 - 1e-9 && now[$0] >= 60 - 1e-9 }.count),
+                       row("由及格转为不及格", now.indices.filter { before[$0] >= 60 - 1e-9 && now[$0] < 60 - 1e-9 }.count),
                        row("得分率上升人数", changes.filter { $0 > 1e-9 }.count),
                        row("得分率持平人数", changes.filter { abs($0) <= 1e-9 }.count),
                        row("得分率下降人数", changes.filter { $0 < -1e-9 }.count)]
         }
         add("同科对比", ["项目", "本场／结果", "前一场", "变化（百分点）"], compare, "比较两场都有有效成绩的学生，按各场满分折算得分率。各场名次以该场全部有效成绩计算。")
-        add("关注与核对", ["姓名", "学号", "小组", "项目", "原始分", "距对应分数线"], follow, "接近分数线按低于该线 5 个百分点以内筛选。该表也列出需要核对的录入状态。")
-        add("学生明细", ["姓名", "学号", "小组", "状态", "名次", "原始分", "得分率（%）", "距平均分", "前场名次", "前场原始分", "前场得分率（%）", "较前场变化（百分点）", "考试积分"], details, "同分并列并跳过后续名次。考试积分按当前考试计分规则列示。")
+        add("关注与核对", ["姓名", "学号", "小组", "项目", "原始分", "距对应分数线", "跟进建议"], follow, "接近分数线按低于该线 5 个百分点以内筛选。该表也列出需要核对的录入状态。")
+        add("学生明细", ["姓名", "学号", "小组", "状态", "名次", "原始分", "得分率（%）", "距平均分", "前场名次", "前场原始分", "前场得分率（%）", "较前场变化（百分点）", "名次进退（正数上升）", "考试积分"], details, "同分并列并跳过后续名次。考试积分按当前考试计分规则列示。")
         let subtitle = [name, e.title, subject, day(e.date)].filter { !$0.isEmpty }.joined(separator: " · ")
         let file = "\(name.prefix(16))_\(e.title.prefix(28))_单场考试分析_\(day(e.date))"
         return SingleExamReport(subtitle: subtitle, fileStem: String(file.map { "\\/:*?\"<>|\n\r".contains($0) ? "_" : $0 }), tables: tables)

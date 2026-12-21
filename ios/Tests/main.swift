@@ -725,6 +725,7 @@ do {
     let r = c.singleExamReport(e, ExamRules())
     verify(r.tables.count == 8 && r.tables[3].rows.compactMap { $0[2].n }.reduce(0,+) == 5, "单场分析只取有效分，含零分和超满分")
     verify(r.tables[7].rows.compactMap { $0[4].n } == [1,2,2,4,5], "单场同分并列")
+    verify(r.tables[7].rows[3][12].n == -1, "单场报告名次进退")
     verify(r.tables[5].rows[4][1].n == 2 && abs((r.tables[5].rows[5][3].n ?? 0) - 10) < 1e-8, "同科配对得分率")
     verify(r.html.contains("&lt;单测&gt;") && Xlsx.build(r.sheets).count > 1000, "单场报告导出")
 }

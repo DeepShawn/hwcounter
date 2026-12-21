@@ -59,7 +59,7 @@ enum Xlsx {
                 body += "<row r=\"\(r + 1)\">"
                 for (c, cell) in cells.enumerated() {
                     let ref = col(c) + "\(r + 1)", st = cell.s == .normal ? "" : " s=\"\(cell.s.rawValue)\""
-                    if let n = cell.n { body += "<c r=\"\(ref)\"\(st)><v>\(n == n.rounded() ? String(Int(n)) : String(n))</v></c>" }
+                    if let n = cell.n { body += "<c r=\"\(ref)\"\(st)><v>\(Int(exactly: n).map { String($0) } ?? String(n))</v></c>" }
                     else if let v = cell.v, !v.isEmpty { body += "<c r=\"\(ref)\"\(st) t=\"inlineStr\"><is><t xml:space=\"preserve\">\(esc(v))</t></is></c>" }
                     else if !st.isEmpty { body += "<c r=\"\(ref)\"\(st)/>" }
                 }

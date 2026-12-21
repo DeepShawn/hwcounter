@@ -88,8 +88,8 @@ fun SchoolClass.singleExamReport(exam: Exam, rules: ExamRules): SingleExamReport
     val tailSize = (n * 0.27).roundToInt().coerceAtLeast(1)
     val top = current.pct(values.takeLast(tailSize).average()).takeIf { n >= 4 }
     val bottom = current.pct(values.take(tailSize).average()).takeIf { n >= 4 }
-    val pass = full?.times(0.60)
-    val excellent = full?.times(0.85)
+    val pass = full?.let { it * 60 / 100 }
+    val excellent = full?.let { it * 85 / 100 }
     val sameChange = 1e-9
 
     return SingleExamReport(name, exam, buildList {
@@ -115,18 +115,20 @@ fun SchoolClass.singleExamReport(exam: Exam, rules: ExamRules): SingleExamReport
             listOf("标准差", stats.std.takeIf { n > 0 }, "按有效成绩样本的总体标准差计算"),
             listOf("最高约 27% 平均得分率（%）", top), listOf("最低约 27% 平均得分率（%）", bottom),
             listOf("高低分组得分率差（百分点）", if (top != null && bottom != null) top - bottom else null, "至少 4 份有效成绩时计算"),
+            listOf("难度参考", scoredPct?.let { Analytics.difficultyText(it / 100) }, "根据本班平均得分率估计，受学生构成影响"),
+            listOf("区分度参考", if (top != null && bottom != null) Analytics.discriminationText((top - bottom) / 100) else null, "依据高低分组得分率差，小样本仅供参考"),
         ), "四分位数使用线性插值。有效成绩可包含超满分的加分成绩。"))
 
-        val thresholds = listOf("低分（<40%）" to 0.40, "及格（≥60%）" to 0.60, "良好（≥75%）" to 0.75, "优秀（≥85%）" to 0.85, "满分及以上（≥100%）" to 1.0)
+        val thresholds = listOf("低分（<40%）" to 40, "及格（≥60%）" to 60, "良好（≥75%）" to 75, "优秀（≥85%）" to 85, "满分及以上（≥100%）" to 100)
         add(SingleExamReport.Table("达标情况", listOf("指标", "分数线", "人数", "有效成绩占比（%）"), thresholds.mapIndexed { i, (label, ratio) ->
-            val cutoff = full?.times(ratio)
+            val cutoff = full?.let { it * ratio / 100 }
             val count = cutoff?.let { line -> values.count { if (i == 0) it < line else it >= line } }
             listOf(label, cutoff, count, count?.let { rateOf(it, n) })
         }, "及格、良好、优秀和满分率为累计比例。缺考、未录入及异常成绩不进入分母。"))
 
         val bands = full?.let { max ->
             (0 until 10).map { i ->
-                val lo = max * (i / 10.0); val hi = max * ((i + 1) / 10.0)
+                val lo = max * i / 10; val hi = max * (i + 1) / 10
                 val count = values.count { it >= lo && (it < hi || (i == 9 && it == hi)) }
                 listOf("${i * 10}%–${(i + 1) * 10}%", "${SingleExamReport.display(lo)}–${SingleExamReport.display(hi)}", count, rateOf(count, n))
             } + listOf(listOf(">100%", ">${SingleExamReport.display(max)}", values.count { it > max }, rateOf(values.count { it > max }, n)))
@@ -158,6 +160,8 @@ fun SchoolClass.singleExamReport(exam: Exam, rules: ExamRules): SingleExamReport
                 listOf("各场有效成绩", n, prev.stats.count), listOf("两场都有可比成绩", pairs.size),
                 listOf("同一批学生平均得分率（%）", now.average().takeIf { pairs.isNotEmpty() }, before.average().takeIf { pairs.isNotEmpty() }, change.average().takeIf { pairs.isNotEmpty() }),
                 listOf("同一批学生及格率（%）", rateOf(now.count { it >= 60 - sameChange }, pairs.size), rateOf(before.count { it >= 60 - sameChange }, pairs.size)),
+                listOf("由不及格转为及格", pairs.count { (a, b) -> a < 60 - sameChange && b >= 60 - sameChange }),
+                listOf("由及格转为不及格", pairs.count { (a, b) -> a >= 60 - sameChange && b < 60 - sameChange }),
                 listOf("得分率上升人数", change.count { it > sameChange }), listOf("得分率持平人数", change.count { abs(it) <= sameChange }),
                 listOf("得分率下降人数", change.count { it < -sameChange }),
             )
@@ -171,28 +175,37 @@ fun SchoolClass.singleExamReport(exam: Exam, rules: ExamRules): SingleExamReport
             val label = when {
                 row.mark != ExamMark.SCORED -> row.mark.label
                 ratio != null && ratio < 40 -> "低于满分的 40%"
-                ratio != null && ratio >= 55 && ratio < 60 -> "接近及格线"
+                ratio != null && ratio < 55 -> "低于及格线"
+                ratio != null && ratio < 60 -> "接近及格线"
                 ratio != null && ratio >= 80 && ratio < 85 -> "接近优秀线"
                 else -> return@mapNotNull null
             }
             val gap = when (label) {
-                "接近及格线" -> row.score?.let { pass?.minus(it) }
+                "低于满分的 40%", "低于及格线", "接近及格线" -> row.score?.let { pass?.minus(it) }
                 "接近优秀线" -> row.score?.let { excellent?.minus(it) }
                 else -> null
             }
-            listOf(row.student.name, row.student.no, groupName(row.student), label, row.score, gap)
+            val action = when (label) {
+                "缺考" -> "确认缺考原因与补考安排"
+                "未录入", "成绩异常" -> "对照原卷核对登记"
+                "低于满分的 40%" -> "单独核对基础题失分，安排分步练习"
+                "低于及格线" -> "归类错题，复测基础题"
+                else -> "按差距选取可追回分数的题目，订正后复测"
+            }
+            listOf(row.student.name, row.student.no, groupName(row.student), label, row.score, gap, action)
         }
-        add(SingleExamReport.Table("关注与核对", listOf("姓名", "学号", "小组", "项目", "原始分", "距对应分数线"), followUp,
+        add(SingleExamReport.Table("关注与核对", listOf("姓名", "学号", "小组", "项目", "原始分", "距对应分数线", "跟进建议"), followUp,
             "接近分数线按低于该线 5 个百分点以内筛选。该表也列出需要核对的录入状态。"))
 
-        add(SingleExamReport.Table("学生明细", listOf("姓名", "学号", "小组", "状态", "名次", "原始分", "得分率（%）", "距平均分", "前场名次", "前场原始分", "前场得分率（%）", "较前场变化（百分点）", "考试积分"), ordered.map { row ->
+        add(SingleExamReport.Table("学生明细", listOf("姓名", "学号", "小组", "状态", "名次", "原始分", "得分率（%）", "距平均分", "前场名次", "前场原始分", "前场得分率（%）", "较前场变化（百分点）", "名次进退（正数上升）", "考试积分"), ordered.map { row ->
             val id = row.student.id
             val priorScore = prev?.scoredExam?.scores?.get(id)
             val ratio = current.pct(row.score); val priorPct = prev?.pct(priorScore)
             val delta = rules.deltaFor(current.scoredExam, id).takeIf(Double::isFinite)
             listOf(row.student.name, row.student.no, groupName(row.student), row.mark.label, current.ranks[id], row.score, ratio,
                 if (row.score != null && average != null) row.score - average else null, prev?.ranks?.get(id), priorScore, priorPct,
-                if (ratio != null && priorPct != null) ratio - priorPct else null, delta)
+                if (ratio != null && priorPct != null) ratio - priorPct else null,
+                prev?.ranks?.get(id)?.let { old -> current.ranks[id]?.let { old - it } }, delta)
         }, "同分并列并跳过后续名次。考试积分按当前考试计分规则列示。"))
     })
 }
