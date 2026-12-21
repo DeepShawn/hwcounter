@@ -1,7 +1,7 @@
 // 离线缓存：静态资源网络优先；云端接口不缓存
-const CACHE = 'hwcounter-v17';
+const CACHE = 'hwcounter-v18';
 const ASSETS = ['./', './index.html', './style.css', './themes.css', './shell.css', './home.css', './vendor/tessera/liquid.css', './manifest.webmanifest', './js/viewer.js', './js/gestures.js', './js/trade.js', './js/store.js', './js/ops.js', './js/editui.js', './js/statspage.js', './js/analytics.js', './js/stockworker.js', './js/stockpage.js', './js/icons.js', './js/reportexport.js', './js/xlsx.js', './js/model.js', './js/cloud.js',
-  './js/backups.js', './js/documents.js', './js/drafts.js', './js/examanalysis.js', './js/examanalysisview.js', './js/imports.js', './js/importview.js', './js/ocr.js', './js/outputs.js', './js/preferences.js', './js/register.js', './js/reportview.js', './js/scan.js', './js/scorebook.js', './js/seating.js', './js/settlement.js', './js/stats.js', './js/voice.js', './vendor/jsqr.js', './vendor/qrcode.js', './vendor/pinyin-pro.mjs',
+  './js/backups.js', './js/documents.js', './js/drafts.js', './js/examanalysis.js', './js/examanalysisview.js', './js/statscharts.js', './js/imports.js', './js/importview.js', './js/ocr.js', './js/outputs.js', './js/preferences.js', './js/register.js', './js/reportview.js', './js/scan.js', './js/scorebook.js', './js/seating.js', './js/settlement.js', './js/stats.js', './js/voice.js', './vendor/jsqr.js', './vendor/qrcode.js', './vendor/pinyin-pro.mjs',
   './native.css', './js/native.js', './vendor/liquidui/controls.js', './vendor/liquidui/style.css',
   './vendor/preact.module.js', './vendor/hooks.module.js', './vendor/htm.module.js', './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting())); });

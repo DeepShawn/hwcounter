@@ -628,3 +628,15 @@ main:has(.ed-selbar) { padding-bottom: calc(200px + env(safe-area-inset-bottom))
 .ea-xlabels span { flex: 1; min-width: 0; text-align: center; font-size: 10.5px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ea-xlabels span.on { color: var(--fg); font-weight: 600; }
 @media (max-width: 520px) { .ea-kpis { grid-template-columns: repeat(2, 1fr); } }
+/* 统计页图表 */
+.st-div { display: grid; gap: 6px; }
+.st-div-row { display: grid; grid-template-columns: 64px 1fr 52px; align-items: center; gap: 8px; font-size: 13px; }
+.st-div-row.tap { cursor: pointer; }
+.st-div-row span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.st-div-row i { display: grid; grid-template-columns: 1fr 1fr; height: 16px; }
+.st-div-row em { display: flex; height: 100%; }
+.st-div-row em.neg { justify-content: flex-end; border-right: 1px solid color-mix(in srgb, var(--fg) 30%, transparent); }
+.st-div-row u { display: block; height: 100%; }
+.st-div-row em.neg u { background: #e5384d; border-radius: 4px 0 0 4px; }
+.st-div-row em.pos u { background: #169b68; border-radius: 0 4px 4px 0; }
+.st-div-row b { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }

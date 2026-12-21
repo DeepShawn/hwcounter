@@ -25,6 +25,7 @@ import { Icon as LIcon } from './icons.js';
 import { StockDetail, GroupStockDetail } from './stockpage.js';
 import { examSample } from './examanalysis.js';
 import { ExamAnalysisPage } from './examanalysisview.js';
+import { GradeMix } from './statscharts.js';
 import { plagiarismReport, previousExam } from './analytics.js';
 import { NativeMaterial, NativeAction, NativeControl, useNativeControls } from './native.js';
 
@@ -741,7 +742,7 @@ function GradingView({ c, id, back, open, ed }) {
       <${Tile} label="不足60%" value=${pct(g.lowRate)} color=${g.lowRate > 0 ? '#e5384d' : null} />
     </div>
     <div class="meta">已评 ${g.count} 人${g.ungraded ? ` · 未评 ${g.ungraded} 人` : ''}${g.leave ? ` · 请假 ${g.leave} 人不计` : ''} · 标准差 ${fmtNum(g.std)}</div>
-    ${g.count > 0 && html`<${Group} title="完成度分布（每 10% 一档）"><div class="an-pad"><${Histogram} bins=${g.bins.slice(first).map(([l, n]) => [l.split('–')[0], n])} /></div></${Group}>`}
+    ${g.count > 0 && html`<${Group} title="完成度构成与分布"><div class="an-pad"><${GradeMix} st=${g} /><div class="ea-sub">每 10% 一档</div><${Histogram} bins=${g.bins.slice(first).map(([l, n]) => [l.split('–')[0], n])} /></div></${Group}>`}
     <${Group} title=${`完成度 · ${rows.length} 人`}>${rows.length ? rows.map((s) => { const x = gradeOf(a, s.id); return html`<${Cell} key=${s.id}
       left=${html`<${Avatar} name=${s.name} size=${34} />`} title=${s.name} sub=${`${s.no} · ${STATUS[a.statuses?.[s.id] || 'NONE'].label}`}
       right=${html`<b style=${col(x) ? { color: col(x) } : null}>${gradeText(x)}</b>`} onClick=${() => open({ view: 'student', id: s.id })} />`; }) : html`<div class="cell"><span class="cell-sub">${ed ? '还没有评分：切到“录入完成度”给同学打分' : '还没有评分'}</span></div>`}</${Group}>
