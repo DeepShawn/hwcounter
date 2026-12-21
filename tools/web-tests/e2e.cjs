@@ -328,7 +328,8 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   const nativeDark = page.locator('.lg-segmented').getByRole('radio', { name: '深色' });
   const followSystem = page.locator('.lg-segmented').getByRole('radio', { name: '跟随系统' });
   const nativeMotion = page.locator('.lg-switch').and(page.getByRole('switch', { name: '界面动效' }));
-  await nativeSettings.waitFor();
+  // 官方组件分别挂载到独立的 React root，导航出现时开关可能还未绘制。
+  await Promise.all([nativeSettings.waitFor(), followSystem.waitFor(), nativeMotion.waitFor()]);
   check(await native.getAttribute('aria-pressed') === 'true' && await followSystem.isVisible() && await nativeMotion.isVisible(), '原生 LiquidUI 展示官方 TabBar、SegmentedControl 和 Switch');
   const normalViewport = page.viewportSize();
   await page.setViewportSize({ ...normalViewport, width: 320 });

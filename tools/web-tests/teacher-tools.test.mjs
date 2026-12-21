@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { examColumns } from '../../web/js/imports.js';
+import { hashData } from '../../web/js/cloud.js';
 import { makeDraft, applyDraft } from '../../web/js/stats.js';
 import { deleteStudent, importRoster } from '../../web/js/ops.js';
 import { normalizeData } from '../../web/js/model.js';
@@ -45,4 +46,13 @@ test('二维码和条纹识别，本机默认不用 AI，非安全服务地址�
   assert.deepEqual(seamPeaks([250,250,20,250,250,250,10,250,250]),[2,6]);
   assert.ok(!scanPrefs().enabled);
   await assert.rejects(aiRequest({baseUrl:'http://example.invalid'},'models'),/HTTPS/);
+});
+
+test('首次上传和重开后的数据比较一致，后续实质改动仍可识别', async () => {
+  const draft = makeDraft(base.classes[0],null,{title:'定时草稿',statuses:{s0:'SUBMITTED'}});
+  const saved = applyDraft(base,draft);
+  const reloaded = normalizeData(JSON.parse(JSON.stringify(saved)));
+  assert.equal(await hashData(saved),await hashData(reloaded));
+  reloaded.classes[0].assignments.at(-1).statuses.s0 = 'MISSING';
+  assert.notEqual(await hashData(saved),await hashData(reloaded));
 });

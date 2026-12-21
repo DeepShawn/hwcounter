@@ -1,3 +1,5 @@
+import { normalizeData } from './model.js';
+
 // Supabase 云同步（与安卓版同一个项目、同一套表和冲突规则）
 export const CLOUD = { url: 'https://beasxxexggnjcocdbtdl.supabase.co', key: 'sb_publishable_85hufMmFQvmLQt2Rz1Hcrw_S4t7BjAO' };
 /** 凭邀请码注册的普通用户：用户名映射成这个域名下的内部邮箱（与 Edge Function hw-register、安卓一致） */
@@ -175,7 +177,9 @@ export const strip = (d) => ({ ...d, settings: { ...d.settings, ai: { ...d.setti
 export const withLocalKey = (remote, local) => ({ ...remote, settings: { ...remote.settings, ai: { ...(remote.settings?.ai || {}), apiKey: local.settings.ai.apiKey } } });
 
 export async function hashData(d) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(strip(d))));
+  // 以重新打开网页时的字段顺序和默认值比较，避免仅因补齐缺省字段重复上传。
+  const canonical = strip(normalizeData(d));
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(canonical)));
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
 }
 
