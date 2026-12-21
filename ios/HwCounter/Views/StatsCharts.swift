@@ -99,7 +99,7 @@ private let gradeLabels = ["全部完成", "80–100%", "60–80%", "不足 60%"
 
 extension GradeStat {
     /// 完成度构成（0–100）：全部完成、80–100%、60–80%、不足 60%
-    var mix: [Double] { [fullRate, highRate - fullRate, passRate - highRate, lowRate].map { max(0, $0 * 100) } }
+    var mix: [Double] { [fullRate, highRate - fullRate, passRate - highRate, lowRate].map { Swift.max(0, $0 * 100) } }
 }
 
 /// 单次作业的完成度构成条
