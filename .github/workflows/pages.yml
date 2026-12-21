@@ -24,8 +24,8 @@ jobs:
         with:
           node-version: 22
 
-      - name: Test scores, review, voice parser, seating and stats
-        run: node --test tools/web-tests/scores.test.mjs tools/web-tests/credit.test.mjs tools/web-tests/recharge.test.mjs tools/web-tests/gap.test.mjs tools/web-tests/plagiarism.test.mjs tools/web-tests/review.test.mjs tools/web-tests/leader.test.mjs tools/web-tests/leader-penalty.test.mjs tools/web-tests/grouprank.test.mjs tools/web-tests/analytics.test.mjs tools/web-tests/skipanalysis.test.mjs tools/web-tests/grading.test.mjs && node tools/web-tests/voice.test.mjs && node tools/web-tests/seating.test.mjs && node tools/web-tests/stats.test.mjs
+      - name: Run all Web unit tests
+        run: node --test tools/web-tests/*.test.mjs
 
       - name: End-to-end test (Chromium, mocked Supabase)
         run: |
@@ -34,7 +34,7 @@ jobs:
           PW=$PWD/node_modules/playwright OUT=$RUNNER_TEMP/e2e node tools/web-tests/e2e.cjs
 
       - name: Stamp build version
-        run: sed -i "s/hwcounter-v1/hwcounter-${GITHUB_SHA::7}/" web/sw.js
+        run: sed -i -E "s/hwcounter-v[0-9]+/hwcounter-${GITHUB_SHA::7}/" web/sw.js
 
       - name: Publish to gh-pages branch
         uses: peaceiris/actions-gh-pages@v4
