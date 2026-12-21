@@ -106,6 +106,11 @@ struct ExamDetailView: View {
                         stat("缺考", "\(e.absent.count)")
                     }
                 } footer: { Text("\(fmtDate(Date(timeIntervalSince1970: Double(e.date) / 1000)))\(e.subject.isEmpty ? "" : " · \(e.subject)") · 满分 \(fmtNum(e.fullScore))\(e.note.isEmpty ? "" : " · \(e.note)")\(e.skipAnalysis ? " · 不计入分析" : "")") }
+                Section {
+                    NavigationLink { SingleExamReportView(examId: e.id) } label: {
+                        Label("单场分析报告", systemImage: "chart.bar.doc.horizontal")
+                    }
+                }
                 if !store.readOnly {
                     AppSegmented("考试视图", selection: $mode, options: [(0, "成绩排名"), (1, "录入成绩")])
                 }
