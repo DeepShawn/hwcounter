@@ -196,7 +196,9 @@ private struct StatisticsView: View {
     @EnvironmentObject var store: Store
     var body: some View {
         AppList {
+            if let c = store.data.currentClass, !c.assignments.isEmpty { Section("作业概况") { HomeworkOverviewChart(c: c) } }
             if let r = store.data.currentClass?.gradeReport() { GradeReportSection(report: r) }
+            if let c = store.data.currentClass, c.analysisExams.contains(where: { !$0.scores.isEmpty }) { Section("考试走势") { ExamOverviewCharts(c: c) } }
             Section("作业分析") {
                 NavigationLink { HeatmapView() } label: { Label("提交热力图", systemImage: "square.grid.3x3.fill") }
                 NavigationLink { PlagiarismView() } label: { Label("抄袭关系", systemImage: "arrow.triangle.branch") }

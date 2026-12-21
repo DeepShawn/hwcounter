@@ -36,7 +36,7 @@ struct GradingView: View {
                 }
                 if g.count > 0 {
                     let first = max(0, (g.bins.firstIndex { $0.1 > 0 } ?? 0) - 1)
-                    Section("完成度分布（每 10% 一档）") { GradeBars(bins: Array(g.bins[first...])) }
+                    Section("完成度构成与分布") { GradeMixStrip(st: g); GradeBars(bins: Array(g.bins[first...])) }
                 }
                 if !store.readOnly {
                     AppSegmented("评分视图", selection: $mode, options: [(0, "完成度统计"), (1, "录入完成度")])
@@ -152,6 +152,7 @@ struct GradeReportSection: View {
     let report: GradeReport
     var body: some View {
         Section {
+            GradeReportCharts(report: report)
             ForEach(Array(report.assignments.suffix(8).reversed().enumerated()), id: \.offset) { _, x in
                 HStack {
                     Text(x.0.title).lineLimit(1)
