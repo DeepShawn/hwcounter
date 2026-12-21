@@ -153,8 +153,8 @@ extension SchoolClass {
         let k = max(1, Int((Double(n) * 0.27).rounded()))
         let top = n >= 4 ? cur.pct(avg(Array(v.suffix(k)))) : nil
         let bottom = n >= 4 ? cur.pct(avg(Array(v.prefix(k)))) : nil
-        let difficulty = cur.pct(mean).map { $0 >= 85 ? "偏易" : $0 >= 70 ? "适中" : $0 >= 55 ? "偏难" : "很难" }
-        let discrimination = diff(top, bottom).map { $0 >= 40 ? "很好" : $0 >= 30 ? "良好" : $0 >= 20 ? "一般" : "偏低" }
+        let difficulty = cur.pct(mean).map { $0 >= 85 - 1e-9 ? "偏易" : $0 >= 70 - 1e-9 ? "适中" : $0 >= 55 - 1e-9 ? "偏难" : "很难" }
+        let discrimination = diff(top, bottom).map { $0 >= 40 - 1e-9 ? "很好" : $0 >= 30 - 1e-9 ? "良好" : $0 >= 20 - 1e-9 ? "一般" : "偏低" }
         add("成绩指标", ["指标", "数值", "说明"], [
             row("平均分", mean, "以 \(n) 份有效总分为分母"), row("平均得分率（%）", cur.pct(mean), "平均分 ÷ 满分"),
             row("最低分", v.first), row("最高分", v.last), row("极差", diff(v.last, v.first)), row("第 25 百分位（Q1）", q1),

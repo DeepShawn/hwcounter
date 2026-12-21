@@ -115,8 +115,8 @@ fun SchoolClass.singleExamReport(exam: Exam, rules: ExamRules): SingleExamReport
             listOf("标准差", stats.std.takeIf { n > 0 }, "按有效成绩样本的总体标准差计算"),
             listOf("最高约 27% 平均得分率（%）", top), listOf("最低约 27% 平均得分率（%）", bottom),
             listOf("高低分组得分率差（百分点）", if (top != null && bottom != null) top - bottom else null, "至少 4 份有效成绩时计算"),
-            listOf("难度参考", scoredPct?.let { Analytics.difficultyText(it / 100) }, "根据本班平均得分率估计，受学生构成影响"),
-            listOf("区分度参考", if (top != null && bottom != null) Analytics.discriminationText((top - bottom) / 100) else null, "依据高低分组得分率差，小样本仅供参考"),
+            listOf("难度参考", scoredPct?.let { Analytics.difficultyText((it + sameChange) / 100) }, "根据本班平均得分率估计，受学生构成影响"),
+            listOf("区分度参考", if (top != null && bottom != null) Analytics.discriminationText((top - bottom + sameChange) / 100) else null, "依据高低分组得分率差，小样本仅供参考"),
         ), "四分位数使用线性插值。有效成绩可包含超满分的加分成绩。"))
 
         val thresholds = listOf("低分（<40%）" to 40, "及格（≥60%）" to 60, "良好（≥75%）" to 75, "优秀（≥85%）" to 85, "满分及以上（≥100%）" to 100)
