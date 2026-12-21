@@ -188,8 +188,9 @@ fun GradingScreen(vm: AppViewModel, data: AppData, assignmentId: String) {
             }
         }
         if (st.count > 0) item(key = "dist") {
-            SmallTitle("完成度分布（每 10% 一档）")
+            SmallTitle("完成度构成与分布")
             HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
+                com.deepshawn.hwcounter.ui.examanalysis.GradeMixBar(st, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
                 val first = (st.bins.indexOfFirst { it.second > 0 } - 1).coerceAtLeast(0)
                 Histogram(st.bins.drop(first).map { (l, n) -> l.substringBefore("–") to n }, Modifier.padding(16.dp))
             }
@@ -286,6 +287,8 @@ fun GradeReportCard(r: GradeReport, onOpenAssignment: (String) -> Unit, onOpenSt
     HCard(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("${r.assignments.size} 次评分作业 · 平均完成度 ${gradeText(r.avg)}", fontWeight = FontWeight.SemiBold)
+            Box(Modifier.padding(vertical = 6.dp)) { com.deepshawn.hwcounter.ui.examanalysis.GradeReportCharts(r, onOpenAssignment) }
+            Text("最近的评分作业", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             r.assignments.takeLast(8).reversed().forEach { (a, st) ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).controlClick { onOpenAssignment(a.id) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(a.title, Modifier.weight(1f), fontSize = 14.sp, maxLines = 1)

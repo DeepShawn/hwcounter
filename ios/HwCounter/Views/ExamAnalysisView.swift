@@ -16,7 +16,8 @@ struct ExamAnalysisView: View {
                     Section("总览") { OverviewBlock(a: a) }
                     Section("主要发现") { FindingsBlock(items: a.findings) }
                     if a.summary.count > 0 {
-                        Section("成绩分布") { DistributionBlock(a: a) }
+                        Section("成绩分布") { DistributionBlock(a: a); StripBlock(a: a) }
+                        if !a.lines.isEmpty { Section("达线与分层") { LinesBlock(a: a) } }
                         Section("试卷质量") { QualityBlock(a: a) }
                     }
                     Section("与上一场同科考试比较") {
@@ -313,6 +314,7 @@ private struct QualityBlock: View {
 private struct Scatter: View {
     struct P { let x, y: Double; let name: String }
     let points: [P], xLabel: String, yLabel: String, diagonal: Bool
+    var fit: (Double, Double)? = nil
     var body: some View {
         let lo = min(90, max(0, (min(points.map(\.x).min() ?? 0, points.map(\.y).min() ?? 0) / 10).rounded(.down) * 10))
         let hi = max(100, points.map(\.x).max() ?? 100, points.map(\.y).max() ?? 100)
@@ -320,6 +322,10 @@ private struct Scatter: View {
             if diagonal {
                 LineMark(x: .value(xLabel, lo), y: .value(yLabel, lo), series: .value("参考", "y=x")).foregroundStyle(.secondary).lineStyle(StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
                 LineMark(x: .value(xLabel, hi), y: .value(yLabel, hi), series: .value("参考", "y=x")).foregroundStyle(.secondary).lineStyle(StrokeStyle(lineWidth: 1.2, dash: [5, 4]))
+            }
+            if let fit, let x0 = points.map(\.x).min(), let x1 = points.map(\.x).max(), x1 > x0 {
+                LineMark(x: .value(xLabel, x0), y: .value(yLabel, min(hi, max(lo, fit.0 + fit.1 * x0))), series: .value("参考", "趋势")).foregroundStyle(EA.warn).lineStyle(StrokeStyle(lineWidth: 2))
+                LineMark(x: .value(xLabel, x1), y: .value(yLabel, min(hi, max(lo, fit.0 + fit.1 * x1))), series: .value("参考", "趋势")).foregroundStyle(EA.warn).lineStyle(StrokeStyle(lineWidth: 2))
             }
             if lo < 60 { RuleMark(y: .value("及格", 60.0)).foregroundStyle(EA.warn.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 4])) }
             ForEach(Array(points.enumerated()), id: \.offset) { _, p in
@@ -350,7 +356,9 @@ private struct CompareBlock: View {
             }
             StackBar(parts: [(c.up, EA.good), (c.flat, EA.gray), (c.down, EA.bad)], height: 10)
             Legend(items: [(EA.good, "进步 \(c.up)"), (EA.gray, "持平 \(c.flat)"), (EA.bad, "退步 \(c.down)")])
-            Note("变化在 ±3 个百分点以内算持平。散点图中每个点是一位同学，虚线上方为提高，下方为下降。")
+            Note("变化在 ±3 个百分点以内算持平。")
+            ShiftChart(c: c)
+            Note("散点图中每个点是一位同学，虚线上方为提高，下方为下降。")
             Scatter(points: c.moves.map { Scatter.P(x: $0.before, y: $0.now, name: "\($0.student.name)：\(EA.pct($0.before)) → \(EA.pct($0.now))") },
                     xLabel: "上一场得分率", yLabel: "本场得分率", diagonal: true)
             MatrixView(c: c)
@@ -411,6 +419,18 @@ private struct TrendBlock: View {
             .chartXAxis { AxisMarks(values: Array(trend.indices)) { v in AxisGridLine(); AxisValueLabel { Text(trend[v.as(Int.self) ?? 0].exam.title).font(.caption2) } } }
             .frame(height: 200)
             Legend(items: [(Color.accentColor, "平均得分率"), (EA.good, "及格率（虚线）"), (EA.warn, "60% 线")])
+            Text("历次成绩构成").font(.subheadline).foregroundStyle(.secondary).padding(.top, 6)
+            Chart {
+                ForEach(Array(trend.enumerated()), id: \.offset) { i, t in
+                    BarMark(x: .value("考试", "\(i + 1). \(t.exam.title)"), y: .value("占比", t.excellentRate)).foregroundStyle(by: .value("档位", "优秀"))
+                    BarMark(x: .value("考试", "\(i + 1). \(t.exam.title)"), y: .value("占比", t.passRate - t.excellentRate)).foregroundStyle(by: .value("档位", "及格未优秀"))
+                    BarMark(x: .value("考试", "\(i + 1). \(t.exam.title)"), y: .value("占比", 100 - t.passRate)).foregroundStyle(by: .value("档位", "不及格"))
+                }
+            }
+            .chartForegroundStyleScale(["优秀": EA.good, "及格未优秀": EA.teal, "不及格": EA.warn])
+            .chartYScale(domain: 0.0...100.0)
+            .chartXAxis { AxisMarks { v in AxisValueLabel { Text(v.as(String.self) ?? "").font(.caption2) } } }
+            .frame(height: 160)
             ForEach(Array(trend.enumerated().reversed()), id: \.offset) { _, t in
                 HStack {
                     Text(t.exam.title).fontWeight(t.current ? .semibold : .regular)
@@ -439,6 +459,22 @@ private struct GroupBlock: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
+            let banded = a.groups.filter { $0.bands.reduce(0, +) > 0 }
+            if !banded.isEmpty {
+                Text("各组分档构成").font(.subheadline).foregroundStyle(.secondary).padding(.top, 6)
+                ForEach(Array(banded.enumerated()), id: \.offset) { _, g in
+                    HStack(spacing: 8) {
+                        Text(g.name).font(.subheadline).frame(width: 84, alignment: .leading).lineLimit(1)
+                        StackBar(parts: g.bands.enumerated().map { ($0.element, EA.bands[$0.offset]) }, height: 14)
+                        Text("\(g.bands.reduce(0, +))人").font(.caption).foregroundStyle(.secondary).frame(minWidth: 40, alignment: .trailing)
+                    }
+                }
+                Legend(items: ExamAnalysis.bandLabels.enumerated().map { (EA.bands[$0.offset], $0.element) })
+                Text("各组得分率范围").font(.subheadline).foregroundStyle(.secondary).padding(.top, 6)
+                ForEach(Array(a.groups.filter { $0.pct != nil && $0.minPct != nil }.enumerated()), id: \.offset) { _, g in
+                    RangeRow(label: g.name, lo: g.minPct!, avg: g.pct!, hi: g.maxPct!, color: EA.forPct(g.pct!), trailing: "\(EA.pct(g.minPct))–\(EA.pct(g.maxPct))", marker: a.summary.pct)
+                }
+            }
             if a.genders.count == 2 {
                 Text("男女生").font(.subheadline).foregroundStyle(.secondary).padding(.top, 6)
                 ForEach(Array(a.genders.enumerated()), id: \.offset) { _, g in
@@ -461,7 +497,8 @@ private struct HomeworkBlock: View {
             }
             Note("条长为该组同学本场平均得分率。")
             Scatter(points: h.points.map { Scatter.P(x: $0.rate, y: $0.pct, name: "\($0.student.name)：作业 \(EA.pct($0.rate))，本场 \(EA.pct($0.pct))") },
-                    xLabel: "作业完成率", yLabel: "本场得分率", diagonal: false)
+                    xLabel: "作业完成率", yLabel: "本场得分率", diagonal: false, fit: (h.slope != nil && h.intercept != nil) ? (h.intercept!, h.slope!) : nil)
+            if let k = h.slope { Note("橙线为趋势线：完成率每高 10 个百分点，得分率平均\(k >= 0 ? "高" : "低") \(EA.num(abs(k) * 10)) 个百分点。") }
         }
         .padding(.vertical, 6)
     }
@@ -527,5 +564,113 @@ private struct TableBlock: View {
             .font(.subheadline).monospacedDigit()
         }
         Note("标准分 = (分数 − 平均分) ÷ 标准差，0 为全班平均。较上次为得分率变化的百分点。")
+    }
+}
+
+// MARK: - 扩展图表
+
+/// 每位同学的位置：相近得分率向上叠放
+private struct StripBlock: View {
+    let a: ExamAnalysis
+    private struct Dot: Identifiable { let id: String; let name: String; let pct: Double; let col: Int; let level: Int }
+    var body: some View {
+        let rows = a.students.filter { $0.pct != nil }
+        let top = max(100, rows.map { $0.pct! }.max() ?? 100)
+        let cols = 40
+        let dots: [Dot] = {
+            var used = [Int: Int](), out = [Dot]()
+            for r in rows {
+                let c = Int((r.pct! / top * Double(cols - 1)).rounded())
+                let l = used[c, default: 0]; used[c] = l + 1
+                out.append(Dot(id: r.student.id, name: r.student.name, pct: r.pct!, col: c, level: l))
+            }
+            return out
+        }()
+        let stacks = max(1, (dots.map(\.level).max() ?? 0) + 1)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("每位同学的位置").font(.subheadline).foregroundStyle(.secondary)
+            Chart {
+                RuleMark(x: .value("及格线", 60.0)).foregroundStyle(EA.warn.opacity(0.6))
+                RuleMark(x: .value("优秀线", 85.0)).foregroundStyle(EA.good.opacity(0.6))
+                if let p = a.summary.pct { RuleMark(x: .value("平均", p)).foregroundStyle(.secondary).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4])) }
+                ForEach(dots) { d in
+                    PointMark(x: .value("得分率", (Double(d.col) + 0.5) / Double(cols) * top), y: .value("叠放", Double(d.level) + 0.5))
+                        .foregroundStyle(EA.bands[ExamAnalysis.bandOf(d.pct)])
+                        .symbolSize(70)
+                        .accessibilityLabel("\(d.name) \(EA.pct(d.pct))")
+                }
+            }
+            .chartXScale(domain: 0.0...top)
+            .chartYScale(domain: 0.0...Double(stacks))
+            .chartYAxis(.hidden)
+            .frame(height: CGFloat(stacks) * 12 + 36)
+            Note("每个点是一位同学，颜色对应分档；竖线为及格线、优秀线，虚线为平均。")
+        }
+        .padding(.vertical, 6)
+    }
+}
+
+private struct RangeRow: View {
+    let label: String, lo: Double, avg: Double, hi: Double, color: Color, trailing: String
+    var marker: Double? = nil
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(label).font(.subheadline).frame(width: 84, alignment: .leading).lineLimit(1)
+            GeometryReader { g in
+                let top = max(100, hi)
+                let x: (Double) -> CGFloat = { g.size.width * CGFloat(min(1, max(0, $0 / top))) }
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.secondary.opacity(0.15)).frame(height: 8)
+                    Capsule().fill(color.opacity(0.35)).frame(width: max(8, x(hi) - x(lo)), height: 8).offset(x: x(lo))
+                    if let marker { Rectangle().fill(Color.primary).frame(width: 1.5, height: 16).offset(x: x(marker)) }
+                    Circle().fill(color).frame(width: 10, height: 10).overlay(Circle().stroke(Color(.systemBackground), lineWidth: 2)).offset(x: x(avg) - 5)
+                }
+                .frame(height: 16)
+            }
+            .frame(height: 16)
+            Text(trailing).font(.caption).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 80, alignment: .trailing)
+        }
+    }
+}
+
+private struct LinesBlock: View {
+    let a: ExamAnalysis
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("达线人数").font(.subheadline).foregroundStyle(.secondary)
+            ForEach(Array(a.lines.enumerated()), id: \.offset) { _, l in
+                PctBar(label: "≥\(l.pct)%", value: l.rate ?? 0, color: EA.forPct(Double(l.pct)), trailing: "\(l.count) 人 · \(EA.pct(l.rate))")
+            }
+            Note("条长为达到该得分率（含）的人数占比" + (a.full.map { "；及格线 \(EA.num($0 * 0.6)) 分，优秀线 \(EA.num($0 * 0.85)) 分" } ?? "") + "。")
+            let tiers = a.tiers.filter { $0.avgPct != nil }
+            if !tiers.isEmpty {
+                Text("前、中、后三段").font(.subheadline).foregroundStyle(.secondary).padding(.top, 6)
+                ForEach(Array(tiers.enumerated()), id: \.offset) { i, t in
+                    RangeRow(label: t.label, lo: t.minPct!, avg: t.avgPct!, hi: t.maxPct!, color: [EA.good, EA.blue, EA.warn][i % 3],
+                             trailing: "平均 \(EA.pct(t.avgPct)) · \(t.count)人", marker: a.summary.pct)
+                }
+                Note("浅色条为该段最低到最高得分率，圆点为平均，竖线为全班平均。")
+            }
+        }
+        .padding(.vertical, 6)
+    }
+}
+
+private struct ShiftChart: View {
+    let c: ExamAnalysis.Compare
+    var body: some View {
+        let colors: [Color] = [EA.bad, EA.bad.opacity(0.75), EA.bad.opacity(0.5), EA.gray, EA.good.opacity(0.5), EA.good.opacity(0.75), EA.good]
+        VStack(alignment: .leading, spacing: 4) {
+            Text("变化分布").font(.subheadline).foregroundStyle(.secondary)
+            Chart {
+                ForEach(Array(ExamAnalysis.shiftLabels.enumerated()), id: \.offset) { i, label in
+                    BarMark(x: .value("变化", label), y: .value("人数", c.shifts[i]))
+                        .foregroundStyle(colors[i])
+                        .annotation(position: .top) { if c.shifts[i] > 0 { Text("\(c.shifts[i])").font(.caption2).foregroundStyle(.secondary) } }
+                }
+            }
+            .chartXAxis { AxisMarks { v in AxisValueLabel { Text(v.as(String.self) ?? "").font(.caption2) } } }
+            .frame(height: 140)
+        }
     }
 }

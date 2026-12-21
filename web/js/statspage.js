@@ -6,6 +6,7 @@ import htm from '../vendor/htm.module.js';
 import { analysisXlsx, analysisHtml } from './reportexport.js';
 import { StockTab, creditColor } from './stockpage.js';
 import { Icon } from './icons.js';
+import { ExamRatesTrend, ExamMix, ExamQuality, ExamSpread, ExamRankShifts, GradeCharts } from './statscharts.js';
 import { STATUS, fmtNum, signed, compareStudentNumbers, rechargeCounts, defaultPlagiarism, plagiarismFactor, copiedFrom, copiedBy, plagiarized, plagiarismDesc, creditAll, creditGroups, creditLevel, r2, analysisExams, gradeReport, gradeText } from './model.js';
 import {
   report as buildReport, text as reportText, examReport, periodBounds, periodLabel, difficultyText, discriminationText,
@@ -136,7 +137,8 @@ function GradeCard({ c, open }) {
   const g = useMemo(() => gradeReport(c), [c]);
   if (!g) return null;
   return html`<${Card} title=${`作业评分 · ${g.assignments.length} 次 · 平均完成度 ${gradeText(g.avg)}`}>
-    <div class="an-pad"><${HBars} rows=${g.assignments.slice(-8).reverse().map((x) => [x.a.title, x.stat.avg / 100, `${gradeText(x.stat.avg)} · ${x.stat.count}人`])} /></div>
+    <${GradeCharts} g=${g} open=${open} />
+    <div class="an-pad"><div class="ea-sub first">最近的评分作业</div><${HBars} rows=${g.assignments.slice(-8).reverse().map((x) => [x.a.title, x.stat.avg / 100, `${gradeText(x.stat.avg)} · ${x.stat.count}人`])} /></div>
     ${g.low.length > 0 && html`<${Chips} title="平均完成度不足 60%" items=${g.low.slice(0, 20).map((x) => [x.student, gradeText(x.avg)])} color=${BAD} open=${open} />`}
     ${g.top.length > 0 && html`<${Chips} title="平均完成度 ≥95%" items=${g.top.slice(0, 30).map((x) => [x.student, gradeText(x.avg)])} color=${GOOD} open=${open} />`}
     <div class="an-pad muted" style=${{ fontSize: '12px' }}>评分只看完成度，不加减积分。点作业页的“作业评分”给同学打分。</div>
@@ -343,14 +345,16 @@ function Exams({ kit, c, rules, open }) {
     </div>
     <div class="meta">最近一场：${last.title} · 平均 ${fmtNum(ls.avg)} / ${fmtNum(last.fullScore)} · 标准差 ${fmtNum(ls.std)}${q ? ` · 区分度${discriminationText(q.discrimination)}` : ''}${r.exams.length > 1 ? ' · 对比上一场' : ''}</div>
     ${(r.stars.length > 0 || r.watch.length > 0) && html`<${ExamProgress} r=${r} open=${open} Avatar=${Avatar} />`}
-    ${r.avgPct.length >= 2 && html`<${Card} title="平均得分率走势"><${Line} values=${r.avgPct.map((x) => x[1])} labels=${r.avgPct.map((x) => md(x[0].date))} tips=${r.avgPct.map(([e, v]) => `${md(e.date)} ${e.title} 平均得分率 ${pct(v)}`)} /></${Card}>`}
+    ${r.exams.length >= 2 && html`<${Card} title="得分率走势"><div class="ea-pad"><${ExamRatesTrend} r=${r} open=${open} /></div></${Card}>`}
+    <${Card} title="各场成绩构成"><div class="ea-pad"><${ExamMix} r=${r} open=${open} /></div></${Card}>
     <${Card} title="各场考试">${[...r.exams].reverse().map((e) => { const s = r.stats[e.id]; return html`<${Cell} key=${e.id} title=${`${e.subject || ''} ${e.title}`.trim()}
       sub=${`平均 ${fmtNum(s.avg)}/${fmtNum(e.fullScore)} · 及格 ${pct(s.passRate)} · 优秀 ${pct(s.excellentRate)} · ${s.count} 人`} onClick=${() => open({ view: 'exam', id: e.id })} />`; })}</${Card}>
+    ${stu.length > 0 && html`<${Card} title="学生得分率分布与稳定性"><${ExamSpread} r=${r} /></${Card}>`}
     ${r.levels.some((x) => x[1] > 0) && html`<${Card} title="成绩层级（按平均得分率）"><div class="an-pad"><div class="an-split">${r.levels.map(([, n], i) => n > 0 && html`<i style=${{ flex: n, background: lvCols[i] }}></i>`)}</div>
       <div class="legend in">${r.levels.map(([l, n], i) => html`<span><i style=${{ background: lvCols[i] }}></i>${l} ${n} 人（${pct(n / lvTotal)}）</span>`)}</div>
       <div class="muted" style=${{ fontSize: '11px' }}>${'优秀 ≥85%，良好 75–85%，及格 60–75%，不及格 <60%'}</div></div></${Card}>`}
     ${r.flow && html`<${Card} title=${`层级流动：${r.flow.from.title} → ${r.flow.to.title}`}><${FlowTable} f=${r.flow} /></${Card}>`}
-    ${r.quality.length >= 2 && html`<${Card} title="各场难度与区分度"><table class="an-table"><thead><tr><th>考试</th><th>平均得分率</th><th>难度</th><th>区分度</th></tr></thead><tbody>
+    ${r.quality.length >= 2 && html`<${Card} title="各场难度与区分度"><div class="ea-pad"><${ExamQuality} r=${r} open=${open} /></div><table class="an-table"><thead><tr><th>考试</th><th>平均得分率</th><th>难度</th><th>区分度</th></tr></thead><tbody>
       ${[...r.quality].reverse().map((x) => html`<tr class="tap" onClick=${() => open({ view: 'exam', id: x.exam.id })}><td>${`${x.exam.subject || ''} ${x.exam.title}`.trim()}</td><td><b>${pct(x.difficulty)}</b></td><td>${difficultyText(x.difficulty)}</td>
         <td style=${{ color: x.discrimination < 0.2 ? WARN : null }}>${x.discrimination.toFixed(2)} ${discriminationText(x.discrimination)}</td></tr>`)}</tbody></table>
       <${Note}>${'区分度 = 前 27% 与后 27% 学生的得分率之差：≥0.4 很好，0.3–0.4 良好，0.2–0.3 一般，<0.2 偏低。'}</${Note}></${Card}>`}
@@ -369,9 +373,8 @@ function Exams({ kit, c, rules, open }) {
       sub=${`${x.best[0]} ${pct(x.best[1])} · ${x.worst[0]} ${pct(x.worst[1])} · 相差 ${Math.trunc((x.best[1] - x.worst[1]) * 100)} 个百分点`} onClick=${() => open({ view: 'student', id: x.student.id })} />`)}</${Card}>`}
     ${r.genders.length === 2 && html`<${Card} title="男女生对比"><${HBars} rows=${r.genders.map((g) => [`${g[0]}生 ${g[1]}人`, g[2], pct(g[2])])} /></${Card}>`}
     ${r.subjects.length > 1 && html`<${Card} title="各科平均得分率"><${HBars} rows=${r.subjects.map((x) => [x[0], x[1], pct(x[1])])} /></${Card}>`}
-    ${(r.improvers.length > 0 || r.decliners.length > 0) && html`<${Card} title="名次进退（与上一场同科考试比）"><div class="an-two">
-      ${[['进步', r.improvers, GOOD, (x) => `↑${x.rankChange}`], ['退步', r.decliners, BAD, (x) => `↓${-x.rankChange}`]].map(([t, l, col, tag]) => html`<div><div class="an-sub">${t}</div>
-        ${l.length ? l.map((x) => html`<button class="an-mini" onClick=${() => open({ view: 'student', id: x.student.id })}><span>${x.student.name}</span><b style=${{ color: col }}>${tag(x)}</b></button>`) : html`<div class="muted">—</div>`}</div>`)}</div></${Card}>`}
+    ${(r.improvers.length > 0 || r.decliners.length > 0) && html`<${Card} title="名次进退（与上一场同科考试比）"><div class="ea-pad"><${ExamRankShifts} r=${r} open=${open} />
+      <p class="ea-note">绿色向右为名次上升，红色向左为下降，点按打开该同学。</p></div></${Card}>`}
     <${Card} title="学生考试明细（平均得分率从高到低）"><table class="an-table"><thead><tr><th>学生</th><th>平均</th><th>最高/最低</th><th>稳定性</th><th>名次</th></tr></thead><tbody>
       ${stu.map((x) => html`<tr key=${x.student.id} class="tap" onClick=${() => open({ view: 'student', id: x.student.id })}><td>${x.student.name}</td><td><b style=${{ color: x.avgPct < 0.6 ? BAD : null }}>${pct(x.avgPct)}</b></td>
         <td>${pct(x.bestPct)}/${pct(x.worstPct)}</td><td>${x.stdPct == null ? '—' : x.stdPct < 0.06 ? '稳定' : x.stdPct < 0.12 ? '一般' : '波动大'}</td><td>${x.lastRank ?? '—'}</td></tr>`)}</tbody></table></${Card}>

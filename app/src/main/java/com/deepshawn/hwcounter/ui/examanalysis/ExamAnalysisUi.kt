@@ -324,7 +324,9 @@ data class ScatterPoint(val id: String, val x: Double, val y: Double, val label:
 
 /** 散点图（0–100 × 0–100）。diagonal 为 true 时画 y = x 参考线，线上方为提高 */
 @Composable
-fun ScatterPlot(points: List<ScatterPoint>, xLabel: String, yLabel: String, diagonal: Boolean, hint: String, onOpen: ((String) -> Unit)? = null, height: Dp = 220.dp) {
+fun ScatterPlot(points: List<ScatterPoint>, xLabel: String, yLabel: String, diagonal: Boolean, hint: String, onOpen: ((String) -> Unit)? = null, height: Dp = 220.dp,
+                /** 回归线：y = first + second × x */
+                fit: Pair<Double, Double>? = null) {
     if (points.isEmpty()) return
     var sel by remember(points) { mutableStateOf<Int?>(null) }
     val primary = MiuixTheme.colorScheme.primary
@@ -357,6 +359,11 @@ fun ScatterPlot(points: List<ScatterPoint>, xLabel: String, yLabel: String, diag
                     drawLine(grid, Offset(px(g), 0f), Offset(px(g), size.height), 1f)
                 }
                 if (diagonal) drawLine(on.copy(alpha = 0.5f), Offset(px(lo), py(lo)), Offset(px(hi), py(hi)), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
+                fit?.let { (b0, b1) ->
+                    val xs = points.map { it.x }
+                    val x0 = xs.min(); val x1 = xs.max()
+                    if (x1 > x0) drawLine(ExamPalette.WARN, Offset(px(x0), py((b0 + b1 * x0).coerceIn(lo, hi))), Offset(px(x1), py((b0 + b1 * x1).coerceIn(lo, hi))), 2.dp.toPx(), cap = StrokeCap.Round)
+                }
                 if (lo < 60) {
                     drawLine(ExamPalette.WARN.copy(alpha = 0.5f), Offset(0f, py(60.0)), Offset(size.width, py(60.0)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 5f)))
                 }
@@ -512,7 +519,9 @@ fun HomeworkLink(h: ExamAnalysis.Homework, onOpen: (String) -> Unit) {
         trailing = { i -> h.buckets.filter { it.count > 0 }[i].let { "${pct(it.avgPct)} · ${it.count}人" } })
     Caption("条长为该组同学本场平均得分率。", Modifier.padding(top = 4.dp, bottom = 10.dp))
     ScatterPlot(h.points.map { ScatterPoint(it.student.id, it.rate, it.pct, "${it.student.name}：作业完成率 ${pct(it.rate)}，本场得分率 ${pct(it.pct)}") },
-        "作业完成率", "本场得分率", diagonal = false, hint = "每个点是一位同学，点按查看", onOpen = onOpen, height = 180.dp)
+        "作业完成率", "本场得分率", diagonal = false, hint = "每个点是一位同学，点按查看", onOpen = onOpen, height = 180.dp,
+        fit = if (h.slope != null && h.intercept != null) h.intercept to h.slope else null)
+    if (h.slope != null) Caption("橙线为趋势线：完成率每高 10 个百分点，得分率平均${if (h.slope >= 0) "高" else "低"} ${num(kotlin.math.abs(h.slope) * 10)} 个百分点。", Modifier.padding(top = 4.dp))
 }
 
 // ———————————————————— 个人发挥、关注名单 ————————————————————
@@ -565,4 +574,184 @@ fun ExamStudentTable(a: ExamAnalysis, onOpen: (String) -> Unit) {
         }
     }
     Caption("标准分 = (分数 − 平均分) ÷ 标准差，0 为全班平均。较上次为得分率变化的百分点。", Modifier.padding(top = 6.dp))
+}
+
+// ———————————————————— 扩展图表 ————————————————————
+
+/** 分块内的小标题 */
+@Composable
+fun ChartTitle(text: String, modifier: Modifier = Modifier) = Text(text, modifier.padding(bottom = 6.dp), fontSize = 13.sp, color = sub(), fontWeight = FontWeight.Medium)
+
+/** 每位同学的位置：横轴为得分率，相近的点向上叠放，颜色对应分档 */
+@Composable
+fun StudentStrip(a: ExamAnalysis, onOpen: (String) -> Unit) {
+    val rows = a.students.filter { it.pct != null }
+    if (rows.isEmpty()) return Caption("暂无有效成绩。")
+    val top = maxOf(100.0, rows.maxOf { it.pct!! })
+    var sel by remember(a) { mutableStateOf<Int?>(null) }
+    val on = MiuixTheme.colorScheme.onSurface
+    val grid = MiuixTheme.colorScheme.dividerLine
+    Column {
+        Readout(sel?.let { i -> rows[i].let { "${it.student.name}：${num(it.score)} 分，得分率 ${pct(it.pct)}，第 ${it.rank} 名。再点一次打开" } } ?: "每个点是一位同学，点按查看；竖线为及格线、优秀线，虚线为平均")
+        Spacer(Modifier.height(8.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val r = 5.dp; val gap = 1.dp
+            val cols = (maxWidth / (r * 2 + gap)).toInt().coerceAtLeast(10)
+            val colOf = rows.map { ((it.pct!! / top) * (cols - 1)).roundToInt() }
+            val level = IntArray(rows.size); val used = HashMap<Int, Int>()
+            colOf.forEachIndexed { i, c -> level[i] = used.getOrDefault(c, 0); used[c] = level[i] + 1 }
+            val stacks = (used.values.maxOrNull() ?: 1).coerceAtLeast(1)
+            val height = (r * 2 + gap) * stacks + 10.dp
+            Canvas(Modifier.fillMaxWidth().height(height).pointerInput(rows) {
+                detectTapGestures { o ->
+                    val step = size.width.toFloat() / cols
+                    val best = rows.indices.minByOrNull { i ->
+                        val px = step * (colOf[i] + 0.5f); val py = size.height - (r.toPx() + (r.toPx() * 2 + gap.toPx()) * level[i])
+                        (px - o.x) * (px - o.x) + (py - o.y) * (py - o.y)
+                    }
+                    if (best != null) { if (sel == best) onOpen(rows[best].student.id); sel = best }
+                }
+            }) {
+                val step = size.width / cols
+                fun x(p: Double) = (p / top * (cols - 1) + 0.5).toFloat() * step
+                drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+                listOf(60.0 to ExamPalette.WARN, 85.0 to ExamPalette.GOOD).forEach { (p, c) -> drawLine(c.copy(alpha = 0.6f), Offset(x(p), 0f), Offset(x(p), size.height), 1.dp.toPx()) }
+                a.summary.pct?.let { drawLine(on.copy(alpha = 0.6f), Offset(x(it), 0f), Offset(x(it), size.height), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 5f))) }
+                rows.forEachIndexed { i, row ->
+                    val c = Offset(step * (colOf[i] + 0.5f), size.height - (r.toPx() + (r.toPx() * 2 + gap.toPx()) * level[i]))
+                    val col = ExamPalette.bands[ExamAnalysis.bandOf(row.pct!!)]
+                    drawCircle(col.copy(alpha = if (sel == null || sel == i) 0.9f else 0.35f), r.toPx(), c)
+                    if (sel == i) drawCircle(on, r.toPx() + 2.dp.toPx(), c, style = Stroke(1.5.dp.toPx()))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) { Caption("0"); Spacer(Modifier.weight(1f)); Caption("50%"); Spacer(Modifier.weight(1f)); Caption("${num(top)}%") }
+    }
+}
+
+/** 达线情况：达到各条得分率线的累计人数 */
+@Composable
+fun LineBars(a: ExamAnalysis) {
+    if (a.lines.isEmpty()) return Caption("满分无效或暂无成绩。")
+    PctBars(a.lines.map { Triple("≥${it.pct}%", it.rate ?: 0.0, ExamPalette.forPct(it.pct.toDouble())) }, labelWidth = 52.dp,
+        trailing = { i -> a.lines[i].let { l -> "${l.count} 人 · ${pct(l.rate)}" } })
+    Caption("条长为达到该得分率（含）的人数占比" + (a.full?.let { f -> "；及格线 ${num(f * 0.6)} 分，优秀线 ${num(f * 0.85)} 分" } ?: "") + "。", Modifier.padding(top = 6.dp))
+}
+
+data class RangeItem(val label: String, val lo: Double, val avg: Double, val hi: Double, val color: Color, val trailing: String)
+
+/** 范围条：浅色为最低到最高，圆点为平均 */
+@Composable
+fun RangeRows(items: List<RangeItem>, marker: Double? = null, labelWidth: Dp = 64.dp, onClick: ((Int) -> Unit)? = null) {
+    if (items.isEmpty()) return
+    val top = maxOf(100.0, items.maxOf { it.hi })
+    val track = MiuixTheme.colorScheme.secondaryContainer
+    val on = MiuixTheme.colorScheme.onSurface
+    val surface = MiuixTheme.colorScheme.surface
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.forEachIndexed { i, it ->
+            Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick(i) } else Modifier), verticalAlignment = Alignment.CenterVertically) {
+                Text(it.label, Modifier.width(labelWidth), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Canvas(Modifier.weight(1f).height(16.dp)) {
+                    fun x(v: Double) = (v.coerceIn(0.0, top) / top * size.width).toFloat()
+                    val cy = size.height / 2; val h = 8.dp.toPx()
+                    drawRoundRect(track, Offset(0f, cy - h / 2), Size(size.width, h), CornerRadius(h / 2))
+                    drawRoundRect(it.color.copy(alpha = 0.35f), Offset(x(it.lo), cy - h / 2), Size((x(it.hi) - x(it.lo)).coerceAtLeast(h), h), CornerRadius(h / 2))
+                    marker?.let { m -> drawLine(on, Offset(x(m), 0f), Offset(x(m), size.height), 1.5.dp.toPx()) }
+                    drawCircle(surface, 6.dp.toPx(), Offset(x(it.avg), cy))
+                    drawCircle(it.color, 5.dp.toPx(), Offset(x(it.avg), cy))
+                }
+                Text(it.trailing, Modifier.widthIn(min = 84.dp).padding(start = 8.dp), fontSize = 12.sp, color = sub(), textAlign = TextAlign.End, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** 前、中、后三段的得分率范围与平均 */
+@Composable
+fun TierPanel(a: ExamAnalysis) {
+    val list = a.tiers.filter { it.avgPct != null }
+    if (list.isEmpty()) return Caption("至少 3 份有效成绩才分层。")
+    val cols = listOf(ExamPalette.GOOD, ExamPalette.BLUE, ExamPalette.WARN)
+    RangeRows(list.mapIndexed { i, t -> RangeItem("${t.label}", t.minPct!!, t.avgPct!!, t.maxPct!!, cols[i % 3], "平均 ${pct(t.avgPct)} · ${t.count}人") }, marker = a.summary.pct, labelWidth = 72.dp)
+    Caption("浅色条为该段最低到最高得分率，圆点为平均，竖线为全班平均。" +
+        if (list.size == 3) "前后两段平均相差 ${num(((list[0].avgPct!! - list[2].avgPct!!) * 10).roundToInt() / 10.0)} 个百分点。" else "", Modifier.padding(top = 6.dp))
+}
+
+/** 每组的分档构成（堆叠条）与得分率范围 */
+@Composable
+fun GroupBands(a: ExamAnalysis, onOpenGroup: ((String) -> Unit)? = null) {
+    val list = a.groups.filter { it.bands.sum() > 0 }
+    if (list.isEmpty()) return
+    Text("各组分档构成", fontSize = 13.sp, color = sub(), modifier = Modifier.padding(bottom = 6.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        list.forEach { g ->
+            val total = g.bands.sum()
+            Row(Modifier.fillMaxWidth().then(if (onOpenGroup != null) Modifier.clickable { onOpenGroup(g.name) } else Modifier), verticalAlignment = Alignment.CenterVertically) {
+                Text(g.name, Modifier.width(64.dp), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(4.dp))) {
+                    g.bands.forEachIndexed { i, n -> if (n > 0) Box(Modifier.weight(n.toFloat() / total).fillMaxHeight().background(ExamPalette.bands[i])) }
+                }
+                Text("${total}人", Modifier.widthIn(min = 44.dp).padding(start = 8.dp), fontSize = 12.sp, color = sub(), textAlign = TextAlign.End)
+            }
+        }
+    }
+    Legend(ExamAnalysis.BAND_LABELS.mapIndexed { i, l -> ExamPalette.bands[i] to l }, Modifier.padding(top = 8.dp))
+    val ranged = a.groups.filter { it.avgPct() != null }
+    if (ranged.isNotEmpty()) {
+        Text("各组得分率范围", fontSize = 13.sp, color = sub(), modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
+        RangeRows(ranged.map { RangeItem(it.name, it.minPct!!, it.pct!!, it.maxPct!!, ExamPalette.forPct(it.pct), "${pct(it.minPct)}–${pct(it.maxPct)}") }, marker = a.summary.pct,
+            onClick = onOpenGroup?.let { f -> { i: Int -> f(ranged[i].name) } })
+    }
+}
+private fun ExamAnalysis.GroupStat.avgPct() = if (pct != null && minPct != null && maxPct != null) pct else null
+
+/** 两场得分率变化的分布 */
+@Composable
+fun ShiftHistogram(c: ExamAnalysis.Compare, height: Dp = 120.dp) {
+    val max = c.shifts.maxOrNull()?.coerceAtLeast(1) ?: 1
+    val colors = listOf(ExamPalette.BAD, ExamPalette.BAD.copy(alpha = 0.75f), ExamPalette.BAD.copy(alpha = 0.5f), ExamPalette.GRAY,
+        ExamPalette.GOOD.copy(alpha = 0.5f), ExamPalette.GOOD.copy(alpha = 0.75f), ExamPalette.GOOD)
+    var sel by remember(c) { mutableStateOf<Int?>(null) }
+    Column {
+        Readout(sel?.let { i -> "${ExamAnalysis.SHIFTS[i]}：${c.shifts[i]} 人" + c.moves.filter { ExamAnalysis.shiftOf(it.change) == i }.take(8).joinToString("、", prefix = "（", postfix = "）") { it.student.name }.takeIf { c.shifts[i] > 0 }.orEmpty() }
+            ?: "得分率变化（百分点）的人数分布，点按查看名单")
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            c.shifts.forEachIndexed { i, n ->
+                Column(Modifier.weight(1f).fillMaxHeight().clickable { sel = if (sel == i) null else i }, verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (n > 0) Text("$n", fontSize = 11.sp, color = sub())
+                    Box(Modifier.fillMaxWidth().height(((height.value - 20) * n / max).coerceAtLeast(if (n > 0) 3f else 1f).dp)
+                        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(if (n == 0) MiuixTheme.colorScheme.dividerLine else colors[i]))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ExamAnalysis.SHIFTS.forEach { Text(it, Modifier.weight(1f), fontSize = 10.sp, color = sub(), textAlign = TextAlign.Center, maxLines = 2, lineHeight = 12.sp) }
+        }
+    }
+}
+
+/** 历次成绩构成：每场优秀、及格（未达优秀）、不及格的占比 */
+@Composable
+fun TrendComposition(trend: List<ExamAnalysis.TrendPoint>, height: Dp = 120.dp) {
+    if (trend.size < 2) return
+    var sel by remember(trend) { mutableStateOf(trend.indexOfFirst { it.current }.coerceAtLeast(0)) }
+    val t = trend[sel]
+    Column {
+        Readout("${t.exam.title}：优秀 ${pct(t.excellentRate)}，及格未优秀 ${pct(t.passRate - t.excellentRate)}，不及格 ${pct(100 - t.passRate)}")
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().height(height), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            trend.forEachIndexed { i, p ->
+                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).clickable { sel = i }) {
+                    val parts = listOf(p.excellentRate to ExamPalette.GOOD, p.passRate - p.excellentRate to ExamPalette.TEAL, 100 - p.passRate to ExamPalette.WARN)
+                    parts.forEach { (v, c) -> if (v > 0.01) Box(Modifier.fillMaxWidth().weight(v.toFloat()).background(c.copy(alpha = if (i == sel) 1f else 0.55f))) }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            trend.forEachIndexed { i, p -> Text(p.exam.title, Modifier.weight(1f), fontSize = 10.sp, color = if (i == sel) MiuixTheme.colorScheme.onSurface else sub(), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        Legend(listOf(ExamPalette.GOOD to "优秀 ≥85%", ExamPalette.TEAL to "及格未优秀", ExamPalette.WARN to "不及格 <60%"), Modifier.padding(top = 6.dp))
+    }
 }

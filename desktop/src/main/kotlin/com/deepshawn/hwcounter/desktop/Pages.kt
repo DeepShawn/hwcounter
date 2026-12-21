@@ -472,7 +472,8 @@ fun GradingPage(x: Ctx, id: String) {
         Tiles { Tile("平均完成度", v(g.avg)); Tile("中位数", v(g.median)); Tile("最高", v(g.max), GOOD); Tile("最低", v(g.min), BAD) }
         Tiles { Tile("全部完成", pct(g.fullRate)); Tile("完成≥80%", pct(g.highRate)); Tile("完成≥60%", pct(g.passRate)); Tile("不足60%", pct(g.lowRate), if (g.lowRate > 0) BAD else null) }
         Meta("已评 ${g.count} 人" + (if (g.ungraded > 0) " · 未评 ${g.ungraded} 人" else "") + (if (g.leave > 0) " · 请假 ${g.leave} 人不计" else "") + " · 标准差 ${g.std.fmt()}")
-        if (g.count > 0) Group("完成度分布（每 10% 一档）") {
+        if (g.count > 0) Group("完成度构成与分布") {
+            com.deepshawn.hwcounter.ui.examanalysis.GradeMixBar(g, Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp))
             val first = (g.bins.indexOfFirst { it.second > 0 } - 1).coerceAtLeast(0)
             Histogram(g.bins.drop(first).map { (l, n) -> l.substringBefore("–") to n })
         }

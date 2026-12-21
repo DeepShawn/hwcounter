@@ -7,6 +7,14 @@ struct ExamAnalysis {
     static let steady = 3.0
     static let levels = ["优秀", "良好", "及格", "不及格"]
     static func levelOf(_ p: Double) -> Int { p >= 85 - eps ? 0 : p >= 75 - eps ? 1 : p >= 60 - eps ? 2 : 3 }
+    static let bandLabels = ["优秀", "良好", "及格", "不及格", "低分"]
+    static func bandOf(_ p: Double) -> Int { p >= 85 - eps ? 0 : p >= 75 - eps ? 1 : p >= 60 - eps ? 2 : p >= 40 - eps ? 3 : 4 }
+    static let lineMarks = [100, 90, 85, 80, 75, 70, 60, 50, 40]
+    static let shiftLabels = ["↓15 以上", "↓8–15", "↓3–8", "±3 以内", "↑3–8", "↑8–15", "↑15 以上"]
+    static func shiftOf(_ d: Double) -> Int {
+        if d <= -15 + eps { return 0 }; if d <= -8 + eps { return 1 }; if d <= -steady + eps { return 2 }; if d < steady - eps { return 3 }
+        if d < 8 - eps { return 4 }; if d < 15 - eps { return 5 }; return 6
+    }
 
     enum Tone: String { case good = "GOOD", info = "INFO", warn = "WARN" }
     struct Finding { let tone: Tone; let text: String }
@@ -26,10 +34,15 @@ struct ExamAnalysis {
     }
     struct Band { let label: String; let lo: Double; let hi: Double?; let count: Int; let rate: Double? }
     struct Bin { let lo, hi: Int; let rawLo, rawHi: Double; let count: Int; var label: String { "\(lo)–\(hi)%" } }
+    /// 得分率达到 pct%（含）的人数
+    struct Line { let pct: Int; let count: Int; let rate: Double? }
+    struct Tier { let label: String; let count: Int; let avgPct, minPct, maxPct: Double? }
     struct GroupStat {
         let name: String; let members, scored: Int
         let avg, pct, diff, passRate, excellentRate, minPct, maxPct: Double?
         let best: Student?
+        /// 各档人数，顺序同 bandLabels；满分无效时为空
+        let bands: [Int]
     }
     struct Move {
         let student: Student; let before, now: Double; let oldRank, newRank: Int?
@@ -45,11 +58,14 @@ struct ExamAnalysis {
         let levelUp, levelDown, levelSame: Int
         let toPass, toFail: [Student]
         let stability: Double?
+        /// 变化分布，顺序同 shiftLabels
+        let shifts: [Int]
     }
-    struct TrendPoint { let exam: Exam; let pct, passRate: Double; let count: Int; let current: Bool }
+    struct TrendPoint { let exam: Exam; let pct, passRate, excellentRate: Double; let count: Int; let current: Bool }
     struct HwPoint { let student: Student; let rate, pct: Double }
     struct HwBucket { let label: String; let count: Int; let avgPct: Double? }
-    struct Homework { let assignments: Int; let points: [HwPoint]; let r: Double?; let buckets: [HwBucket] }
+    /// slope、intercept：本场得分率 ≈ intercept + slope × 作业完成率
+    struct Homework { let assignments: Int; let points: [HwPoint]; let r: Double?; let buckets: [HwBucket]; let slope, intercept: Double? }
     struct FormItem { let student: Student; let delta: Double; let history: Int }
     struct Form { let counted: Int; let above, below: [FormItem] }
     struct Row {
@@ -86,6 +102,8 @@ struct ExamAnalysis {
     let bands: [Band]
     let bins: [Bin]
     let bonus: Int
+    let lines: [Line]
+    let tiers: [Tier]
     let groups: [GroupStat]
     let genders: [GroupStat]
     let compare: Compare?
@@ -229,6 +247,10 @@ extension SchoolClass {
             }
             bonus = v.filter { $0 > full + eps }.count
         }
+        let lines = (full == nil || n == 0) ? [] : ExamAnalysis.lineMarks.map { l -> ExamAnalysis.Line in
+            let k = pcts.filter { $0 >= Double(l) - eps }.count
+            return ExamAnalysis.Line(pct: l, count: k, rate: rate(k, n))
+        }
 
         // —— 小组与性别 ——
         func stat(_ name: String, _ members: [Student]) -> ExamAnalysis.GroupStat {
@@ -239,7 +261,8 @@ extension SchoolClass {
                 name: name, members: members.count, scored: got.count, avg: m, pct: p, diff: (p != nil && avgPct != nil) ? p! - avgPct! : nil,
                 passRate: full == nil ? nil : rate(ps.filter { $0 >= 60 - eps }.count, ps.count),
                 excellentRate: full == nil ? nil : rate(ps.filter { $0 >= 85 - eps }.count, ps.count),
-                minPct: ps.min(), maxPct: ps.max(), best: got.max { (cur.scores[$0.id] ?? 0) < (cur.scores[$1.id] ?? 0) })
+                minPct: ps.min(), maxPct: ps.max(), best: got.max { (cur.scores[$0.id] ?? 0) < (cur.scores[$1.id] ?? 0) },
+                bands: full == nil ? [] : ps.reduce(into: [0, 0, 0, 0, 0]) { $0[ExamAnalysis.bandOf($1)] += 1 })
         }
         func grouped(_ key: (Student) -> String) -> [(String, [Student])] {
             var order = [String](), map = [String: [Student]]()
@@ -261,6 +284,16 @@ extension SchoolClass {
             let ra = cur.ranks[a.element.id] ?? Int.max, rb = cur.ranks[b.element.id] ?? Int.max
             return ra != rb ? ra < rb : a.offset < b.offset
         }.map(\.element)
+        var tiers = [ExamAnalysis.Tier]()
+        if n >= 3 {
+            let byRank: [Double?] = ordered.compactMap { s -> Double?? in cur.scores[s.id].map { cur.pct($0) } }
+            let k = Int((Double(n) / 3).rounded())
+            let parts: [(String, [Double?])] = [("前 1/3", Array(byRank.prefix(k))), ("中间 1/3", Array(byRank[k..<(n - k)])), ("后 1/3", Array(byRank.suffix(k)))]
+            tiers = parts.map { part -> ExamAnalysis.Tier in
+                let ps = part.1.compactMap { $0 }
+                return ExamAnalysis.Tier(label: part.0, count: part.1.count, avgPct: mean(ps), minPct: ps.min(), maxPct: ps.max())
+            }
+        }
         var compare: ExamAnalysis.Compare? = nil
         if let prev, let prior {
             let moves = ordered.compactMap { s -> ExamAnalysis.Move? in
@@ -284,7 +317,8 @@ extension SchoolClass {
                 levelSame: moves.filter { ExamAnalysis.levelOf($0.now) == ExamAnalysis.levelOf($0.before) }.count,
                 toPass: moves.filter { $0.before < 60 - eps && $0.now >= 60 - eps }.map(\.student),
                 toFail: moves.filter { $0.before >= 60 - eps && $0.now < 60 - eps }.map(\.student),
-                stability: examPearson(moves.map(\.before), moves.map(\.now)))
+                stability: examPearson(moves.map(\.before), moves.map(\.now)),
+                shifts: moves.reduce(into: [0, 0, 0, 0, 0, 0, 0]) { $0[ExamAnalysis.shiftOf($1.change)] += 1 })
         }
         let compareNote = subject.isEmpty ? "本场未设置科目，无法与其他考试对比" : prev == nil ? "没有更早且计入分析的同科考试"
             : (compare?.moves.isEmpty ?? true) ? "两场都有有效成绩的同学为 0 人" : ""
@@ -301,6 +335,7 @@ extension SchoolClass {
                 let s = x.id == exam.id ? cur : ExamSample(x, roster)
                 guard let p = s.avgPct else { return nil }
                 return ExamAnalysis.TrendPoint(exam: x, pct: p, passRate: rate(s.values.filter { (s.pct($0) ?? 0) >= 60 - eps }.count, s.values.count) ?? 0,
+                                               excellentRate: rate(s.values.filter { (s.pct($0) ?? 0) >= 85 - eps }.count, s.values.count) ?? 0,
                                                count: s.values.count, current: x.id == exam.id)
             }
             if trend.count < 2 { trend = [] }
@@ -342,9 +377,12 @@ extension SchoolClass {
                 let l = hp.filter { f($0.rate) }
                 return ExamAnalysis.HwBucket(label: label, count: l.count, avgPct: mean(l.map(\.pct)))
             }
+            let mx = mean(hp.map(\.rate))!, my = mean(hp.map(\.pct))!
+            let sxx = hp.reduce(0.0) { $0 + ($1.rate - mx) * ($1.rate - mx) }
+            let slope: Double? = sxx > eps ? hp.reduce(0.0) { $0 + ($1.rate - mx) * ($1.pct - my) } / sxx : nil
             homework = ExamAnalysis.Homework(assignments: win.count, points: hp, r: examPearson(hp.map(\.rate), hp.map(\.pct)), buckets: [
                 bucket("≥90%") { $0 >= 90 - eps }, bucket("70–90%") { $0 >= 70 - eps && $0 < 90 - eps }, bucket("<70%") { $0 < 70 - eps },
-            ])
+            ], slope: slope, intercept: slope.map { my - $0 * mx })
         }
 
         // —— 明细与关注 ——
@@ -385,7 +423,7 @@ extension SchoolClass {
         }
 
         var a = ExamAnalysis(className: name, exam: exam, full: full, participation: participation, summary: summary, bands: bands, bins: bins, bonus: bonus,
-                             groups: groups, genders: genders, compare: compare, compareNote: compareNote, trend: trend, homework: homework, form: form,
+                             lines: lines, tiers: tiers, groups: groups, genders: genders, compare: compare, compareNote: compareNote, trend: trend, homework: homework, form: form,
                              students: rows, watch: watch)
         a.findings = a.makeFindings()
         return a
@@ -415,6 +453,12 @@ extension ExamAnalysis {
                 if std / full >= 0.18 { add(.warn, "分数很分散（标准差 \(num(std)) 分），两极分化明显，适合分层讲评。") }
                 else if std / full < 0.08 { add(.info, "分数比较集中（标准差 \(num(std)) 分）。") }
             }
+            if s.count >= 5, let b = bins.reversed().reduce(nil as Bin?, { m, x in (m == nil || x.count > m!.count) ? x : m }), b.count > 0 {
+                add(.info, "成绩最集中在 \(b.label)（\(b.count) 人，占 \(pct(Double(b.count) * 100 / Double(s.count)))）。")
+            }
+            if s.count >= 6, tiers.count == 3, let top = tiers[0].avgPct, let bottom = tiers[2].avgPct {
+                add(top - bottom >= 40 ? .warn : .info, "前 1/3 同学平均得分率 \(pct(top))，后 1/3 为 \(pct(bottom))，相差 \(ab(top - bottom)) 个百分点。")
+            }
         }
         if let c = compare, !c.moves.isEmpty {
             let ch = c.change ?? 0
@@ -425,6 +469,8 @@ extension ExamAnalysis {
             else { add(.info, "\(head)基本持平\(tail)。") }
             let x = c.toPass.count, y = c.toFail.count
             if x + y > 0 { add(x > y ? .good : y > x ? .warn : .info, "\(x) 人由不及格转为及格，\(y) 人跌破及格线；共 \(c.levelUp) 人升档、\(c.levelDown) 人降档。") }
+            let big = c.shifts[5] + c.shifts[6], drop = c.shifts[0] + c.shifts[1]
+            if big + drop > 0 { add(big > drop ? .good : drop > big ? .warn : .info, "\(big) 人提高 8 个百分点以上，\(drop) 人下降 8 个百分点以上。") }
         }
         if trend.count >= 3, let now = trend.first(where: \.current) {
             let subject = exam.subject.trimmingCharacters(in: .whitespaces)
@@ -443,7 +489,8 @@ extension ExamAnalysis {
         if let h = homework, h.points.count >= 8, let r = h.r {
             let hi = h.buckets[0], lo = h.buckets[2]
             let extra = hi.count > 0 && lo.count > 0 ? "：近 30 天作业完成率 ≥90% 的同学平均得分率 \(pct(hi.avgPct))，低于 70% 的同学 \(pct(lo.avgPct))" : ""
-            if r >= 0.3 { add(.info, "作业完成情况与本次成绩正相关（r = \(ExamAnalysis.coef(r))）\(extra)。") }
+            let per10 = (h.slope ?? 0) > 0 ? "；完成率每高 10 个百分点，得分率平均约高 \(num((h.slope! * 100).rounded() / 10)) 个百分点" : ""
+            if r >= 0.3 { add(.info, "作业完成情况与本次成绩正相关（r = \(ExamAnalysis.coef(r))）\(extra)\(per10)。") }
             else { add(.info, "作业完成情况与本次成绩关系不明显（r = \(ExamAnalysis.coef(r))）。") }
         }
         if let f = form {
@@ -494,8 +541,14 @@ extension ExamAnalysis {
         t.append(Table(title: "分数段", columns: ["得分率", "原始分", "人数"],
                        rows: bins.map { row($0.label, "\(ExamAnalysis.num($0.rawLo))–\(ExamAnalysis.num($0.rawHi))", $0.count) } + (bonus > 0 ? [row(">100%", ">\(ExamAnalysis.num(full))", bonus)] : []),
                        note: "每段含下限，末段含满分。", bar: 2))
-        t.append(Table(title: "小组与性别", columns: ["分组", "人数", "有效成绩", "平均分", "平均得分率（%）", "距全班（百分点）", "及格率（%）", "优秀率（%）", "最低得分率（%）", "最高得分率（%）", "组内最高"],
-                       rows: (groups + genders).map { row($0.name, $0.members, $0.scored, $0.avg, $0.pct, $0.diff, $0.passRate, $0.excellentRate, $0.minPct, $0.maxPct, $0.best?.name) },
+        t.append(Table(title: "达线情况", columns: ["得分率线", "对应分数", "达到人数", "占有效成绩（%）"],
+                       rows: lines.map { l in row("≥\(l.pct)%", full.map { $0 * Double(l.pct) / 100 }, l.count, l.rate) }, note: "累计人数：达到该得分率（含）的有效成绩。", bar: 2))
+        if !tiers.isEmpty {
+            t.append(Table(title: "三段分层", columns: ["分层", "人数", "平均得分率（%）", "最低得分率（%）", "最高得分率（%）"],
+                           rows: tiers.map { row($0.label, $0.count, $0.avgPct, $0.minPct, $0.maxPct) }, note: "按名次分成前、中、后三段，前后两段人数相同。", bar: 2))
+        }
+        t.append(Table(title: "小组与性别", columns: ["分组", "人数", "有效成绩", "平均分", "平均得分率（%）", "距全班（百分点）", "及格率（%）", "优秀率（%）", "最低得分率（%）", "最高得分率（%）", "组内最高"] + ExamAnalysis.bandLabels,
+                       rows: (groups + genders).map { row($0.name, $0.members, $0.scored, $0.avg, $0.pct, $0.diff, $0.passRate, $0.excellentRate, $0.minPct, $0.maxPct, $0.best?.name) + $0.bands.map { Xlsx.num($0) } },
                        note: "各组以本组有效成绩为分母。", bar: 4))
         if let c = compare {
             func d(_ x: Double?, _ y: Double?) -> Double? { (x != nil && y != nil) ? x! - y! : nil }
@@ -509,18 +562,20 @@ extension ExamAnalysis {
             ], note: "只比较两场都有有效成绩的同学，按各场满分折算得分率。"))
             t.append(Table(title: "档位流向", columns: ["前一场＼本场"] + ExamAnalysis.levels,
                            rows: c.matrix.enumerated().map { [ExamAnalysis.cell(ExamAnalysis.levels[$0.offset])] + $0.element.map { Xlsx.num($0) } }, note: "行为前一场档位，列为本场档位。"))
+            t.append(Table(title: "变化分布", columns: ["得分率变化（百分点）", "人数"],
+                           rows: ExamAnalysis.shiftLabels.enumerated().map { row($0.element, c.shifts[$0.offset]) }, note: "变化在 ±3 个百分点以内算持平。", bar: 1))
             t.append(Table(title: "进退明细", columns: ["姓名", "学号", "前一场得分率（%）", "本场得分率（%）", "变化（百分点）", "前一场名次", "本场名次", "名次进退"],
                            rows: c.moves.sorted { $0.change > $1.change }.map { row($0.student.name, $0.student.no, $0.before, $0.now, $0.change, $0.oldRank, $0.newRank, $0.rankMove) }))
         } else {
             t.append(Table(title: "同科对比", columns: ["项目", "说明"], rows: [row("可比情况", compareNote)]))
         }
         if !trend.isEmpty {
-            t.append(Table(title: "历次走势", columns: ["考试", "日期", "有效成绩", "平均得分率（%）", "及格率（%）", "本场"],
-                           rows: trend.map { row($0.exam.title, examDay($0.exam.date), $0.count, $0.pct, $0.passRate, $0.current ? "是" : "") }, note: "同科、计入分析的考试，最多 12 场。", bar: 3))
+            t.append(Table(title: "历次走势", columns: ["考试", "日期", "有效成绩", "平均得分率（%）", "及格率（%）", "优秀率（%）", "本场"],
+                           rows: trend.map { row($0.exam.title, examDay($0.exam.date), $0.count, $0.pct, $0.passRate, $0.excellentRate, $0.current ? "是" : "") }, note: "同科、计入分析的考试，最多 12 场。", bar: 3))
         }
         if let h = homework {
             t.append(Table(title: "作业关联", columns: ["姓名", "学号", "近 30 天作业完成率（%）", "本场得分率（%）"], rows: h.points.map { row($0.student.name, $0.student.no, $0.rate, $0.pct) },
-                           note: "统计 \(h.assignments) 次作业，至少 3 次登记才计算。相关系数 r = \(ExamAnalysis.coef(h.r))。 " + h.buckets.map { "完成率\($0.label) \($0.count) 人，平均得分率 \(ExamAnalysis.pct($0.avgPct))" }.joined(separator: "；")))
+                           note: "统计 \(h.assignments) 次作业，至少 3 次登记才计算。相关系数 r = \(ExamAnalysis.coef(h.r))。" + (h.slope.map { "回归：得分率 ≈ \(ExamAnalysis.num(h.intercept)) + \(ExamAnalysis.coef($0)) × 完成率。" } ?? "") + " " + h.buckets.map { "完成率\($0.label) \($0.count) 人，平均得分率 \(ExamAnalysis.pct($0.avgPct))" }.joined(separator: "；")))
         }
         t.append(Table(title: "关注名单", columns: ["类别", "姓名", "学号", "情况", "建议"], rows: watch.map { row($0.kind.label, $0.student.name, $0.student.no, $0.note, $0.kind.advice) }))
         t.append(Table(title: "学生明细", columns: ["名次", "姓名", "学号", "小组", "状态", "原始分", "得分率（%）", "标准分", "超过同学（%）", "距平均分", "前一场得分率（%）", "较前一场（百分点）", "名次进退", "相对自身（百分点）", "作业完成率（%）", "考试积分"],

@@ -52,6 +52,11 @@ fun ExamReportPage(x: Ctx, id: String) {
                 ScoreHistogram(a)
                 Spacer(Modifier.height(16.dp)); BandStack(a)
                 Spacer(Modifier.height(16.dp)); BoxPlot(a)
+                Spacer(Modifier.height(18.dp)); ChartTitle("每位同学的位置"); StudentStrip(a, open)
+            }
+            Block("达线与分层") {
+                ChartTitle("达线人数"); LineBars(a)
+                Spacer(Modifier.height(18.dp)); ChartTitle("前、中、后三段"); TierPanel(a)
             }
             Block("试卷质量") { QualityPanel(a) }
         }
@@ -60,15 +65,16 @@ fun ExamReportPage(x: Ctx, id: String) {
             if (cmp == null || cmp.moves.isEmpty()) Text(a.compareNote, color = sub())
             else {
                 CompareSummary(a, cmp)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(18.dp)); ChartTitle("变化分布"); ShiftHistogram(cmp)
+                Spacer(Modifier.height(18.dp)); ChartTitle("两场得分率对照")
                 ScatterPlot(cmp.moves.map { ScatterPoint(it.student.id, it.before, it.now, "${it.student.name}：${ExamAnalysis.pct(it.before)} → ${ExamAnalysis.pct(it.now)}（${ExamAnalysis.pts(it.change)} 个百分点）") },
                     "上一场得分率", "本场得分率", diagonal = true, hint = "每个点是一位同学：虚线上方为提高，下方为下降", onOpen = open)
                 Spacer(Modifier.height(16.dp)); TransitionMatrix(cmp)
                 Spacer(Modifier.height(12.dp)); CompareMovers(cmp, open)
             }
         }
-        if (a.trend.size >= 2) Block("历次走势") { TrendChart(a.trend) }
-        if (a.groups.any { it.pct != null }) Block("小组对比") { GroupComparison(a) { x.open(Route.Group(it)) } }
+        if (a.trend.size >= 2) Block("历次走势") { TrendChart(a.trend); Spacer(Modifier.height(18.dp)); ChartTitle("历次成绩构成"); TrendComposition(a.trend) }
+        if (a.groups.any { it.pct != null }) Block("小组对比") { GroupComparison(a) { x.open(Route.Group(it)) }; Spacer(Modifier.height(18.dp)); GroupBands(a) { x.open(Route.Group(it)) } }
         a.homework?.let { h -> Block("作业与成绩") { HomeworkLink(h, open) } }
         a.form?.let { f -> Block("个人发挥") { FormPanel(f, open) } }
         Block("关注名单") { WatchPanel(a, open) }

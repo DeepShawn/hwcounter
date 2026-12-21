@@ -781,9 +781,11 @@ private fun LazyListScope.examSections(
         }
     }
     if (r.stars.isNotEmpty() || r.watch.isNotEmpty()) item(key = "eprogress") { ExamProgressCard(r, onOpenStudent, onScore, onBatch) }
-    if (r.avgPct.size >= 2) group("平均得分率走势", key = "etrend") {
-        val f = SimpleDateFormat("M/d", Locale.CHINA)
-        TrendLine(r.avgPct.map { it.second.toFloat() }, r.avgPct.map { f.format(Date(it.first.date)) }, r.avgPct.map { (e, v) -> "${f.format(Date(e.date))} ${e.title} 平均得分率 ${pct(v)}" }, Modifier.padding(16.dp))
+    if (r.exams.size >= 2) group("得分率走势", key = "etrend") {
+        Column(Modifier.padding(16.dp)) { com.deepshawn.hwcounter.ui.examanalysis.ExamRatesTrend(r, onOpenExam) }
+    }
+    group("各场成绩构成", key = "emix") {
+        Column(Modifier.padding(16.dp)) { com.deepshawn.hwcounter.ui.examanalysis.ExamMixColumns(r, onOpenExam) }
     }
     group("各场考试", key = "elist") {
         r.exams.asReversed().forEach { e ->
@@ -791,6 +793,9 @@ private fun LazyListScope.examSections(
             SuperArrow(title = "${e.subject} ${e.title}".trim(), summary = "平均 ${s.avg.fmt()}/${e.fullScore.fmt()} · 及格 ${pct(s.passRate)} · 优秀 ${pct(s.excellentRate)} · ${s.count} 人", onClick = { onOpenExam(e.id) })
         }
         TextButton("管理考试 / 导入成绩", onClick = onManage, modifier = Modifier.padding(16.dp).fillMaxWidth())
+    }
+    if (r.students.any { it.avgPct != null }) group("学生得分率分布与稳定性", key = "espread") {
+        Column(Modifier.padding(16.dp)) { com.deepshawn.hwcounter.ui.examanalysis.ExamStudentSpread(r) }
     }
     if (r.levels.any { it.second > 0 }) group("成绩层级（按平均得分率）", key = "elevels") {
         val colorsL = listOf(Color(0xFF169B68), Color(0xFF3482FF), Color(0xFFE8792C), Color(0xFFE5384D))
@@ -806,6 +811,7 @@ private fun LazyListScope.examSections(
     r.flow?.let { f -> group("层级流动：${f.from.title} → ${f.to.title}", key = "eflow") { FlowTable(f) } }
     if (r.quality.size >= 2) group("各场难度与区分度", key = "equality") {
         Column(Modifier.padding(vertical = 8.dp)) {
+            Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { com.deepshawn.hwcounter.ui.examanalysis.ExamQualityMap(r, onOpenExam) }
             Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 Text("考试", Modifier.weight(1.6f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
                 Text("平均得分率", Modifier.weight(1f), fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, textAlign = TextAlign.End)
@@ -859,18 +865,9 @@ private fun LazyListScope.examSections(
         HBars(r.subjects.map { Triple(it.first, it.second.toFloat(), pct(it.second)) }, Modifier.padding(16.dp))
     }
     if (r.improvers.isNotEmpty() || r.decliners.isNotEmpty()) group("名次进退（与上一场同科考试比）", key = "erank") {
-        Row(Modifier.padding(16.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("进步", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(bottom = 6.dp))
-                r.improvers.forEach { s -> RankRow(s.student.name, "↑${s.rankChange}", Color(0xFF169B68)) { onOpenStudent(s.student.id) } }
-                if (r.improvers.isEmpty()) Text("—")
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text("退步", fontSize = 13.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(bottom = 6.dp))
-                r.decliners.forEach { s -> RankRow(s.student.name, "↓${-(s.rankChange ?: 0)}", Color(0xFFE5384D)) { onOpenStudent(s.student.id) } }
-                if (r.decliners.isEmpty()) Text("—")
-            }
+        Column(Modifier.padding(16.dp)) {
+            com.deepshawn.hwcounter.ui.examanalysis.ExamRankShifts(r, onOpenStudent)
+            Text("绿色向右为名次上升，红色向左为下降，点按打开该同学。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(top = 8.dp))
         }
     }
     group("学生考试明细（平均得分率从高到低）", key = "estudents") {
@@ -978,14 +975,6 @@ fun NameChips(title: String, items: List<Pair<com.deepshawn.hwcounter.data.Stude
                 Text("${s.name} · $tag", fontSize = 12.sp, color = MiuixTheme.colorScheme.onSurface, modifier = Modifier.controlSurface(CircleShape, color.copy(alpha = 0.13f)).controlClick { onOpen(s.id) }.padding(horizontal = 10.dp, vertical = 4.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun RankRow(name: String, tag: String, color: Color, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).controlClick(onClick = onClick).padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(name, Modifier.weight(1f), fontSize = 14.sp, maxLines = 1)
-        Text(tag, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = color)
     }
 }
 

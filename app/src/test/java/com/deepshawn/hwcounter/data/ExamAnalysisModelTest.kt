@@ -71,12 +71,28 @@ class ExamAnalysisModelTest {
         assertEquals(listOf(1, 0, 2), h.buckets.map { it.count })
     }
 
+    @Test fun linesTiersShiftsAndFit() {
+        assertEquals(listOf(100, 90, 85, 80, 75, 70, 60, 50, 40), a.lines.map { it.pct })
+        assertEquals(listOf(3, 3, 3, 3, 3, 3, 4, 4, 4), a.lines.map { it.count })
+        assertEquals(80.0, a.lines.last().rate!!, 1e-9)
+        assertEquals(listOf(2, 1, 2), a.tiers.map { it.count })
+        assertEquals(105.0, a.tiers[0].avgPct!!, 1e-9); assertEquals(100.0, a.tiers[1].avgPct!!, 1e-9); assertEquals(30.0, a.tiers[2].avgPct!!, 1e-9)
+        assertEquals(0.0, a.tiers[2].minPct!!, 1e-9); assertEquals(110.0, a.tiers[0].maxPct!!, 1e-9)
+        assertEquals(listOf(3, 0, 1, 0, 1), a.groups.single().bands)
+        assertEquals(listOf(0, 0, 0, 1, 0, 0, 2), a.compare!!.shifts)
+        listOf(0.0, 25.0, 60.0).forEachIndexed { i, x -> assertEquals(x, a.trend[i].excellentRate, 1e-9) }
+        assertEquals(15.0 / 14, a.homework!!.slope!!, 1e-9); assertEquals(-20.0 / 7, a.homework!!.intercept!!, 1e-9)
+        assertEquals(listOf(0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6), listOf(-15.0, -14.9, -8.0, -3.0, -2.9, 2.9, 3.0, 7.9, 8.0, 14.9, 15.0).map { ExamAnalysis.shiftOf(it) })
+    }
+
     @Test fun findings() {
         val t = a.findings.map { it.text }
         assertTrue(t.contains("与「上次」相比，两场都有成绩的 3 人平均得分率提高 27 个百分点（63% → 90%）。"))
         assertTrue(t.contains("1 人由不及格转为及格，0 人跌破及格线；共 1 人升档、0 人降档。"))
         assertTrue(t.contains("本场是近 3 场数学考试中平均得分率最高的一次。"))
         assertTrue(t.contains("低于自身以往水平：D，建议了解原因。"))
+        assertTrue(t.contains("成绩最集中在 90–100%（2 人，占 40%）。"))
+        assertTrue(t.contains("2 人提高 8 个百分点以上，0 人下降 8 个百分点以上。"))
         assertEquals("1 人未录入、1 份成绩异常，统计还不完整。", t.last())
         assertEquals("满分设置无效，得分率、分数线和分布都无法计算，请先修改考试满分。", c.examAnalysis(exam.copy(fullScore = 0.0), ExamRules()).findings[0].text)
         val empty = c.examAnalysis(Exam(title = "空"), ExamRules())
@@ -92,6 +108,7 @@ class ExamAnalysisModelTest {
             generateSequence { zip.nextEntry }.associate { it.name to zip.readBytes().toString(Charsets.UTF_8) }
         }
         assertTrue(files.getValue("xl/workbook.xml").contains("进退明细"))
+        listOf("达线情况", "三段分层", "变化分布").forEach { assertTrue(it, files.getValue("xl/workbook.xml").contains(it)) }
         assertTrue(files.values.any { it.contains(">01</t>") })
     }
 }

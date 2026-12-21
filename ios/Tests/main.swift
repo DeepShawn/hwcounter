@@ -757,17 +757,25 @@ do {
         verify(h.assignments == 3 && h.points.map(\.student.id) == ["A", "D", "E"] && near(h.points[1].rate, 200.0 / 3)
                && a.students[1].hwRate == nil && h.buckets.map(\.count) == ([1, 0, 2] as [Int]), "考试分析：作业关联")
     } else { verify(false, "考试分析：作业关联") }
+    verify(a.lines.map(\.pct) == ([100, 90, 85, 80, 75, 70, 60, 50, 40] as [Int]) && a.lines.map(\.count) == ([3, 3, 3, 3, 3, 3, 4, 4, 4] as [Int]) && near(a.lines.last?.rate, 80), "考试分析：达线情况")
+    verify(a.tiers.map(\.count) == ([2, 1, 2] as [Int]) && near(a.tiers[0].avgPct, 105) && near(a.tiers[1].avgPct, 100) && near(a.tiers[2].avgPct, 30)
+           && near(a.tiers[2].minPct, 0) && near(a.tiers[0].maxPct, 110), "考试分析：三段分层")
+    verify(a.groups.count == 1 && a.groups[0].bands == ([3, 0, 1, 0, 1] as [Int]) && a.compare?.shifts == ([0, 0, 0, 1, 0, 0, 2] as [Int]), "考试分析：小组分档与变化分布")
+    verify(zip(a.trend.map(\.excellentRate), [0.0, 25, 60]).allSatisfy { abs($0 - $1) < 1e-9 } && near(a.homework?.slope, 15.0 / 14) && near(a.homework?.intercept, -20.0 / 7), "考试分析：历次优秀率与趋势线")
+    verify([-15.0, -14.9, -8, -3, -2.9, 2.9, 3, 7.9, 8, 14.9, 15].map(ExamAnalysis.shiftOf) == ([0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6] as [Int]), "考试分析：变化分段边界")
     let t = a.findings.map(\.text)
     verify(t.contains("与「上次」相比，两场都有成绩的 3 人平均得分率提高 27 个百分点（63% → 90%）。")
            && t.contains("1 人由不及格转为及格，0 人跌破及格线；共 1 人升档、0 人降档。")
            && t.contains("本场是近 3 场数学考试中平均得分率最高的一次。")
            && t.contains("低于自身以往水平：D，建议了解原因。")
+           && t.contains("成绩最集中在 90–100%（2 人，占 40%）。")
+           && t.contains("2 人提高 8 个百分点以上，0 人下降 8 个百分点以上。")
            && t.last == "1 人未录入、1 份成绩异常，统计还不完整。", "考试分析：主要发现")
     var zero = e; zero.fullScore = 0
     verify(c.examAnalysis(zero, ExamRules()).findings.first?.text == "满分设置无效，得分率、分数线和分布都无法计算，请先修改考试满分。", "考试分析：满分无效")
     let empty = c.examAnalysis(Exam(title: "空"), ExamRules())
     verify(empty.findings.first?.text == "还没有有效成绩，录入成绩后即可查看分析。" && empty.compare == nil && empty.compareNote == "本场未设置科目，无法与其他考试对比", "考试分析：没有成绩")
-    verify(a.html.contains("&lt;单测&gt;") && a.sheets.contains { $0.name == "进退明细" } && Xlsx.build(a.sheets).count > 1000, "考试分析：导出")
+    verify(a.html.contains("&lt;单测&gt;") && ["进退明细", "达线情况", "三段分层", "变化分布"].allSatisfy { n in a.sheets.contains { $0.name == n } } && Xlsx.build(a.sheets).count > 1000, "考试分析：导出")
 }
 statPhotoTests { ok, msg in total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
 print("\n通过 \(pass)/\(total)")
