@@ -1,7 +1,7 @@
 // 独立账号和浏览器存储，各项写操作只进入模拟的云端。
 const assert = require('node:assert/strict');
 module.exports = async function teacherTools(browser, base, seed, out) {
-  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, serviceWorkers:'block', acceptDownloads:true });
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch:true, serviceWorkers:'block', acceptDownloads:true });
   const page = await ctx.newPage();
   page.setDefaultTimeout(6000);
   const errors = [];
@@ -123,6 +123,26 @@ module.exports = async function teacherTools(browser, base, seed, out) {
     await page.getByText('测试同学',{exact:true}).first().waitFor();
     assert.equal((await current()).students.length,seed.classes[0].students.length);
     console.log('✓ 从名单新建班级，保留已有班级');
+    await page.setViewportSize({width:320,height:795});
+    await page.evaluate(() => {
+      const prev = JSON.parse(localStorage.getItem('hw.view') || '{}');
+      localStorage.setItem('hw.view', JSON.stringify({...prev,classId:'c1',design:'native'}));
+    });
+    await page.reload();
+    const fits = (selector) => page.locator(selector).evaluate((el) => el.firstElementChild.offsetWidth <= el.clientWidth + 1);
+    await page.locator('.home-records .cell').filter({hasText:'练习12'}).first().tap();
+    const seat = page.getByRole('radio',{name:'座位',exact:true});
+    await seat.waitFor();
+    assert.ok(await fits('.roster-layout .native-segments'));
+    await seat.tap(); await page.locator('.seat-grid .stu').first().waitFor(); await back();
+    await page.locator('.lg-tab-bar').getByRole('tab',{name:'积分'}).tap();
+    const flow = page.getByRole('radio',{name:'加减分记录',exact:true});
+    await flow.waitFor(); assert.ok(await fits('.score-modes .native-segments'));
+    await flow.tap(); await page.locator('.cell:has-text("课堂表现好")').first().waitFor();
+    assert.equal(await page.locator('.ed-sheet').count(),0);
+    await page.getByRole('radio',{name:'催交榜',exact:true}).tap();
+    await page.getByText('本轮从每位同学最近一次积分重置开始').waitFor();
+    console.log('✓ 原生 LiquidUI 小屏四项完整可见，切换积分榜不误触流水');
     assert.deepEqual(errors,[]);
   } catch (err) {
     await page.screenshot({path:out + '/teacher-failure.png'});

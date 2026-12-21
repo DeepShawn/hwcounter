@@ -207,3 +207,14 @@
   :root[data-design="native"] .native-control .lg-glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
   :root[data-design="native"] .native-control .lg-drawn { display: none; }
 }
+/* 四项布局控件在窄屏另起一行，保留所有选项的点击区域。 */
+:root[data-design="native"] .row-between.roster-layout > .native-segments {
+  width: min(100%, 16rem);
+}
+:root[data-design="native"] .score-modes .native-segments .lg-segmented {
+  --segment-label-width: 4.25rem;
+}
+@media (max-width: 399px) {
+  :root[data-design="native"] .row-between.roster-layout > .native-segments { width: 100%; }
+  :root[data-design="native"] .score-modes .lg-tab-text { font-size: .75rem; }
+}

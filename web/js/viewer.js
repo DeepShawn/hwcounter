@@ -661,13 +661,13 @@ const medal = (i) => (i < 3 ? html`<${LIcon} name="medal" size=${20} style=${{ c
       <button class="chip" onClick=${() => setResetFor(c.students.map((x) => x.id))}>全班积分重置</button>
     </div>`}
     <${ToolLinks} open=${open} items=${[...(ed ? [['batch','批量加减分'],['monthly','每月定期重置']] : []),['ledger','积分流水'],['settlement','积分结算'],['notice','计分规则通知']]} />
-    ${mode === 'rank' && html`<div class="doc-tools"><button class="chip" onClick=${() => setPrefs({scoreByNo:!prefs.scoreByNo})}>${prefs.scoreByNo ? '按积分查看' : '按学号查看'}</button></div>`}
     <div class="tiles three">
       <${Tile} label="平均分" value=${fmtNum(avg)} />
       <${Tile} label="最高" value=${vals.length ? fmtNum(Math.max(...vals)) : '—'} color="#16a34a" />
       <${Tile} label="最低" value=${vals.length ? fmtNum(Math.min(...vals)) : '—'} color="#e5384d" />
     </div>
     <div class="pad score-modes"><${Seg} items=${[['rank', '排行榜'], ['group', '小组榜'], ['remind', '催交榜'], ['flow', '加减分记录']]} value=${mode} onChange=${(v) => { setMode(v); setBatch(false); setPicked(new Set()); }} /></div>
+    ${mode === 'rank' && html`<div class="doc-tools"><button class="chip" onClick=${() => setPrefs({scoreByNo:!prefs.scoreByNo})}>${prefs.scoreByNo ? '按积分查看' : '按学号查看'}</button></div>`}
     ${mode === 'group' ? html`<${GroupScores} list=${st.list} open=${open} ed=${ed} score=${setScoreFor} />`
       : mode === 'remind' ? html`<${ReminderBoard} c=${c} list=${st.list} open=${open} />`
       : mode === 'rank'
