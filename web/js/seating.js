@@ -62,7 +62,7 @@ export function seatingToGrid(seating, students) {
   const { rows, cols, seats } = seating;
   const grid = Array.from({ length: rows }, () => Array(cols).fill(null));
   const ok = new Set(students.map((s) => s.id));
-  for (const [id, k] of Object.entries(seats || {})) { if (!ok.has(id)) continue; const r = Math.floor(k / cols); const c = k % cols; if (r < rows && c < cols && !grid[r][c]) grid[r][c] = id; }
+  for (const [id, k] of Object.entries(seats || {})) { if (!ok.has(id)) continue; const r = Math.floor(k / cols); const c = k % cols; if (Number.isInteger(k) && k >= 0 && r < rows && c < cols && !grid[r][c]) grid[r][c] = id; }
   return grid;
 }
 

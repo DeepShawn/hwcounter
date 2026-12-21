@@ -295,19 +295,19 @@ async function inflateRaw(data) {
 }
 
 // ---------------- 草稿（只保存在本机，不进云端快照） ----------------
-const DRAFT_KEY = 'hw.drafts';
-export const loadDrafts = () => { try { const v = JSON.parse(localStorage.getItem(DRAFT_KEY)); return Array.isArray(v) ? v : []; } catch { return []; } };
-export const saveDrafts = (list) => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(list)); } catch { /* 空间不足 / 隐私模式 */ } };
+const draftKey = (owner) => owner ? 'hw.drafts.' + owner : 'hw.drafts';
+export const loadDrafts = (owner) => { try { const v = JSON.parse(localStorage.getItem(draftKey(owner))); return Array.isArray(v) ? v : []; } catch { return []; } };
+export const saveDrafts = (list, owner) => { localStorage.setItem(draftKey(owner), JSON.stringify(list)); };
 
 /** 新建草稿：基于已有作业（a）或一次新作业 */
-export function makeDraft(c, a, { title, subject, statuses } = {}) {
+export function makeDraft(c, a, { title, subject, statuses, graded = false, createdAt } = {}) {
   const now = Date.now();
   if (a) {
-    return { id: newId(), classId: c.id, assignmentId: a.id, isNew: false, title: a.title, subject: a.subject, createdAt: a.createdAt, updatedAt: now, scheduledAt: null,
+    return { id: newId(), classId: c.id, assignmentId: a.id, isNew: false, graded: !!a.graded, title: a.title, subject: a.subject, createdAt: a.createdAt, updatedAt: now, scheduledAt: null,
       statuses: { ...a.statuses, ...(statuses || {}) }, comments: { ...a.comments }, base: { title: a.title, subject: a.subject, statuses: { ...a.statuses }, comments: { ...a.comments } } };
   }
   const st = { ...Object.fromEntries(c.students.filter((s) => s.longLeave).map((s) => [s.id, 'LEAVE'])), ...(statuses || {}) };
-  return { id: newId(), classId: c.id, assignmentId: newId(), isNew: true, title: title || '', subject: subject || '', createdAt: now, updatedAt: now, scheduledAt: null,
+  return { id: newId(), classId: c.id, assignmentId: newId(), isNew: true, graded, title: title || '', subject: subject || '', createdAt: createdAt ?? now, updatedAt: now, scheduledAt: null,
     statuses: st, comments: {}, base: { title: '', subject: '', statuses: {}, comments: {} } };
 }
 
@@ -324,14 +324,23 @@ export function applyDraft(data, dr) {
   const ex = c.assignments.find((x) => x.id === dr.assignmentId);
   let na;
   if (!ex) {
-    na = { id: dr.assignmentId, title: dr.title || '未命名作业', subject: dr.subject || '', createdAt: dr.createdAt, statuses: { ...dr.statuses }, comments: { ...dr.comments }, countedBooks: null, pinned: false };
+    na = { id: dr.assignmentId, title: dr.title || '未命名作业', subject: dr.subject || '', createdAt: dr.createdAt, statuses: { ...dr.statuses }, comments: { ...dr.comments }, countedBooks: null, pinned: false, graded: !!dr.graded, grades: {} };
   } else {
     const st = { ...ex.statuses }; const cm = { ...ex.comments };
+    const changed = new Set();
     for (const id of draftChanges(dr)) {
-      const v = dr.statuses[id] || 'NONE'; if (v === 'NONE') delete st[id]; else st[id] = v;
-      const t = dr.comments[id] || ''; if (t) cm[id] = t; else delete cm[id];
+      if (!c.students.some((s) => s.id === id)) continue;
+      const v = dr.statuses[id] || 'NONE';
+      if (v !== (dr.base.statuses[id] || 'NONE')) {
+        changed.add(id);
+        if (v === 'NONE') delete st[id]; else st[id] = v;
+      }
+      const t = dr.comments[id] || '';
+      if (t !== (dr.base.comments[id] || '')) { if (t) cm[id] = t; else delete cm[id]; }
     }
-    na = { ...ex, statuses: st, comments: cm, title: dr.title !== dr.base.title ? dr.title || ex.title : ex.title, subject: dr.subject !== dr.base.subject ? dr.subject : ex.subject };
+    const retained = (ids) => (ids || []).filter((id) => !changed.has(id));
+    const plagiarism = Object.fromEntries(Object.entries(ex.plagiarism || {}).filter(([id]) => !changed.has(id)).map(([id, ids]) => [id, retained(ids)]).filter(([, ids]) => ids.length));
+    na = { ...ex, statuses: st, comments: cm, plagiarism, reviewFailed: retained(ex.reviewFailed), makeup: retained(ex.makeup), title: dr.title !== dr.base.title ? dr.title || ex.title : ex.title, subject: dr.subject !== dr.base.subject ? dr.subject : ex.subject };
   }
   return { ...data, classes: data.classes.map((k) => (k.id !== c.id ? k : { ...k, assignments: ex ? k.assignments.map((x) => (x.id === na.id ? na : x)) : [...k.assignments, na] })) };
 }

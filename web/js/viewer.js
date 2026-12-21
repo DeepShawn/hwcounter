@@ -7,7 +7,14 @@ import {
   STATUS, normalizeData, summary, gradeStat, gradeOf, gradeText, studentStats, compareStudentNumbers, autoPoints, leaderPenaltyPoints, leaderPenaltySources, leaderPenaltyNote, madeUp, ruleOf, fmtNum, signed, fmtDate,
   latestRecharges, entryCounts, assignmentCounts, rechargeCounts, examDelta, failedReview, plagiarized, copiedFrom, copiedBy, defaultPlagiarism, plagiarismFactor, defaultReview, plagiarismDesc, leaderPeriods, leaderOf, groupRankPoints, creditPoints, creditLevel,
 } from './model.js';
-import { api, session } from './cloud.js';
+import { seatingToGrid, autoArrange } from './seating.js';
+import { newDraft, useDraftScheduler } from './drafts.js';
+import { DraftList, DraftView, SeatPage, RegisterPage, CountPage } from './register.js';
+import { ImportPage, ExamBatch } from './importview.js';
+import { BatchPage, SettlementPage, LedgerPage, PersonalPage, IntensityPage } from './scorebook.js';
+import { OutputPage, DrawPage } from './outputs.js';
+import { PreferencesPage } from './preferences.js';
+import { api, session, strip } from './cloud.js';
 import { useStore } from './store.js';
 import * as O from './ops.js';
 import { setKit, useLongPress, Sheet, Confirm, Toast, AssignDialog, StudentSheet, SelectBar, StudentEdit, RosterImport, ScoreDialog, RechargeDialog, ExamDialog, ExamScores, GradeScores, SkipExamsDialog, ClassDialog, CloudCard, HistorySheet, ConflictSheet, RulesEditor } from './editui.js';
@@ -16,20 +23,22 @@ import { installGestureGuard } from './gestures.js';
 import { StatsPage, PlagGraph, Histogram } from './statspage.js';
 import { Icon as LIcon } from './icons.js';
 import { StockDetail, GroupStockDetail } from './stockpage.js';
-import { plagiarismReport } from './analytics.js';
+import { DocumentView } from './reportview.js';
+import { singleExamReport, examSample } from './examreport.js';
+import { plagiarismReport, previousExam } from './analytics.js';
 import { NativeMaterial, NativeAction, NativeControl, useNativeControls } from './native.js';
 
 const html = htm.bind(h);
 
 // ---------------- 本机偏好（只存这台设备） ----------------
 const PREF_KEY = 'hw.view';
-const CACHE_KEY = 'hw.preview';
+const LAYOUTS = [['grid', '网格'], ['list', '列表'], ['group', '小组'], ['seats', '座位']];
 const DESIGNS = [
   { id: 'liquid', label: 'LiquidUI', short: 'LiquidUI' },
   { id: 'mt3', label: 'Material 3（MT3）', short: 'MT3' },
   { id: 'native', label: '原生 LiquidUI', short: '原生 LiquidUI' },
 ];
-const DEF_PREFS = { design: 'liquid', theme: 'indigo', dark: 0, animations: false, glass: true, layout: 'grid', classId: null };
+const DEF_PREFS = { shape: 1, compact: false, haptic: true, sound: false, confetti: true, design: 'liquid', theme: 'indigo', dark: 0, animations: false, glass: true, layout: 'grid', classId: null };
 function loadPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
@@ -151,12 +160,16 @@ function handRate(c, sid, list = c.assignments) {
   return need ? got / need : null;
 }
 /** 某位同学的积分流水（新 → 旧），与手机端一致 */
-function ledger(c, rules, sid) {
-  const last = latestRecharges(c)[sid];
+function ledgerContext(c, rules) {
+  return { last:latestRecharges(c), penalties:leaderPenaltySources(c,rules), rank:groupRankPoints(c,rules),
+    credit:creditPoints(c,rules), leaders:leaderPeriods(c,rules) };
+}
+function ledger(c, rules, sid, ctx = ledgerContext(c, rules)) {
+  const last = ctx.last[sid];
   const rows = [];
   for (const e of c.scores) if (e.studentId === sid) rows.push({ key: 'm' + e.id, t: e.time, d: e.delta, title: e.reason || '加减分', kind: e.settlementId ? '结算' : '加减分', counts: entryCounts(e, last) });
   const pts = autoPoints(c, rules, sid);
-  const penalties = leaderPenaltySources(c, rules)[sid];
+  const penalties = ctx.penalties[sid];
   const pg = { ...defaultPlagiarism(), ...(rules.plagiarism || {}) };
   const resets = (c.recharges || []).filter((r) => (r.studentIds || []).includes(sid))
     .sort((x, y) => (x.effectiveAt ?? x.time) - (y.effectiveAt ?? y.time) || x.time - y.time || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
@@ -180,9 +193,9 @@ function ledger(c, rules, sid) {
     const d = examDelta(rules, e, sid);
     if (d) rows.push({ key: 'e' + e.id, t: e.date, d, title: `考试「${e.title}」${(e.absent || []).includes(sid) ? '缺考' : fmtNum(e.scores?.[sid] ?? 0) + ' 分'}`, kind: '考试', counts: !last || rechargeCounts(last, e.date) });
   }
-  for (const x of groupRankPoints(c, rules)[sid] || []) rows.push({ key: 'g' + x.period.key, t: x.period.time, d: x.points, title: `小组排名（${x.standing.group}）${x.period.label}第 ${x.standing.rank} 名（综合 ${Math.round(x.standing.score * 100)}）`, kind: '小组排名', counts: !last || rechargeCounts(last, x.period.time) });
-  for (const x of creditPoints(c, rules)[sid] || []) rows.push({ key: (x.group ? 'cg' : 'cp') + x.period.key, t: x.period.time, d: x.points, title: x.group ? `信誉分 ${x.period.label}：小组（${x.group}）信誉 ${fmtNum(x.credit)}（${creditLevel(x.credit)}）` : `信誉分 ${x.period.label}：个人信誉 ${fmtNum(x.credit)}（${creditLevel(x.credit)}）`, kind: '信誉分', counts: !last || rechargeCounts(last, x.period.time) });
-  for (const p of leaderPeriods(c, rules)[sid] || []) if (p.points) rows.push({ key: 'l' + p.key, t: p.time, d: p.points, title: `组长（${p.group}）${p.label}：${p.parts.map(([t, v]) => `${t} ${signed(v)}`).join('；')}`, kind: '组长', counts: !last || rechargeCounts(last, p.time) });
+  for (const x of ctx.rank[sid] || []) rows.push({ key: 'g' + x.period.key, t: x.period.time, d: x.points, title: `小组排名（${x.standing.group}）${x.period.label}第 ${x.standing.rank} 名（综合 ${Math.round(x.standing.score * 100)}）`, kind: '小组排名', counts: !last || rechargeCounts(last, x.period.time) });
+  for (const x of ctx.credit[sid] || []) rows.push({ key: (x.group ? 'cg' : 'cp') + x.period.key, t: x.period.time, d: x.points, title: x.group ? `信誉分 ${x.period.label}：小组（${x.group}）信誉 ${fmtNum(x.credit)}（${creditLevel(x.credit)}）` : `信誉分 ${x.period.label}：个人信誉 ${fmtNum(x.credit)}（${creditLevel(x.credit)}）`, kind: '信誉分', counts: !last || rechargeCounts(last, x.period.time) });
+  for (const p of ctx.leaders[sid] || []) if (p.points) rows.push({ key: 'l' + p.key, t: p.time, d: p.points, title: `组长（${p.group}）${p.label}：${p.parts.map(([t, v]) => `${t} ${signed(v)}`).join('；')}`, kind: '组长', counts: !last || rechargeCounts(last, p.time) });
   for (const r of c.recharges || []) if ((r.studentIds || []).includes(sid)) rows.push({ key: 'r' + r.id, t: r.effectiveAt ?? r.time, d: null, title: `积分重置为 ${fmtNum(r.target)}${r.note ? ' · ' + r.note : ''}`, kind: '重置', counts: true });
   return rows.sort((x, y) => y.t - x.t);
 }
@@ -229,13 +242,19 @@ function HomeMetric({ icon, label, value, color, onClick }) {
   </${Tag}>`;
 }
 
+function ToolLinks({ items, open, id, metric }) {
+  return html`<div class="doc-tools">${items.map(([view,label]) => html`<button class="chip" onClick=${() => open({ view,id,metric })}>${label}</button>`)}</div>`;
+}
+
 function Home({ c, data, setPrefs, open, ed }) {
+  const [query, search] = useState('');
   const [adding, setAdding] = useState(false);
   const [limit, setLimit] = useState(40);
   const rows = useMemo(() => [...c.assignments]
     .sort((a, b) => b.createdAt - a.createdAt)
     .map((assignment) => ({ assignment, result: summary(c, assignment) })), [c]);
   const latest = rows[0]?.assignment;
+  const visible = rows.filter(({ assignment:a }) => !query || [a.title,a.subject,fmtDate(a.createdAt)].join(' ').includes(query)).sort((x,y) => Number(!!y.assignment.pinned) - Number(!!x.assignment.pinned));
   const counts = useMemo(() => {
     const counts = new Map();
     if (latest) for (const student of c.students) {
@@ -253,7 +272,7 @@ function Home({ c, data, setPrefs, open, ed }) {
   return html`<${Page} title=${c.name} large=${c.name} actions=${actions}>
     <div class="meta home-meta"><${LIcon} name="users" size=${16} />${c.students.length} 名同学</div>
     ${adding && html`<${AssignDialog} subjects=${data.settings.subjects || []} onClose=${() => setAdding(false)}
-      onSave=${(f) => { let id; ed.cls((x) => { const r = O.createAssignment(x, f.title, f.subject, f.createdAt, f.graded); id = r.id; return r.c; }, `已新建作业「${f.title}」`); if (id) open({ view: 'assign', id }); }} />`}
+      onDraft=${(fields) => newDraft(c,ed,open,null,fields)} onSave=${(f) => { let id; ed.cls((x) => { const r = O.createAssignment(x, f.title, f.subject, f.createdAt, f.graded); id = r.id; return r.c; }, `已新建作业「${f.title}」`); if (id) open({ view: 'assign', id }); }} />`}
     <div class="home-dashboard">
       <div class=${'home-overview' + (rows.length > 1 ? ' has-trend' : '')}>
         ${latest ? html`<button class="grp hero home-latest" onClick=${() => open({ view: 'assign', id: latest.id })}>
@@ -278,20 +297,22 @@ function Home({ c, data, setPrefs, open, ed }) {
         <${HomeMetric} icon="clipboard_list" label="未交人次" value=${missing} color="#b65e30" />
         <${HomeMetric} icon="graduation_cap" label="考试" value=${exams} color="#7860b1" onClick=${exams || ed ? () => open({ view: 'exams' }) : null} />
       </div>
+      ${ed && html`<section class="grp home-tools"><${ToolLinks} open=${open} items=${[['drafts','草稿箱'],['table-import','统计表识别'],['draw','随机点名'],['batch','批量加减分'],['seats','座位表'],['count','数本数'],['paper','数试卷'],['export','分享与导出']]} /></section>`}
       ${rows.length > 0 && html`<section class="grp home-records">
         <header><h2>作业记录</h2><small>共 ${rows.length} 次</small></header>
-        ${rows.slice(0, limit).map(({ assignment: a, result: s }) => {
+        ${ed && html`<div class="tool-form"><input aria-label="搜索作业" placeholder="搜索作业、科目或日期" value=${query} onInput=${(e) => search(e.target.value)} /></div>`}
+        ${visible.slice(0, limit).map(({ assignment: a, result: s }) => {
           const rv = (a.reviewFailed || []).filter((id) => failedReview(a, id)).length;
           const mku = (a.makeup || []).filter((id) => madeUp(a, id) && !failedReview(a, id)).length;
           const color = avatarColor(a.subject || a.title);
           return html`<${Cell} key=${a.id}
             left=${html`<span class="subj" style=${{ '--subject': color }}>${(a.subject || a.title || '作').slice(0, 1)}</span>`}
             title=${a.title}
-            sub=${[md(a.createdAt), a.subject, s.counts.MISSING - rv - mku && `未交 ${s.counts.MISSING - rv - mku}`, rv && `复审不合格 ${rv}`, mku && `补交 ${mku}`, s.counts.NONE && `未登记 ${s.counts.NONE}`].filter(Boolean).join(' · ')}
+            sub=${[a.pinned && "置顶",md(a.createdAt), a.subject, s.counts.MISSING - rv - mku && `未交 ${s.counts.MISSING - rv - mku}`, rv && `复审不合格 ${rv}`, mku && `补交 ${mku}`, s.counts.NONE && `未登记 ${s.counts.NONE}`].filter(Boolean).join(' · ')}
             right=${html`<span class="rate" aria-label=${`交齐率 ${pct(s.rate)}`}><b>${pct(s.rate)}</b><i><em style=${{ width: pct(s.rate), background: rateColor(s.rate) }}></em></i></span>`}
             onClick=${() => open({ view: 'assign', id: a.id })} />`;
         })}
-        ${rows.length > limit && html`<button class="more" onClick=${() => setLimit((n) => n + 40)}>显示更多（还有 ${rows.length - limit} 次）</button>`}
+        ${visible.length > limit && html`<button class="more" onClick=${() => setLimit((n) => n + 40)}>显示更多（还有 ${visible.length - limit} 次）</button>`}
       </section>`}
     </div>
   </${Page}>`;
@@ -370,6 +391,18 @@ function AssignView({ c, rules, id, back, open, prefs, setPrefs, ed, data }) {
         ${a.countedBooks != null && html`<div class="cell-sub">数本数：${a.countedBooks} 本</div>`}
       </div>
     </section>
+    ${ed && html`<div class="chips ed-tools">
+      <button class="chip" onClick=${() => open({ view: 'voice', id })}>语音与首字母</button>
+      <button class="chip" onClick=${() => open({ view: 'photo', id })}>拍照识别</button>
+      <button class="chip" onClick=${() => open({ view: 'seats', id })}>按座位登记</button>
+      <button class="chip" onClick=${() => open({ view: 'export', id })}>分享与导出</button>
+    </div>
+    <details class="tool-extra"><summary>更多工具与登记选项</summary><div class="doc-tools">
+      <button class="chip" onClick=${() => newDraft(c,ed,open,a)}>草稿登记</button>
+      <button class="chip" onClick=${() => act((x) => O.editAssignment(x,id,(a) => ({ ...a,pinned:!a.pinned })),a.pinned ? '已取消置顶' : '已置顶')}>${a.pinned ? '取消置顶' : '置顶'}</button>
+      <button class="chip" onClick=${() => { if (confirm('清空本次登记、补交、复审和抄袭标记？')) act((x) => O.setStatus(x,id,c.students.map((s) => s.id),'NONE'),'已清空本次登记'); }}>清空登记</button>
+    </div>
+    <${ToolLinks} id=${id} open=${open} items=${[['spine','侧面学号'],['table-import','统计表识别'],['count','数本数'],['paper','数试卷'],['draw','从未交中抽'],['intensity','惩戒强度']]} /></details>`}
     ${a.graded && (() => { const g = gradeStat(c.students, a); return html`<section class="grp"><${Cell} title="作业评分" sub=${g.count ? `平均完成度 ${gradeText(g.avg)} · 已评 ${g.count} 人${g.ungraded ? ` · 未评 ${g.ungraded} 人` : ''}` : (ed ? '还没有评分，点这里给同学打完成度' : '还没有评分')} onClick=${() => open({ view: 'grading', id: a.id })} /></section>`; })()}
     ${plag && plag.cases.length > 0 && html`<${Title}>本次抄袭关系图 · ${plag.copiers} 人抄袭、${plag.providers} 人提供</${Title}>
       <section class="grp an-pad"><${PlagGraph} r=${plag} open=${open} />
@@ -381,9 +414,39 @@ function AssignView({ c, rules, id, back, open, prefs, setPrefs, ed, data }) {
     </div>
     <div class="muted ed-hint">${batch ? '点同学选中，再在下方统一登记' : '点一下同学：已交 ↔ 未登记；长按（电脑上右键）：优秀、迟交、未交、请假、复审不合格、补交、抄袭、评语'}</div>`}
     <div class="chips">${chips.map(([k, l]) => html`<button class=${'chip' + (filter === k ? ' on' : '')} onClick=${() => setFilter(k)}>${l}</button>`)}</div>
-    <div class="row-between"><${Title}>同学 · ${shown.length} 人</${Title}><${Seg} items=${[['grid', '网格'], ['list', '列表']]} value=${prefs.layout} onChange=${(v) => setPrefs({ layout: v })} /></div>
+    <div class="row-between roster-layout"><${Title}>同学 · ${shown.length} 人</${Title}><${Seg} items=${LAYOUTS} value=${prefs.layout} onChange=${(v) => setPrefs({ layout: v })} /></div>
     ${(() => {
-      const tiles = shown.map((s) => { const k = view(a, s.id); return h(StuTile, { key: s.id, s, k, st: SV(k), d: pts[s.id], a, c, line: plagLine(c, a, s.id), ed: !!ed, picked: batch && picked.has(s.id), list: prefs.layout === 'list', onTap: () => tap(s), onLong: () => { if (!batch) setSheet(s.id); } }); });
+      const tile = (s) => { const k = view(a, s.id); return h(StuTile, { key: s.id, s, k, st: SV(k), d: pts[s.id], a, c, line: plagLine(c, a, s.id), ed: !!ed, picked: batch && picked.has(s.id), list: prefs.layout === 'list', onTap: () => tap(s), onLong: () => { if (!batch) setSheet(s.id); } }); };
+      if (prefs.layout === 'group') {
+        const groups = new Map();
+        for (const s of shown) {
+          const g = s.group || '未分组';
+          if (!groups.has(g)) groups.set(g, []);
+          groups.get(g).push(s);
+        }
+        return [...groups].map(([name, members]) => html`<div class="row-between">
+          <${Title}>${name} · 已交 ${members.filter((m) => HANDED.has(a.statuses[m.id])).length}/${members.length}</${Title}>
+          ${batch && html`<button class="chip" onClick=${() => setPicked(new Set([...picked,...members.map((m) => m.id)]))}>选中本组</button>`}
+        </div><div class="grid">${members.map(tile)}</div>`);
+      }
+      if (prefs.layout === 'seats') {
+        const plan = c.seating || autoArrange(c.students,6);
+        const grid = seatingToGrid(plan, c.students);
+        const remaining = new Map(shown.map((s) => [s.id,s]));
+        const front = html`<div class="seat-front">讲台</div>`;
+        const rows = grid.flat().map((id) => {
+          const student = remaining.get(id);
+          if (!student) return html`<span />`;
+          remaining.delete(id);
+          return tile(student);
+        });
+        return html`${!c.seating && html`<div class="meta">尚未排座，暂按学号排列</div>`}
+          <section class="grp doc-scroll"><div class="seat-grid" style=${{ gridTemplateColumns: `repeat(${plan.cols}, minmax(90px,1fr))` }}>
+            ${plan.frontAtTop !== false && front}${rows}${plan.frontAtTop === false && front}
+          </div></section>
+          ${remaining.size > 0 && html`<${Title}>未入座 · ${remaining.size} 人</${Title}><div class="grid">${[...remaining.values()].map(tile)}</div>`}`;
+      }
+      const tiles = shown.map(tile);
       return prefs.layout === 'list' ? html`<section class="grp">${tiles}</section>` : html`<div class="grid">${tiles}</div>`;
     })()}
     ${batch && html`<${SelectBar} n=${ids.length} total=${shown.length} onAll=${() => setPicked(new Set(shown.map((s) => s.id)))} onClear=${() => setPicked(new Set())} onDone=${() => { setBatch(false); setPicked(new Set()); }}
@@ -406,7 +469,7 @@ const saveStudent = (ed, s, { rep, leader }) => ed.cls((x) => {
   return y;
 }, s.id ? `已保存 ${s.name}` : `已添加 ${s.name}`);
 
-function Roster({ c, rules, open, ed }) {
+function Roster({ c, rules, open, ed, setPrefs }) {
   const [mode, setMode] = useState('stu');
   const [adding, setAdding] = useState(false); const [importing, setImporting] = useState(false);
   const [q, setQ] = useState('');
@@ -420,8 +483,17 @@ function Roster({ c, rules, open, ed }) {
   return html`<${Page} title="名单" actions=${ed && html`<${IconBtn} d=${I.plus} label="添加同学" onClick=${() => setAdding(true)} />`}>
     <div class="meta">${c.students.length} 名同学 · ${groups.filter(([g]) => g !== '未分组').length} 个小组</div>
     ${adding && html`<${StudentEdit} c=${c} onClose=${() => setAdding(false)} onSave=${(st, x) => saveStudent(ed, st, x)} />`}
-    ${importing && html`<${RosterImport} onClose=${() => setImporting(false)} onSave=${(list, replace) => ed.cls((x) => O.importRoster(x, list, replace), `已导入 ${list.length} 人`)} />`}
-    ${ed && html`<div class="chips ed-tools"><button class="chip" onClick=${() => setAdding(true)}>添加同学</button><button class="chip" onClick=${() => setImporting(true)}>导入名单</button></div>`}
+    ${importing && html`<${RosterImport} onClose=${() => setImporting(false)} onSave=${(list, replace, name) => {
+      if (!name) return ed.cls((x) => O.importRoster(x,list,replace), `已导入 ${list.length} 人`);
+      let classId;
+      const ok = ed.update((d) => {
+        const result = O.addClass(d,name,'🎒');
+        classId = result.id;
+        return O.onClass(result.d,classId,(x) => O.importRoster(x,list,false));
+      },{ msg: `已在${name}导入 ${list.length} 人` });
+      if (ok) setPrefs({ classId });
+    }} />`}
+    ${ed && html`<div class="chips ed-tools"><button class="chip" onClick=${() => setAdding(true)}>添加同学</button><button class="chip" onClick=${() => setImporting(true)}>导入名单</button><button class="chip" onClick=${() => open({view:'seats'})}>座位表</button><button class="chip" onClick=${() => open({view:'export'})}>学号贴纸与导出</button></div>`}
     <div class="pad"><${Seg} items=${[['stu', '学生'], ['grp', '小组']]} value=${mode} onChange=${setMode} /></div>
     ${mode === 'stu' ? html`
       <div class="pad"><input class="search" type="search" placeholder="搜索姓名、学号、小组" value=${q} onInput=${(e) => setQ(e.target.value)} /></div>
@@ -448,11 +520,13 @@ function GroupStockView({ c, rules, id, metric, back, open, prefs, setPrefs }) {
   return html`<${Page} title=${id} large=${`${id} · 行情`} onBack=${back}><${GroupStockDetail} c=${c} rules=${rules} id=${id} metric=${metric ?? 2} open=${open} us=${prefs.usColors !== false} setUs=${(v) => setPrefs({ usColors: v })} /></${Page}>`;
 }
 
-function GroupView({ c, rules, id, back, open }) {
+function GroupView({ c, rules, id, back, open, ed }) {
   const st = useStats(c, rules);
   const ms = sortStudents(c.students.filter((s) => (s.group || '未分组') === id));
   return html`<${Page} title=${id} onBack=${back}>
     <div class="meta">${ms.length} 人</div>
+    ${ed && html`<${ToolLinks} open=${open} metric=${id} items=${[['batch','小组加减分']]} />`}
+    <div class="tiles three"><${Tile} label="平均积分" value=${ms.length ? fmtNum(ms.reduce((z,s) => z + st.by.get(s.id).score,0)/ms.length) : '—'} /><${Tile} label="未交人次" value=${ms.reduce((z,s) => z + st.by.get(s.id).missing,0)} /><${Tile} label="组长" value=${ms.find((s) => c.groupLeaders?.[id] === s.id)?.name || '—'} /></div>
     <${Group}>${ms.map((s) => html`<${Cell} key=${s.id} left=${html`<${Avatar} name=${s.name} size=${38} />`} title=${s.name}
       sub=${`${s.no} · 交齐率 ${pct(handRate(c, s.id))}${c.groupLeaders?.[id] === s.id ? ' · 组长' : ''}`} right=${html`<b class="score">${fmtNum(st.by.get(s.id)?.score ?? 0)}</b>`} onClick=${() => open({ view: 'student', id: s.id })} />`)}</${Group}>
   </${Page}>`;
@@ -473,6 +547,7 @@ function StudentView({ c, rules, id, back, open, ed, data }) {
   const r = handRate(c, id);
   const exams = [...(c.exams || [])].sort((a, b) => b.date - a.date);
   return html`<${Page} title=${s.name} onBack=${back} actions=${ed && html`<${IconBtn} d=${I.edit} label="修改同学" onClick=${() => setEditing(true)} />`}>
+    <${ToolLinks} open=${open} id=${id} items=${[['personal','个人分析报告'],['ledger','积分流水']]} />
     ${editing && html`<${StudentEdit} c=${c} s=${s} onClose=${() => setEditing(false)} onSave=${(x, o) => saveStudent(ed, x, o)} onDelete=${() => { setEditing(false); setDel(true); }} />`}
     ${del && html`<${Confirm} title=${`删除 ${s.name}？`} text="这位同学的作业登记、加减分、考试成绩会一起删除。删除后可以撤销。" ok="删除" danger onClose=${() => setDel(false)}
       onOk=${() => { ed.cls((x) => O.deleteStudent(x, s.id), `已删除 ${s.name}`); back(); }} />`}
@@ -522,7 +597,41 @@ function StudentView({ c, rules, id, back, open, ed, data }) {
 }
 
 // ---------------- 积分 ----------------
-function Scores({ c, rules, open, ed, data }) {
+function GroupScores({ list, open, ed, score }) {
+  const byGroup = new Map();
+  for (const row of list) {
+    const group = row.student.group || '未分组';
+    if (!byGroup.has(group)) byGroup.set(group, []);
+    byGroup.get(group).push(row);
+  }
+  const groups = [...byGroup].map(([name,rows]) => ({ name, rows, avg: rows.reduce((sum,r) => sum + r.score,0) / rows.length }))
+    .sort((a,b) => b.avg - a.avg);
+  return html`<${Group} title=${'按小组平均分排名' + (ed ? ' · 点小组给全组加减分' : '')}>
+    ${groups.map(({ name, rows, avg },i) => html`<${Cell} title=${`${i+1}　${name}`}
+      sub=${`${rows.length} 人 · 缺交 ${rows.reduce((sum,r) => sum + r.missing,0)} 次`}
+      right=${html`<b class="score">${fmtNum(avg)}</b>`}
+      onClick=${() => ed ? score(rows.map((r) => r.student.id)) : open({ view:'group',id:name })} />`)}
+  </${Group}>`;
+}
+function ReminderBoard({ c, list, open }) {
+  const [round, setRound] = useState(true);
+  const rows = list.map((r) => {
+    let missing = 0; let late = 0;
+    for (const a of c.assignments) {
+      if (!assignmentCounts(a, r.recharge)) continue;
+      const status = a.statuses[r.student.id];
+      if (status === 'MISSING') missing++;
+      if (status === 'LATE') late++;
+    }
+    return { ...r, miss: round ? missing : r.missing, delays: round ? late : r.late, current: missing };
+  }).filter((r) => r.miss + r.delays).sort((a,b) => b.miss - a.miss || b.delays - a.delays || b.missing - a.missing);
+  return html`<div class="pad"><${Seg} items=${[[true, '本轮'], [false, '全部']]} value=${round} onChange=${setRound} /></div>
+    ${!rows.length ? html`<${Empty} text="没有需要催交的同学" />` : html`<${Group} title="本轮从每位同学最近一次积分重置开始">
+      ${rows.map((r) => html`<${Cell} title=${r.student.name} sub=${`缺交 ${r.miss} · 迟交 ${r.delays} · ${round ? '全部缺交 ' + r.missing : '本轮缺交 ' + r.current}`}
+        right=${fmtNum(r.score)} onClick=${() => open({ view:'student',id:r.student.id })} />`)}
+    </${Group}>`}`;
+}
+function Scores({ c, rules, open, ed, data, prefs, setPrefs }) {
   const [mode, setMode] = useState('rank');
   const [batch, setBatch] = useState(false); const [picked, setPicked] = useState(() => new Set());
   const [scoreFor, setScoreFor] = useState(null); const [resetFor, setResetFor] = useState(null); const [drop, setDrop] = useState(null);
@@ -542,8 +651,8 @@ const medal = (i) => (i < 3 ? html`<${LIcon} name="medal" size=${20} style=${{ c
   const pick = (sid) => { const n = new Set(picked); if (n.has(sid)) n.delete(sid); else n.add(sid); setPicked(n); };
   return html`<${Page} title="积分">
     ${scoreFor && html`<${ScoreDialog} title=${`给 ${scoreFor.length} 人加减分`} reasons=${data.settings.quickReasons || []} onClose=${() => setScoreFor(null)} onSave=${(d, r) => ed.cls((x) => O.addScore(x, scoreFor, d, r), `已给 ${scoreFor.length} 人 ${signed(d)}`)} />`}
-    ${resetFor && html`<${RechargeDialog} count=${resetFor.length} initial=${rules.initial} onClose=${() => setResetFor(null)}
-      onSave=${(t, note, at) => ed.cls((x) => O.recharge(x, rules, resetFor, t, note, { effectiveAt: at }), `已把 ${resetFor.length} 人的积分重置为 ${fmtNum(t)}`)} />`}
+    ${resetFor && html`<${RechargeDialog} assignments=${c.assignments} count=${resetFor.length} initial=${rules.initial} onClose=${() => setResetFor(null)}
+      onSave=${(t, note, at, assignmentId) => ed.cls((x) => O.recharge(x, rules, resetFor, t, note, { effectiveAt: at, assignmentId }), `已把 ${resetFor.length} 人的积分重置为 ${fmtNum(t)}`)} />`}
     ${drop && html`<${Confirm} title=${drop.kind === '重置' ? '撤销这次积分重置？' : '删除这条加减分？'} text=${`${drop.who} · ${drop.title}${drop.d != null ? `（${signed(drop.d)}）` : ''}${drop.kind === '重置' ? '。撤销后按全部历史重新计分。' : ''}`} ok=${drop.kind === '重置' ? '撤销重置' : '删除'} danger onClose=${() => setDrop(null)}
       onOk=${() => ed.cls((x) => (drop.kind === '重置' ? O.undoRecharge(x, drop.id) : O.removeScore(x, drop.id)), drop.kind === '重置' ? '已撤销积分重置' : '已删除这条加减分')} />`}
     ${ed && html`<div class="chips ed-tools">
@@ -551,17 +660,21 @@ const medal = (i) => (i < 3 ? html`<${LIcon} name="medal" size=${20} style=${{ c
       <button class="chip" onClick=${() => setScoreFor(c.students.map((x) => x.id))}>全班加减分</button>
       <button class="chip" onClick=${() => setResetFor(c.students.map((x) => x.id))}>全班积分重置</button>
     </div>`}
+    <${ToolLinks} open=${open} items=${[...(ed ? [['batch','批量加减分'],['monthly','每月定期重置']] : []),['ledger','积分流水'],['settlement','积分结算'],['notice','计分规则通知']]} />
+    ${mode === 'rank' && html`<div class="doc-tools"><button class="chip" onClick=${() => setPrefs({scoreByNo:!prefs.scoreByNo})}>${prefs.scoreByNo ? '按积分查看' : '按学号查看'}</button></div>`}
     <div class="tiles three">
       <${Tile} label="平均分" value=${fmtNum(avg)} />
       <${Tile} label="最高" value=${vals.length ? fmtNum(Math.max(...vals)) : '—'} color="#16a34a" />
       <${Tile} label="最低" value=${vals.length ? fmtNum(Math.min(...vals)) : '—'} color="#e5384d" />
     </div>
-    <div class="pad"><${Seg} items=${[['rank', '排行榜'], ['flow', '加减分记录']]} value=${mode} onChange=${setMode} /></div>
-    ${mode === 'rank'
-      ? html`<${Group}>${st.ranked.map((x, i) => html`<${Cell} key=${x.student.id} cls=${batch && picked.has(x.student.id) ? 'picked' : ''}
+    <div class="pad score-modes"><${Seg} items=${[['rank', '排行榜'], ['group', '小组榜'], ['remind', '催交榜'], ['flow', '加减分记录']]} value=${mode} onChange=${(v) => { setMode(v); setBatch(false); setPicked(new Set()); }} /></div>
+    ${mode === 'group' ? html`<${GroupScores} list=${st.list} open=${open} ed=${ed} score=${setScoreFor} />`
+      : mode === 'remind' ? html`<${ReminderBoard} c=${c} list=${st.list} open=${open} />`
+      : mode === 'rank'
+      ? html`<${Group}>${(prefs.scoreByNo ? [...st.ranked].sort((a,b) => compareStudentNumbers(a.student.no,b.student.no)) : st.ranked).map((x) => { const i = st.rank.get(x.student.id)-1; return html`<${Cell} key=${x.student.id} cls=${batch && picked.has(x.student.id) ? 'picked' : ''}
           left=${html`<span class=${'rank' + (i < 3 ? ' top' : '')}>${medal(i)}</span><${Avatar} name=${x.student.name} size=${38} />`}
           title=${x.student.name} sub=${`${x.student.no}${x.student.group ? ' · ' + x.student.group : ''} · 未交 ${x.missing} 次`}
-          right=${html`<b class="score">${fmtNum(x.score)}</b>`} onClick=${() => (batch ? pick(x.student.id) : open({ view: 'student', id: x.student.id }))} />`)}</${Group}>
+          right=${html`<b class="score">${fmtNum(x.score)}</b>`} onClick=${() => (batch ? pick(x.student.id) : open({ view: 'student', id: x.student.id }))} />`; })}</${Group}>
         ${batch && html`<${SelectBar} n=${ids.length} total=${c.students.length} onAll=${() => setPicked(new Set(c.students.map((x) => x.id)))} onClear=${() => setPicked(new Set())} onDone=${() => { setBatch(false); setPicked(new Set()); }}
           onScore=${() => setScoreFor(ids)} extra=${html`<button disabled=${!ids.length} style=${{ '--c': '#e8792c' }} onClick=${() => setResetFor(ids)}>积分重置</button>`} />`}`
       : flow.length ? html`<${Group}>${flow.slice(0, limit).map((x) => html`<${Cell} key=${x.key} title=${`${x.who} · ${x.title}`} sub=${`${fmtTime(x.t)} · ${x.kind}${ed && x.kind !== '结算' ? (x.kind === '重置' ? ' · 点按可撤销' : ' · 点按可删除') : ''}`}
@@ -572,7 +685,7 @@ const medal = (i) => (i < 3 ? html`<${LIcon} name="medal" size=${20} style=${{ c
 }
 
 // ---------------- 统计（与手机端同样的四个栏目和分析，见 statspage.js） ----------------
-const KIT = { Page, Group, Cell, Seg, Tile, Empty, Avatar, Switch, Title };
+const KIT = { ledger, ledgerContext, status: (a,id) => SV(view(a,id)).label, Page, Group, Cell, Seg, Tile, Empty, Avatar, Switch, Title };
 setKit(KIT);
 function Stats(props) {
   return h(StatsPage, { ...props, kit: KIT, trade: () => h(TradePanel, { kit: KIT, c: props.c, data: props.data, openSettings: props.goSettings, openAccounts: () => props.open({ view: 'accounts' }) }) });
@@ -583,6 +696,7 @@ function ExamList({ c, back, open, ed, data }) {
   const [adding, setAdding] = useState(false); const [picking, setPicking] = useState(false);
   const skipped = exams.filter((e) => e.skipAnalysis).length;
   return html`<${Page} title="考试" onBack=${back} actions=${ed && html`<${IconBtn} d=${I.plus} label="新建考试" onClick=${() => setAdding(true)} />`}>
+    ${ed && html`<${ToolLinks} open=${open} items=${[['exam-import','导入考试成绩']]} />`}
     ${picking && html`<${SkipExamsDialog} exams=${exams} onClose=${() => setPicking(false)} onSave=${(ids) => ed.cls((x) => O.setSkippedExams(x, ids), ids.length ? `${ids.length} 场考试不计入分析` : '全部考试都计入分析')} />`}
     ${exams.length > 0 && (ed || skipped > 0) && html`<div class="chips ed-tools">${ed ? html`<button class="chip" onClick=${() => setPicking(true)}>${skipped ? `不计入分析：${skipped} 场 · 修改` : '选择不计入分析的考试'}</button>` : html`<span class="muted ed-hint">${skipped} 场考试不计入分析</span>`}</div>`}
     ${adding && html`<${ExamDialog} subjects=${data.settings.subjects || []} onClose=${() => setAdding(false)}
@@ -636,19 +750,35 @@ function GradingView({ c, id, back, open, ed }) {
   </${Page}>`;
 }
 
+function ExamReportPage({ c, rules, id, back }) {
+  const report = useMemo(() => {
+    const e = c.exams?.find((x) => x.id === id);
+    return e && singleExamReport(c, e, rules);
+  }, [c, id, rules]);
+  return html`<${Page} title="单场分析报告" onBack=${back}>
+    ${report ? html`<${DocumentView} report=${report} kit=${KIT} />` : html`<${Empty} text="这场考试已被删除" />`}
+  </${Page}>`;
+}
+
 function ExamView({ c, rules, id, back, open, ed, data }) {
   const e = (c.exams || []).find((x) => x.id === id);
   const [tab, setTab] = useState('rank'); const [editing, setEditing] = useState(false); const [del, setDel] = useState(false);
+  const [byNo, setByNo] = useState(false);
   if (!e) return html`<${Page} title="考试" onBack=${back}><${Empty} text="这场考试已被删除" /></${Page}>`;
-  const x = examStats(c, e);
-  const rows = c.students.filter((s) => e.scores?.[s.id] != null).map((s) => ({ s, v: e.scores[s.id] })).sort((a, b) => b.v - a.v);
-  const absent = c.students.filter((s) => (e.absent || []).includes(s.id));
-  const none = c.students.filter((s) => e.scores?.[s.id] == null && !(e.absent || []).includes(s.id));
+  const sample = examSample(c, e); const stats = sample.stats;
+  const x = { full: sample.full, avg: stats.count ? stats.avg : null, max: stats.count ? stats.max : null, min: stats.count ? stats.min : null, pass: stats.count && sample.full ? stats.passRate : null };
+  const rows = (byNo ? sample.records : sample.ordered).filter((r) => r.score != null).map(({ s, score }) => ({ s, v: score }));
+  const absent = sample.records.filter((r) => r.mark === '缺考').map((r) => r.s);
+  const none = sample.records.filter((r) => r.mark === '未录入').map((r) => r.s);
+  const prev = previousExam(c, e);
+  const priorRanks = prev ? examSample(c, prev).ranks : {};
   return html`<${Page} title=${e.title} onBack=${back} actions=${ed && html`<${IconBtn} d=${I.edit} label="修改考试" onClick=${() => setEditing(true)} />`}>
     ${editing && html`<${ExamDialog} initial=${e} subjects=${data.settings.subjects || []} onClose=${() => setEditing(false)} onDelete=${() => { setEditing(false); setDel(true); }} onSave=${(n) => ed.cls((y) => O.upsertExam(y, n), '已保存')} />`}
     ${del && html`<${Confirm} title="删除这场考试？" text=${`「${e.title}」的成绩会一起删除，积分随之重算。删除后可以撤销。`} ok="删除" danger onClose=${() => setDel(false)} onOk=${() => { ed.cls((y) => O.deleteExam(y, e.id), `已删除「${e.title}」`); back(); }} />`}
     <div class="meta">${fmtDate(e.date)}${e.subject ? ' · ' + e.subject : ''} · 满分 ${fmtNum(x.full)}${e.note ? ' · ' + e.note : ''}${e.skipAnalysis ? ' · 不计入分析' : ''}</div>
+    <${Group}><${Cell} title="单场分析报告" sub="成绩分布、达标情况、小组与同科对比、学生明细和导出" onClick=${() => open({ view: 'exam-report', id })} /></${Group}>
     ${ed && html`<div class="chips ed-tools"><button class=${'chip' + (e.skipAnalysis ? ' on' : '')} onClick=${() => ed.cls((y) => O.setSkipAnalysis(y, [e.id], !e.skipAnalysis), e.skipAnalysis ? `「${e.title}」重新计入分析` : `「${e.title}」不计入分析`)}>${e.skipAnalysis ? '不计入分析（点按改回计入）' : '不计入分析'}</button></div>`}
+    ${ed && html`<${ExamBatch} c=${c} e=${e} ed=${ed} open=${open} />`}
     ${ed && html`<div class="pad"><${Seg} items=${[['rank', '成绩排名'], ['edit', '录入成绩']]} value=${tab} onChange=${setTab} /></div>`}
     ${ed && tab === 'edit' ? html`<${ExamScores} c=${c} e=${e} sorted=${sortStudents(c.students)} onScore=${(sid, v, ab) => ed.cls((y) => O.setExamScore(y, e.id, sid, v, ab), null)} />` : html`
     <div class="tiles">
@@ -657,34 +787,28 @@ function ExamView({ c, rules, id, back, open, ed, data }) {
       <${Tile} label="最低" value=${x.min == null ? '—' : fmtNum(x.min)} color="#e5384d" />
       <${Tile} label="及格率" value=${pct(x.pass)} color=${rateColor(x.pass)} />
     </div>
-    <${Group} title=${`成绩排名 · ${rows.length} 人`}>${rows.map((r, i) => { const d = examDelta(rules, e, r.s.id); return html`<${Cell} key=${r.s.id}
-      left=${html`<span class=${'rank' + (i < 3 ? ' top' : '')}>${i + 1}</span><${Avatar} name=${r.s.name} size=${34} />`}
-      title=${r.s.name} sub=${`${r.s.no} · 得分率 ${pct(r.v / x.full)}${d ? ` · 积分 ${signed(d)}` : ''}`} right=${html`<b>${fmtNum(r.v)}</b>`} onClick=${() => open({ view: 'student', id: r.s.id })} />`; })}</${Group}>
+    <div class="doc-tools"><button class="chip" onClick=${() => setByNo(!byNo)}>${byNo ? '按排名查看' : '按学号查看'}</button></div>
+    <${Group} title=${`成绩排名 · ${rows.length} 人`}>${rows.map((r) => { const d = examDelta(rules, e, r.s.id); const rank = sample.ranks[r.s.id]; const move = priorRanks[r.s.id] - rank; return html`<${Cell} key=${r.s.id}
+      left=${html`<span class=${'rank' + (rank <= 3 ? ' top' : '')}>${rank}</span><${Avatar} name=${r.s.name} size=${34} />`}
+      title=${r.s.name} sub=${`${r.s.no} · 得分率 ${pct(x.full ? r.v / x.full : null)}${Number.isFinite(move) ? ` · 名次 ${signed(move)}` : ''}${d ? ` · 积分 ${signed(d)}` : ''}`} right=${html`<b>${fmtNum(r.v)}</b>`} onClick=${() => open({ view: 'student', id: r.s.id })} />`; })}</${Group}>
     ${absent.length > 0 && html`<${Group} title=${`缺考 · ${absent.length} 人`}>${absent.map((s) => html`<${Cell} key=${s.id} title=${s.name} sub=${s.no} />`)}</${Group}>`}
     ${none.length > 0 && html`<${Group} title=${`未录入 · ${none.length} 人`}><div class="cell"><span class="cell-sub">${none.map((s) => s.name).join('、')}</span></div></${Group}>`}`}
   </${Page}>`;
 }
 
-// ---------------- 关于：作业通图标（连续点三下 显示 / 隐藏登录入口） ----------------
-function About() {
-  const a = useAccount();
+// 图标只启动一次手动引导流程。首次自动引导、普通重看、跳过最后一步均不能解锁。
+function About({ onTripleTap }) {
   const taps = useRef({ n: 0, at: 0 });
-  const [tip, setTip] = useState('');
   const tap = () => {
     const now = Date.now(); const t = taps.current;
     t.n = now - t.at < 600 ? t.n + 1 : 1; t.at = now;
-    if (t.n < 3) return;
-    t.n = 0;
-    if (a.session) { setTip('已登录：可在页面顶部的「账号」退出登录'); }
-    else {
-      const on = !a.unlocked;
-      setLoginUnlocked(on);
-      setTip(on ? '已显示登录入口（在页面顶部）' : '已隐藏登录入口');
-      if (on) window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-    clearTimeout(t.timer); t.timer = setTimeout(() => setTip(''), 2500);
+    if (t.n === 3) { t.n = 0; onTripleTap(); }
   };
-  return html`<div class="about"><div class="logo" onClick=${tap}><${LIcon} name="book_open" size=${28} /></div><b>作业通 · 网页版</b><span>${tip || '与手机、iPad 数据同步'}</span></div>`;
+  return html`<div class="about"><button class="logo" aria-label="作业通图标" onClick=${tap}><${LIcon} name="book_open" size=${28} /></button><b>作业通 · 网页版</b><span>与手机、iPad 数据同步</span></div>`;
+}
+
+function GuideEntry({ showGuide }) {
+  return html`<${Group} title="帮助"><${Cell} title="新手引导" sub="重新查看网页版的功能介绍" onClick=${showGuide} /></${Group}>`;
 }
 
 // ---------------- 设置（只有本机的个性化显示） ----------------
@@ -716,7 +840,7 @@ function DesignPicker({ prefs, setPrefs }) {
   </section>`;
 }
 
-function Settings({ prefs, setPrefs, status, reload, showGuide, open, store, data, c }) {
+function Settings({ prefs, setPrefs, status, reload, showGuide, onTripleTap, open, store, data, c }) {
   const a = useAccount();
   const [hist, setHist] = useState(false);
   const ed = store?.editable;
@@ -726,6 +850,7 @@ function Settings({ prefs, setPrefs, status, reload, showGuide, open, store, dat
     ${ed && html`<${CloudCard} store=${store} onHistory=${() => setHist(true)} />
       ${hist && html`<${HistorySheet} onClose=${() => setHist(false)} onRestore=${(d, x) => { store.replaceAll(d, `已恢复到 v${x.version}`); setHist(false); }} />`}
       <${ClassesGroup} data=${data} cur=${c} store=${store} setPrefs=${setPrefs} />
+      <${ToolLinks} open=${open} items=${[['intensity','惩戒强度'],['options','详细计分规则'],['recognition','识别与语音'],['backups','数据与备份']]} />
       <${RulesEditor} rules=${data.settings.rules} onRules=${(r) => store.update((d) => ({ ...d, settings: { ...d.settings, rules: r } }), { undoable: false })} />`}
     <${Title}>主题配色</${Title}>
     <section class="grp palettes">${Object.entries(PALETTES).map(([k, [a, b, n]]) => html`<button class=${'pal' + (prefs.theme === k ? ' on' : '')} onClick=${() => setPrefs({ theme: k })} aria-pressed=${prefs.theme === k}>
@@ -735,17 +860,27 @@ function Settings({ prefs, setPrefs, status, reload, showGuide, open, store, dat
       <div class="cell-pad"><${Seg} items=${[[0, '跟随系统'], [1, '浅色'], [2, '深色']]} value=${prefs.dark} onChange=${(v) => setPrefs({ dark: v })} /></div>
       <${Cell} title="界面动效" sub="页面滑入、卡片浮现、选项滑块动画" right=${html`<${Switch} label="界面动效" on=${prefs.animations} onChange=${(v) => setPrefs({ animations: v })} />`} />
       <${Cell} title="美股配色" sub=${prefs.usColors !== false ? '股票模式：绿涨红跌' : '股票模式：红涨绿跌'} right=${html`<${Switch} label="美股配色" on=${prefs.usColors !== false} onChange=${(v) => setPrefs({ usColors: v })} />`} />
+      <div class="cell lbl"><div class="cell-main"><div class="cell-title">卡片圆角</div></div></div>
+      <div class="cell-pad"><${Seg} items=${[[0,'方正'],[1,'默认'],[2,'超圆']]} value=${prefs.shape} onChange=${(shape) => setPrefs({ shape })} /></div>
+      ${[['compact','紧凑布局'],['haptic','登记振动'],['sound','登记提示音'],['confetti','全员交齐时显示彩带']].map(([k,label]) =>
+        html`<${Cell} title=${label} right=${html`<${Switch} label=${label} on=${prefs[k]} onChange=${(v) => setPrefs({ [k]:v })} />`} />`)}
       <div class="cell lbl"><div class="cell-main"><div class="cell-title">作业页布局</div></div></div>
-      <div class="cell-pad"><${Seg} items=${[['grid', '网格'], ['list', '列表']]} value=${prefs.layout} onChange=${(v) => setPrefs({ layout: v })} /></div>
+      <div class="cell-pad"><${Seg} items=${LAYOUTS} value=${prefs.layout} onChange=${(v) => setPrefs({ layout: v })} /></div>
     </${Group}>
-    <${Group} title="帮助">
-      <${Cell} title="新手提示" sub="重新查看网页版的功能介绍" onClick=${showGuide} />
-    </${Group}>
+    <${GuideEntry} showGuide=${showGuide} />
     <${Group} title="数据">
+      <${Cell} title="检查网页更新" sub="刷新网页前请确认改动已保存" onClick=${async () => {
+        try {
+          const registration = await navigator.serviceWorker?.getRegistration();
+          if (!registration) return store.say('当前浏览器可直接刷新以获取新版');
+          await registration.update();
+          store.say(registration.installing || registration.waiting ? '已发现更新，完成后请刷新网页' : '已检查网页版本，刷新可获取最新内容');
+        } catch { store.say('检查失败，请确认网络可用'); }
+      }} />
       ${!ed && html`<${Cell} title="刷新数据" sub=${status === 'loading' ? '正在加载…' : status === 'error' ? '加载失败，请检查网络' : a.session ? (isMember(a.me) ? '重新获取老师的最新数据' : '重新获取你的云端数据') : '重新获取老师公开的最新数据'} onClick=${reload} />`}
-      ${ed && html`<${Cell} title="备份全部数据" sub="下载 JSON（与安卓、iPad 通用）" onClick=${() => { const b = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }); const u = URL.createObjectURL(b); const el = document.createElement('a'); el.href = u; el.download = `作业通备份_${new Date().toISOString().slice(0, 10)}.json`; document.body.append(el); el.click(); setTimeout(() => { URL.revokeObjectURL(u); el.remove(); }, 1000); }} />`}
+      ${ed && html`<${Cell} title="备份全部数据" sub="下载 JSON（与安卓、iPad 通用）" onClick=${() => { const b = new Blob([JSON.stringify(strip(data), null, 2)], { type: 'application/json' }); const u = URL.createObjectURL(b); const el = document.createElement('a'); el.href = u; el.download = `作业通备份_${new Date().toISOString().slice(0, 10)}.json`; document.body.append(el); el.click(); setTimeout(() => { URL.revokeObjectURL(u); el.remove(); }, 1000); }} />`}
     </${Group}>
-    <${About} />
+    <${About} onTripleTap=${onTripleTap} />
   </${Page}>`;
 }
 
@@ -756,7 +891,7 @@ const GUIDE = [
   ['✅', '作业', '首页列出每次作业的交齐率，点进去可以看每位同学的情况。', ['颜色代表状态：已交、优秀、迟交、未交、请假、复审不合格、补交', '可以按状态筛选，切换网格 / 列表'], ['#12c2a0', '#2f8fea']],
   ['🏆', '名单与积分', '名单里点同学进入档案：积分、名次、作业足迹、考试和每一笔积分流水。', ['积分页有排行榜和加减分记录', '小组里可以看组长、组员和各自积分'], ['#ffa62b', '#ff5e62']],
   ['📈', '统计', '统计页有作业、考试、小组和热力图四个栏目。', ['小组：综合分对抗排名、本期排名、组长奖惩', '热力图：每格一次作业，点格子进入'], ['#9b59b6', '#3498db']],
-  ['🎨', '个性化', '在设置中选择 LiquidUI 毛玻璃、Material 3 或原生 LiquidUI，也可以调整配色、深色模式和作业布局。', ['显示偏好保存在本机', '随时可以在 设置 → 新手提示 再看一遍'], ['#37474f', '#90a4ae']],
+  ['🎨', '个性化', '在设置中选择 LiquidUI 毛玻璃、Material 3 或原生 LiquidUI，也可以调整配色、深色模式和作业布局。', ['显示偏好保存在本机', '随时可以在 设置 → 新手引导 再看一遍'], ['#37474f', '#90a4ae']],
 ];
 function Guide({ onDone }) {
   const [i, setI] = useState(0);
@@ -764,7 +899,7 @@ function Guide({ onDone }) {
   const last = i === GUIDE.length - 1;
   return html`<div class="guide" role="dialog" aria-modal="true" aria-label="新手提示">
     <div class="guide-card lg-glass" data-variant="regular">
-      <div class="guide-top"><span>新手提示 ${i + 1}/${GUIDE.length}</span><button class="guide-skip" onClick=${onDone}>跳过</button></div>
+      <div class="guide-top"><span>新手提示 ${i + 1}/${GUIDE.length}</span><button class="guide-skip" onClick=${() => onDone(i + 1, false)}>跳过</button></div>
       <div class="guide-icon" style=${{ background: `linear-gradient(135deg, ${c1}, ${c2})` }}><${LIcon} name=${emoji} size=${38} /></div>
       <h2>${title}</h2>
       <p>${body}</p>
@@ -772,7 +907,7 @@ function Guide({ onDone }) {
       <div class="guide-dots">${GUIDE.map((_, k) => html`<b class=${k === i ? 'on' : ''}></b>`)}</div>
       <div class="guide-btns">
         ${i > 0 && html`<button class="btn2" onClick=${() => setI(i - 1)}>上一步</button>`}
-        <button class="btn1" onClick=${() => (last ? onDone() : setI(i + 1))}>${last ? '开始查看' : '下一步'}</button>
+        <button class="btn1" onClick=${() => (last ? onDone(i + 1, true) : setI(i + 1))}>${last ? '开始查看' : '下一步'}</button>
       </div>
     </div>
   </div>`;
@@ -810,9 +945,9 @@ function Masthead({ prefs, setPrefs, children }) {
   </div></div>`;
 }
 
-function WorkspaceStatus({ store, prefs, setPrefs }) {
+function WorkspaceStatus({ store, prefs, setPrefs, showGuide, onTripleTap }) {
   const { data, status, reload } = store;
-  const loading = !data && (store.mode === 'pending' || status === 'loading');
+  const loading = !data && status === 'loading';
   const state = data ? 'empty' : loading ? 'loading' : status === 'none' ? 'private' : 'error';
   const [title, description] = {
     empty: ['还没有班级', store.editable ? '新建班级后，就可以添加同学和登记作业。' : '班级创建后，名单和作业会显示在这里。'],
@@ -835,7 +970,7 @@ function WorkspaceStatus({ store, prefs, setPrefs }) {
     ${store.editable && data && html`<${ClassesGroup} data=${data} cur=${null} store=${store} setPrefs=${setPrefs} />`}
     ${!loading && html`<${AccountSection} kit=${KIT} onChanged=${reload} openAccounts=${() => {}} />`}
     ${store.editable && data && html`<${CloudCard} store=${store} onHistory=${() => {}} />`}
-    ${!loading && html`<${About} />`}
+    ${!loading && html`<${GuideEntry} showGuide=${showGuide} /><${About} onTripleTap=${onTripleTap} />`}
   </${Page}></main>`;
 }
 
@@ -845,12 +980,60 @@ function App() {
   return html`<${NativeMaterial} active=${prefs.design === 'native'}><${Workspace} prefs=${prefs} setPrefs=${setPrefs} /></${NativeMaterial}>`;
 }
 
+function registrationFeedback(prefs, complete) {
+  try { if (prefs.haptic) navigator.vibrate?.(complete ? [35,55,35] : 25); } catch { /* 浏览器不支持振动 */ }
+  if (prefs.sound && window.AudioContext) {
+    try {
+      const audio = new AudioContext();
+      const osc = audio.createOscillator(), gain = audio.createGain();
+      osc.frequency.value = complete ? 1046 : 740;
+      gain.gain.setValueAtTime(.055,audio.currentTime);
+      gain.gain.exponentialRampToValueAtTime(.001,audio.currentTime + .14);
+      osc.connect(gain).connect(audio.destination);
+      osc.onended = () => audio.close();
+      osc.start(); osc.stop(audio.currentTime + .15);
+    } catch { /* 浏览器阻止播放时不影响登记 */ }
+  }
+  if (!complete) return;
+  if (prefs.confetti && !matchMedia('(prefers-reduced-motion: reduce)').matches && Element.prototype.animate) {
+    const layer = document.createElement('div');
+    layer.className = 'complete-confetti'; layer.ariaHidden = 'true'; document.body.append(layer);
+    for (let i=0; i<44; i++) {
+      const dot = document.createElement('i');
+      dot.style.left = Math.random() * 100 + '%';
+      dot.style.backgroundColor = ['#28b6d1','#f9b436','#ff7678','#8876fc','#46c885'][i%5];
+      layer.append(dot);
+      dot.animate([{ transform:'translateY(-4vh)' },{ transform:`translate(${Math.random()*160-80}px,105vh) rotate(${360+Math.random()*720}deg)` }],
+        { duration:1100+Math.random()*850, delay:Math.random()*400, easing:'ease-in' });
+    }
+    setTimeout(() => layer.remove(),2500);
+  }
+}
+
 function Workspace({ prefs, setPrefs }) {
   const store = useStore();
+  useDraftScheduler(store);
   const { data, status } = store; const reload = store.reload;
   const [tab, setTab] = useState('home');
-  const [guide, setGuide] = useState(() => { try { return localStorage.getItem(GUIDE_KEY) !== '1'; } catch { return false; } });
-  const doneGuide = () => { try { localStorage.setItem(GUIDE_KEY, '1'); } catch { /* 本机 */ } setGuide(false); };
+  const [guide, setGuide] = useState(() => { try { return localStorage.getItem(GUIDE_KEY) !== '1' ? 'auto' : null; } catch { return null; } });
+  const phase = useRef('idle');
+  const account = useAccount();
+  const onTripleTap = () => {
+    if (account.session || guide === 'manual') return;
+    phase.current = account.unlocked ? 'idle' : 'armed';
+    if (account.unlocked) setLoginUnlocked(false);
+  };
+  const showGuide = () => setGuide('manual');
+  const doneGuide = (step, finished) => {
+    try { localStorage.setItem(GUIDE_KEY, '1'); } catch { /* 本机 */ }
+    setGuide(null);
+    const manual = guide === 'manual' && !account.session;
+    if (manual && phase.current === 'replay' && finished) {
+      setLoginUnlocked(true);
+      requestAnimationFrame(() => document.querySelector('.acct')?.scrollIntoView({ block: 'center' }));
+    }
+    phase.current = manual && phase.current === 'armed' && step === 4 && !finished ? 'replay' : 'idle';
+  };
   const [stack, setStack] = useState([]);
   const pos = useRef(new Map());
   const top = stack[stack.length - 1];
@@ -865,6 +1048,8 @@ function Workspace({ prefs, setPrefs }) {
     const nativeSheet = document.getElementById('native-liquidui-style');
     if (nativeSheet) nativeSheet.media = native ? 'all' : 'not all';
     root.dataset.design = prefs.design;
+    root.dataset.corners = String(prefs.shape);
+    root.classList.toggle('compact', !!prefs.compact);
     root.dataset.palette = prefs.theme;
     root.dataset.material = native ? 'liquid-glass' : glass ? 'glass' : 'solid';
     if (liquid) root.dataset.shape = 'round';
@@ -885,7 +1070,7 @@ function Workspace({ prefs, setPrefs }) {
       media.addEventListener('change', applyScheme);
       return () => media.removeEventListener('change', applyScheme);
     }
-  }, [prefs.design, prefs.theme, prefs.dark, prefs.animations, prefs.glass]);
+  }, [prefs.design, prefs.theme, prefs.dark, prefs.animations, prefs.glass, prefs.shape, prefs.compact]);
 
   // 浏览器返回键 = 返回上一页
   useEffect(() => {
@@ -904,19 +1089,42 @@ function Workspace({ prefs, setPrefs }) {
     ${store.editable && store.sync.conflict && html`<${ConflictSheet} onPick=${store.resolve} />`}`;
   const c = data && (data.classes.find((x) => x.id === prefs.classId) || data.classes.find((x) => x.id === data.currentClassId) || data.classes[0]);
   if (!c) return html`<div class="app"><${Masthead} prefs=${prefs} setPrefs=${setPrefs} />
-    <${WorkspaceStatus} store=${store} prefs=${prefs} setPrefs=${setPrefs} />${overlays}</div>`;
+    <${WorkspaceStatus} store=${store} prefs=${prefs} setPrefs=${setPrefs} showGuide=${showGuide} onTripleTap=${onTripleTap} />
+    ${guide === 'manual' && html`<${Guide} onDone=${doneGuide} />`}${overlays}</div>`;
   const rules = data.settings.rules;
-  const ed = store.editable ? { cls: (f, msg) => store.update((d) => O.onClass(d, c.id, f), { msg }), update: store.update, say: store.say } : null;
-  const props = { c, data, rules, open, back, prefs, setPrefs, ed };
+  const changeClass = (f, msg) => {
+    let registered = false, complete = false;
+    const ok = store.update((d) => O.onClass(d, c.id, (before) => {
+      const after = f(before);
+      if (before.assignments !== after.assignments) {
+        const originals = new Map(before.assignments.map((a) => [a.id,a]));
+        for (const a of after.assignments) {
+          const prev = originals.get(a.id);
+          if (!prev || prev.statuses === a.statuses) continue;
+          registered = true;
+          const result = summary(after,a);
+          if (result.expected > 0 && result.handedIn === result.expected && summary(before,prev).rate < 1) complete = true;
+        }
+      }
+      return after;
+    }), { msg });
+    if (ok && registered) registrationFeedback(prefs, complete);
+    return ok;
+  };
+  const ed = store.editable ? { cls: changeClass, update: store.update, say: store.say, runSync: store.runSync } : null;
+  const props = { kit: KIT, c, data, rules, open, back, prefs, setPrefs, ed };
   let body;
   if (top) {
-    const V = { assign: AssignView, student: StudentView, group: GroupView, exam: ExamView, grading: GradingView, exams: ExamList, stock: StockView, gstock: GroupStockView, accounts: AccountsView }[top.view];
-    body = V ? h(V, { ...props, id: top.id, metric: top.metric }) : null;
+    const teacherViews = { drafts:DraftList, draft:DraftView, seats:SeatPage, voice:RegisterPage, photo:RegisterPage, spine:RegisterPage,
+      count:CountPage, paper:CountPage, 'exam-import':ImportPage, 'table-import':ImportPage, batch:BatchPage, draw:DrawPage,
+      intensity:IntensityPage, options:PreferencesPage, monthly:PreferencesPage, recognition:PreferencesPage, backups:PreferencesPage };
+    const V = { ...(ed ? teacherViews : {}), export:OutputPage, notice:OutputPage, personal:PersonalPage, ledger:LedgerPage, settlement:SettlementPage, assign: AssignView, student: StudentView, group: GroupView, exam: ExamView, 'exam-report': ExamReportPage, grading: GradingView, exams: ExamList, stock: StockView, gstock: GroupStockView, accounts: AccountsView }[top.view];
+    body = V ? h(V, { ...props, view:top.view, id: top.id, metric: top.metric }) : html`<${Page} title="当前无法访问" onBack=${back} />`;
   } else if (tab === 'home') body = h(Home, props);
   else if (tab === 'roster') body = h(Roster, props);
   else if (tab === 'scores') body = h(Scores, props);
   else if (tab === 'stats') body = h(Stats, { ...props, goSettings: () => { pos.current.set(key, window.scrollY); setTab('settings'); } });
-  else body = h(Settings, { prefs, setPrefs, status, reload, open, showGuide: () => setGuide(true), store, data, c });
+  else body = h(Settings, { prefs, setPrefs, status, reload, open, showGuide, onTripleTap, store, data, c });
   return html`<div class="app">
     <${Masthead} prefs=${prefs} setPrefs=${setPrefs}>
     ${!top && html`<${MainNav} tab=${tab} onChange=${(k) => { pos.current.set(key, window.scrollY); setTab(k); }} />`}

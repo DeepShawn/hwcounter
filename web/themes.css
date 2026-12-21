@@ -246,3 +246,11 @@
   }
   :root[data-design] :is(.grp, .tile, .stu, .guide-card, .sheet) { border: 1px solid CanvasText; }
 }
+:root[data-corners="0"] :is(.grp,.tile,.stu) { border-radius:7px; }
+:root[data-corners="2"] :is(.grp,.tile,.stu) { border-radius:28px; }
+:root.compact .cell { min-height:44px; padding-block:6px; }
+:root.compact .grid { grid-template-columns:repeat(auto-fill,minmax(78px,1fr)); gap:5px; }
+:root.compact .stu { padding:6px 3px; gap:0; }
+:root.compact .doc-scroll :is(td,th) { padding:6px 8px; }
+.complete-confetti { position:fixed; inset:0; z-index:1500; overflow:hidden; pointer-events:none; }
+.complete-confetti i { position:absolute; top:-14px; width:6px; height:13px; border-radius:2px; }

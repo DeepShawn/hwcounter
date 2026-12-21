@@ -160,3 +160,4 @@ html[data-design="mt3"] .home-dashboard .home-latest {
   .home-dashboard .home-latest, .home-dashboard .grp, .home-dashboard .home-metric { border: 1px solid CanvasText; }
   .home-plot { color: CanvasText; }
 }
+.home-tools { grid-column:1/-1; }

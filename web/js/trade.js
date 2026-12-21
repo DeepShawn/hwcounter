@@ -18,17 +18,12 @@ const px = (p) => Math.max(Number(p.price) || 0, 1);
 
 // ---------------- 账号状态（本机） ----------------
 const listeners = new Set();
-// 登录入口默认隐藏：在 设置 页连续点三下底部的作业通图标才显示（只存本机）；已登录时总是显示，方便退出
-const UNLOCK_KEY = 'hw.loginUnlocked';
-const readUnlock = () => { try { return localStorage.getItem(UNLOCK_KEY) === '1'; } catch { return false; } };
-let acct = { session: session(), me: null, loading: false, unlocked: readUnlock() };
+// 解锁只属于当前文档，不能跨刷新、跨标签页或影响真实的云端会话。
+try { localStorage.removeItem('hw.loginUnlocked'); } catch { /* 清理旧版偏好 */ }
+let acct = { session: session(), me: null, loading: false, unlocked: false };
 const emit = () => { for (const f of listeners) f(acct); };
 export function setAccount(patch) { acct = { ...acct, ...patch }; emit(); }
-export function setLoginUnlocked(v) {
-  try { if (v) localStorage.setItem(UNLOCK_KEY, '1'); else localStorage.removeItem(UNLOCK_KEY); } catch { /* 本机 */ }
-  setAccount({ unlocked: !!v });
-}
-export const loginUnlocked = () => acct.unlocked;
+export const setLoginUnlocked = (unlocked) => setAccount({ unlocked });
 /** 登录入口是否可见：已解锁，或已经登录 */
 export const loginVisible = (a) => !!(a.unlocked || a.session);
 export function useAccount() {
@@ -40,7 +35,16 @@ export function useAccount() {
 export async function refreshMe() {
   const s = session();
   if (!s) { setAccount({ session: null, me: null }); return null; }
-  try { const me = await api.rpc('hw_me'); setAccount({ session: s, me }); return me; } catch { setAccount({ session: s }); return acct.me; }
+  try {
+    const me = await api.rpc('hw_me');
+    if (session()?.userId !== s.userId) return null;
+    if (me?.user_id !== s.userId || !['admin', 'member'].includes(me.role)) throw Error('账号身份未确认');
+    setAccount({ session: s, me }); return me;
+  } catch {
+    const current = session();
+    const me = current && acct.me?.user_id === current.userId ? acct.me : null;
+    setAccount({ session: current, me }); return me;
+  }
 }
 export const isMember = (me) => me?.role === 'member';
 

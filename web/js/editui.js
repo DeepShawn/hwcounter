@@ -4,6 +4,7 @@ import { h } from '../vendor/preact.module.js';
 import { useState, useEffect, useRef } from '../vendor/hooks.module.js';
 import htm from '../vendor/htm.module.js';
 import { STATUS, fmtNum, signed, parseRoster, escalationModeLabel, escalationSeq } from './model.js';
+import { readTextFile } from './imports.js';
 import { api, session, meta } from './cloud.js';
 
 const html = htm.bind(h);
@@ -48,11 +49,12 @@ export const Confirm = ({ title, text, ok = '确定', danger, onOk, onClose }) =
 export const Toast = ({ toast, onUndo }) => toast && html`<div class="ed-toast" role="status"><span>${toast.msg}</span>${toast.undoable && html`<button onClick=${onUndo}>撤销</button>`}</div>`;
 
 // ---------- 作业 ----------
-export function AssignDialog({ initial, subjects, onSave, onDelete, onClose }) {
+export function AssignDialog({ initial, subjects, onDraft, onSave, onDelete, onClose }) {
   const [f, setF] = useState(() => ({ title: initial?.title || '', subject: initial?.subject || '', at: initial?.createdAt || Date.now(), graded: !!initial?.graded }));
   const ok = f.title.trim();
   return html`<${Sheet} title=${initial ? '修改作业' : '新建作业'} onClose=${onClose}
     foot=${html`${onDelete && html`<button class="btn2 danger-t" onClick=${onDelete}>删除</button>`}<button class="btn1" disabled=${!ok} onClick=${() => { onSave({ title: f.title.trim(), subject: f.subject.trim(), createdAt: f.at, graded: f.graded }); onClose(); }}>${initial ? '保存' : '新建'}</button>`}>
+    ${onDraft && html`<button class="chip" disabled=${!ok} onClick=${() => { onDraft({ title:f.title, subject:f.subject,createdAt:f.at,graded:f.graded }); onClose(); }}>先存为草稿</button>`}
     <${Field} label="作业名称"><input autoFocus placeholder="如：练习册 P12" value=${f.title} onInput=${(e) => setF({ ...f, title: e.target.value })} /></${Field}>
     <${Field} label="科目"><input placeholder="可不填" value=${f.subject} onInput=${(e) => setF({ ...f, subject: e.target.value })} /></${Field}>
     <${Chips} items=${subjects} value=${f.subject} onPick=${(x) => setF({ ...f, subject: f.subject === x ? '' : x })} />
@@ -128,17 +130,23 @@ export function StudentEdit({ c, s, onSave, onDelete, onClose }) {
 }
 
 export function RosterImport({ onSave, onClose }) {
-  const [text, setText] = useState(''); const [replace, setReplace] = useState(false);
+  const [text, setText] = useState(''); const [method, setMethod] = useState('merge'); const [name, setName] = useState(null);
   let parsed = null; let err = '';
   try { parsed = text.trim() ? parseRoster(text) : null; } catch { err = '格式不对：支持 JSON、CSV，或每行“学号 姓名 小组”'; }
   const n = parsed?.students.length || 0;
-  return html`<${Sheet} title="导入名单" onClose=${onClose} foot=${html`<button class="btn1" disabled=${!n} onClick=${() => { onSave(parsed.students, replace); onClose(); }}>导入 ${n} 人</button>`}>
+  const newName = (name ?? parsed?.className ?? '').trim();
+  return html`<${Sheet} title="导入名单" onClose=${onClose} foot=${html`<button class="btn1" disabled=${!n || (method === 'new' && !newName)} onClick=${() => {
+    if (method === 'replace' && !confirm('确定替换当前班级的名单并清空本班作业、积分、座位、结算和考试记录？')) return;
+    onSave(parsed.students, method === 'replace', method === 'new' ? newName : ''); onClose();
+  }}>导入 ${n} 人</button>`}>
     <p class="ed-text muted">直接粘贴 Excel 的两三列（学号、姓名、小组），或 CSV / JSON 名单。</p>
+    <input type="file" accept=".json,.xlsx,.csv,.tsv,.txt" aria-label="选择名单" onChange=${async (e) => { try { setText(await readTextFile(e.target.files[0])); } catch (err) { alert(err.message); } }} />
     <textarea rows="7" placeholder=${'01 张三 第1组\n02 李四 第1组'} value=${text} onInput=${(e) => setText(e.target.value)}></textarea>
     ${err && html`<div class="acct-err">${err}</div>`}
     ${n > 0 && html`<div class="muted ed-text">识别到 ${n} 人：${parsed.students.slice(0, 8).map((s) => `${s.no} ${s.name}`).join('、')}${n > 8 ? '…' : ''}</div>`}
-    <div class="ed-field"><span>导入方式</span><${K.Seg} items=${[[false, '按学号合并'], [true, '替换整个名单']]} value=${replace} onChange=${setReplace} /></div>
-    ${replace && html`<div class="acct-err">替换会清空本班的作业、积分、考试记录</div>`}
+    <div class="ed-field"><span>导入方式</span><${K.Seg} items=${[['merge', '按学号合并'], ['replace', '替换名单'], ['new','新建班级']]} value=${method} onChange=${setMethod} /></div>
+    ${method === 'new' && html`<${Field} label="新班级名称"><input value=${name ?? parsed?.className ?? ''} onInput=${(e) => setName(e.target.value)} /></${Field}>`}
+    ${method === 'replace' && html`<div class="acct-err">替换会清空本班的作业、积分、考试记录</div>`}
   </${Sheet}>`;
 }
 
@@ -155,14 +163,18 @@ export function ScoreDialog({ title, reasons, onSave, onClose }) {
   </${Sheet}>`;
 }
 
-export function RechargeDialog({ count, initial, onSave, onClose }) {
+export function RechargeDialog({ count, initial, assignments = [], onSave, onClose }) {
+  const [day,setDay] = useState(dayInput(Date.now()));
+  const [aid,select] = useState(assignments[0]?.id || '');
   const [t, setT] = useState(String(initial)); const [note, setNote] = useState(''); const [when, setWhen] = useState('now');
   const x = num(t);
-  return html`<${Sheet} title="积分重置" onClose=${onClose} foot=${html`<button class="btn1" disabled=${x == null} onClick=${() => { onSave(x, note.trim(), when === 'today' ? new Date().setHours(0, 0, 0, 0) : null); onClose(); }}>重置 ${count} 人</button>`}>
+  return html`<${Sheet} title="积分重置" onClose=${onClose} foot=${html`<button class="btn1" disabled=${x == null || (when === 'date' && !day) || (when === 'assignment' && !aid)} onClick=${() => { onSave(x, note.trim(), when === 'date' ? Date.parse(day + 'T00:00:00') : null, when === 'assignment' ? aid : null); onClose(); }}>重置 ${count} 人</button>`}>
     <p class="ed-text muted">只重置积分并留下记录：此前的加减分、作业状态、未交次数全部保留，可以随时撤销。</p>
     <${Field} label="重置为"><input type="number" inputmode="decimal" value=${t} onInput=${(e) => setT(e.target.value)} /></${Field}>
     <${Field} label="备注"><input placeholder="如：期中重新计分" value=${note} onInput=${(e) => setNote(e.target.value)} /></${Field}>
-    <div class="ed-field"><span>从什么时候起重新计分</span><${K.Seg} items=${[['now', '立即'], ['today', '从今天 0 点起']]} value=${when} onChange=${setWhen} /></div>
+    <div class="ed-field"><span>从什么时候起重新计分</span><${K.Seg} items=${[['now', '立即'], ['date', '从日期起'],['assignment','从作业起']]} value=${when} onChange=${setWhen} /></div>
+    ${when === 'date' && html`<input type="date" aria-label="起始日期" value=${day} onChange=${(e) => setDay(e.target.value)} />`}
+    ${when === 'assignment' && html`<select class="tool-select" aria-label="起始作业" value=${aid} onChange=${(e) => select(e.target.value)}>${assignments.map((a) => html`<option value=${a.id}>${a.title} · ${dayInput(a.createdAt)}</option>`)}</select>`}
   </${Sheet}>`;
 }
 
@@ -272,7 +284,7 @@ export function ConflictSheet({ onPick }) {
 }
 
 // ---------- 计分规则（老师；改后历史积分自动重算） ----------
-function NumRow({ title, sub, value, onSave, min, step = 1 }) {
+export function NumRow({ title, sub, value, onSave, min, step = 1 }) {
   // 不受控输入框：显示的值以输入框为准（key 随规则值变化时重建）；提交时读输入框当前的值，刚打开页面就输入也不会被改回
   const commit = (e) => { const x = num(e.target.value); if (x == null || (min != null && x < min)) { e.target.value = String(value); return; } if (x !== value) onSave(x); };
   return html`<div class="cell ed-num"><div class="cell-main"><div class="cell-title">${title}</div>${sub && html`<div class="cell-sub">${sub}</div>`}</div>
