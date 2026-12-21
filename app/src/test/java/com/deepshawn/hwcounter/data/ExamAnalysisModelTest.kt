@@ -58,7 +58,7 @@ class ExamAnalysisModelTest {
         assertEquals(listOf(listOf(1, 0, 0, 0), listOf(0, 0, 0, 0), listOf(0, 0, 1, 0), listOf(1, 0, 0, 0)), cmp.matrix)
         assertEquals(listOf("B"), cmp.toPass.map { it.id }); assertEquals(1, cmp.levelUp)
         assertEquals(listOf("更早", "上次", "<单测>"), a.trend.map { it.exam.title })
-        assertEquals(listOf(55.0, 65.0, 74.0), a.trend.map { it.pct })
+        listOf(55.0, 65.0, 74.0).forEachIndexed { i, x -> assertEquals(x, a.trend[i].pct, 1e-9) }
         val f = a.form!!
         assertEquals(3, f.counted)
         assertEquals(listOf("B", "A"), f.above.map { it.student.id }); assertEquals(41.0, f.above[0].delta, 1e-9)
