@@ -77,6 +77,7 @@ sealed interface Route {
     data class Student(val id: String) : Route
     data class Group(val id: String) : Route
     data class Exam(val id: String) : Route
+    data class ExamReport(val id: String) : Route
     data class Grading(val id: String) : Route
     data object Exams : Route
 }

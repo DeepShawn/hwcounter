@@ -20,7 +20,7 @@ function loadScript() {
  */
 export function cleanImage(img) {
   const W0 = img.naturalWidth || img.width; const H0 = img.naturalHeight || img.height;
-  const k = Math.min(2.5, Math.max(1, 1800 / Math.max(W0, H0)));
+  const k = Math.min(2.5, 3200 / Math.max(W0, H0), Math.max(1, 1800 / Math.max(W0, H0)));
   const W = Math.round(W0 * k); const H = Math.round(H0 * k);
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d', { willReadFrequently: true });

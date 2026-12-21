@@ -41,6 +41,8 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   await new Promise((r) => server.listen(0, r));
   const base = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+  await require('./teacher-tools.cjs')(browser, base, seed, OUT);
+  if (process.env.ONLY_TOOLS) { await browser.close(); server.close(); return; }
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, colorScheme: 'light', acceptDownloads: true });
   await ctx.route('https://beasxxexggnjcocdbtdl.supabase.co/**', mock);
   const page = await ctx.newPage();
@@ -181,6 +183,19 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   await page.click('.cell:has-text("第一次月考")'); await page.waitForSelector('text=成绩排名');
   check(await page.isVisible('text=缺考 · 1 人'), '考试详情：排名与缺考');
   await shot('8-exam');
+  await page.click('.cell:has-text("单场分析报告")');
+  await page.waitForSelector('.doc-scroll[aria-label="学生明细"]');
+  check(await page.locator('.doc-section').count() === 8 && await page.locator('.doc-scroll[aria-label="学生明细"] tbody tr').count() === students.length, '单场分析含八个栏目与全员明细');
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '单场报告宽表不会撑破手机页面');
+  for (const [label, ext] of [['导出 Excel', 'xlsx'], ['下载 HTML', 'html']]) {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: label, exact: true }).click()]);
+    const buf = fs.readFileSync(await download.path());
+    check(download.suggestedFilename().endsWith('.' + ext) && buf.includes(Buffer.from(ext === 'xlsx' ? 'xl/worksheets/sheet8.xml' : '两场都有有效成绩')), '单场考试导出 ' + ext);
+  }
+  await page.locator('.report-toc').getByText('学生明细',{exact:true}).click();
+  check(await page.locator('.doc-scroll[aria-label="学生明细"]').evaluate((e) => e.getBoundingClientRect().top < innerHeight), '单场报告目录跳转');
+  await shot('8a-exam-report');
+  await page.goBack(); await page.waitForSelector('text=成绩排名');
   await page.goBack(); await page.waitForSelector('text=各场考试');
   // 关注：榜单；股票：一级栏目（行情 / 炒股）
   await page.click('.seg button:has-text("关注")'); await page.waitForSelector('text=关注度指数（0–100，越高越需要关注）');
@@ -313,7 +328,8 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   const nativeDark = page.locator('.lg-segmented').getByRole('radio', { name: '深色' });
   const followSystem = page.locator('.lg-segmented').getByRole('radio', { name: '跟随系统' });
   const nativeMotion = page.locator('.lg-switch').and(page.getByRole('switch', { name: '界面动效' }));
-  await nativeSettings.waitFor();
+  // 官方组件分别挂载到独立的 React root，导航出现时开关可能还未绘制。
+  await Promise.all([nativeSettings.waitFor(), followSystem.waitFor(), nativeMotion.waitFor()]);
   check(await native.getAttribute('aria-pressed') === 'true' && await followSystem.isVisible() && await nativeMotion.isVisible(), '原生 LiquidUI 展示官方 TabBar、SegmentedControl 和 Switch');
   const normalViewport = page.viewportSize();
   await page.setViewportSize({ ...normalViewport, width: 320 });
@@ -372,11 +388,25 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   check(!await glass.locator('input').isChecked() && await barFilter() === 'none', '原先手动关闭毛玻璃的偏好同样保留');
   await glass.click();
   const logo = '.about .logo';
+  const tripleTap = async (p) => { for (let i = 0; i < 3; i++) await p.click(logo); };
+  const guide = async (p, exit = 0) => {
+    await p.click('.cell:has-text("新手引导")');
+    for (let i = 1; i < (exit || 5); i++) await p.click('.guide .btn1');
+    await p.click(exit ? '.guide-skip' : '.guide .btn1');
+  };
+  const unlock = async (p) => {
+    await tripleTap(p); await guide(p, 4);
+    check((await p.locator('.acct input').count()) === 0, '第四步退出后仍隐藏');
+    await guide(p); await p.waitForSelector('.acct input', { timeout: 3000 });
+  };
   await page.click(logo); await page.click(logo); await page.waitForTimeout(700); await page.click(logo);
-  check((await page.locator('.acct input').count()) === 0, '设置：不连续的三下不会打开登录');
-  for (let i = 0; i < 3; i++) await page.click(logo);
-  await page.waitForSelector('.acct input', { timeout: 3000 });
-  check(await page.isVisible('text=已显示登录入口'), '设置：连续点三下作业通图标打开登录入口');
+  await guide(page, 4); await guide(page);
+  check((await page.locator('.acct input').count()) === 0, '不连续的三下不会启动解锁');
+  await tripleTap(page); await guide(page, 3); await guide(page);
+  check((await page.locator('.acct input').count()) === 0, '在错误的步骤退出不会解锁');
+  await tripleTap(page); await guide(page, 4); await guide(page, 5);
+  check((await page.locator('.acct input').count()) === 0, '第二次跳过最后一步不会解锁');
+  await unlock(page);
   check((await page.locator('.acct input').count()) === 2 && await page.isVisible('.chip:has-text("用邀请码注册")'), '设置：账号登录（邮箱或用户名）');
   await page.click('.chip:has-text("用邀请码注册")');
   check((await page.locator('.acct input').count()) === 4 && await page.isDisabled('.acct .btn1'), '邀请码注册：邀请码、用户名、显示名、密码，填好前不能提交');
@@ -384,7 +414,7 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   check(await page.isDisabled('.acct .btn1') && (await page.inputValue('.acct input >> nth=0')) === 'AB12CD34', '密码太简单不能注册；邀请码自动转大写');
   await page.click('.chip:has-text("登录")');
   check(!(await page.content()).includes('更新于') && !(await page.content()).includes('设备'), '不显示数据更新时间和设备来源');
-  await page.click('.cell:has-text("新手提示")'); await page.waitForSelector('.guide');
+  await page.click('.cell:has-text("新手引导")'); await page.waitForSelector('.guide');
   check(true, '设置里可以重新打开新手提示'); await page.click('.guide-skip');
   await shot('10-settings');
   await page.click('.seg button:has-text("深色")');
@@ -394,17 +424,16 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   await shot('11-settings-dark');
   await page.click('.tabbar button:has-text("首页")'); await page.waitForSelector('text=练习12');
   await shot('12-home-dark');
+  await page.evaluate(() => localStorage.setItem('hw.loginUnlocked', '1'));
   await page.reload(); await page.waitForSelector('text=练习12');
   check((await page.locator('.guide').count()) === 0, '跳过后刷新不再出现新手提示');
   check((await page.getAttribute('html', 'data-theme')) === 'dark' && (await page.evaluate(() => document.documentElement.classList.contains('motion'))), '个性化设置记在本机');
 
   await page.click('.tabbar button:has-text("统计")'); await page.waitForSelector('text=数据分析');
   await page.click('.seg button:has-text("股票")'); await page.click('.an-tabs button:has-text("炒股")');
-  check(await page.isVisible('text=去登录 / 注册'), '打开登录入口后：炒股提示去登录');
+  check(!await page.isVisible('text=去登录 / 注册'), '刷新后炒股入口重新隐藏');
   await page.click('.tabbar button:has-text("设置")'); await page.waitForSelector('text=主题配色');
-  for (let i = 0; i < 3; i++) await page.click(logo);
-  await page.waitForSelector('.acct input', { state: 'detached', timeout: 3000 });
-  check(await page.isVisible('text=已隐藏登录入口'), '再连续点三下：重新隐藏登录入口');
+  check((await page.locator('.acct input').count()) === 0, '刷新后不恢复解锁，忽略旧版标记');
   check(writes === 0, `网页端没有发出任何写请求（共 ${requests} 次请求）`);
 
   // ---------- 普通用户（凭邀请码注册）：登录后只读查看老师的数据，模拟炒股 ----------
@@ -431,11 +460,12 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   const p2 = await ctx2.newPage(); p2.on('pageerror', (e) => errors.push(e.message));
   await p2.goto(`http://localhost:${server.address().port}/`); await p2.waitForSelector('text=老师还没有开放查看');
   check((await p2.locator('.acct input').count()) === 0, '没有公开数据时：登录入口同样隐藏');
-  for (let i = 0; i < 3; i++) await p2.click('.about .logo');
+  await unlock(p2);
   await p2.waitForSelector('.acct input', { timeout: 3000 });
-  check(true, '没有公开数据时：连续点三下作业通图标后可以登录');
+  check(true, '没有公开数据时也可重看引导并解锁');
   await p2.fill('.acct input >> nth=0', 'stu'); await p2.fill('.acct input >> nth=1', 'Abc123!x'); await p2.click('.acct .btn1');
   await p2.waitForSelector('.tabbar');
+  check(await p2.evaluate(() => !localStorage.getItem('hw.preview') && !localStorage.getItem('hw.publicPreview')), '成员私有数据不会写入公开预览缓存');
   check(await p2.isVisible('h1:has-text("高一(3)班")'), '普通用户登录后读到老师的数据');
   await p2.click('.tabbar button:has-text("设置")'); await p2.waitForSelector('text=小明家长（stu）');
   check(await p2.isVisible('text=普通用户 · 只读查看老师的班级数据'), '普通用户登录（用户名）');
@@ -492,7 +522,7 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   const cls = () => lastPush()?.classes.find((x) => x.id === 'c1');
   const waitPush = async (n) => { for (let i = 0; i < 60 && pushes.length < n; i++) await p3.waitForTimeout(100); return pushes.length >= n; };
   await p3.goto(`http://localhost:${server.address().port}/`); await p3.waitForSelector('text=练习12');
-  await p3.click('.tabbar button:has-text("设置")'); for (let i = 0; i < 3; i++) await p3.click('.about .logo');
+  await p3.click('.tabbar button:has-text("设置")'); await unlock(p3);
   await p3.fill('.acct input >> nth=0', 'teacher@example.com'); await p3.fill('.acct input >> nth=1', 'pw123456'); await p3.click('.acct .btn1');
   await p3.waitForSelector('text=云端同步');
   check(await p3.isVisible('text=teacher@example.com') && await p3.isVisible('text=自动同步') && await p3.isVisible('text=历史版本'), '老师登录：云端同步（自动同步、未登录预览、历史版本）');

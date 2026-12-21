@@ -714,6 +714,21 @@ do {
     let old = try! JSONDecoder().decode(Assignment.self, from: Data(#"{"id":"x","title":"旧作业"}"#.utf8))
     check(!old.graded && old.grades.isEmpty, "旧数据没有评分字段也能读")
 }
+do {
+    func verify(_ ok: Bool, _ msg: String) { total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
+    let roster = Array("ABCDEFGH").enumerated().map { Student(id: String($0.element), no: "0\($0.offset + 1)", name: String($0.element)) }
+    var c = SchoolClass(name: "班", students: roster)
+    let e = Exam(title: "<单测>", subject: "数学", date: 3, fullScore: 50, scores: ["A":55,"B":50,"C":50,"D":30,"E":0,"F":9,"G":-1,"X":50], absent: ["F","F"])
+    var skip = Exam(title: "练习", subject: "数学", date: 2)
+    skip.skipAnalysis = true
+    c.exams = [Exam(title: "上次", subject: "数学", date: 1, scores: ["A":90,"D":60,"F":70]), skip, e]
+    let r = c.singleExamReport(e, ExamRules())
+    verify(r.tables.count == 8 && r.tables[3].rows.compactMap { $0[2].n }.reduce(0,+) == 5, "单场分析只取有效分，含零分和超满分")
+    verify(r.tables[7].rows.compactMap { $0[4].n } == [1,2,2,4,5], "单场同分并列")
+    verify(r.tables[7].rows[3][12].n == -1, "单场报告名次进退")
+    verify(r.tables[5].rows[4][1].n == 2 && abs((r.tables[5].rows[5][3].n ?? 0) - 10) < 1e-8, "同科配对得分率")
+    verify(r.html.contains("&lt;单测&gt;") && Xlsx.build(r.sheets).count > 1000, "单场报告导出")
+}
 statPhotoTests { ok, msg in total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
 print("\n通过 \(pass)/\(total)")
 exit(pass == total ? 0 : 1)

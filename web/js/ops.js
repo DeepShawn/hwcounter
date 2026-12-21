@@ -104,7 +104,7 @@ export function deleteStudent(c, id) {
     groupLeaders: Object.fromEntries(Object.entries(c.groupLeaders || {}).filter(([, v]) => v !== id)),
     reps: (c.reps || []).filter((x) => x !== id),
     recharges: (c.recharges || []).flatMap((r) => (!(r.studentIds || []).includes(id) ? [r] : (r.studentIds.length > 1 ? [{ ...r, studentIds: r.studentIds.filter((x) => x !== id), before: without(r.before, [id]) }] : []))),
-    assignments: c.assignments.map((a) => withoutPlagiarism({ ...a, statuses: without(a.statuses, [id]), comments: without(a.comments, [id]), reviewFailed: (a.reviewFailed || []).filter((x) => x !== id), makeup: (a.makeup || []).filter((x) => x !== id) }, [id])),
+    assignments: c.assignments.map((a) => withoutPlagiarism({ ...a, grades: without(a.grades, [id]), statuses: without(a.statuses, [id]), comments: without(a.comments, [id]), reviewFailed: (a.reviewFailed || []).filter((x) => x !== id), makeup: (a.makeup || []).filter((x) => x !== id) }, [id])),
     seating: c.seating ? { ...c.seating, seats: without(c.seating.seats, [id]) } : c.seating,
   };
 }
@@ -117,7 +117,7 @@ export function setGroupLeader(c, group, studentId) {
 export const setRep = (c, sid, on) => ({ ...c, reps: on ? [...new Set([...(c.reps || []), sid])] : (c.reps || []).filter((x) => x !== sid) });
 /** 导入名单：按学号合并（同学号更新姓名），或整体替换 */
 export function importRoster(c, students, replace) {
-  if (replace) return { ...c, students, assignments: [], scores: [], recharges: [], exams: [], groupLeaders: {} };
+  if (replace) return { ...c, students, assignments: [], scores: [], recharges: [], exams: [], groupLeaders: {}, reps: [], seating: null, settlements: [] };
   const byNo = new Map(students.filter((s) => s.no).map((s) => [s.no, s]));
   const merged = c.students.map((o) => { const n = o.no && byNo.get(o.no); return n ? { ...o, name: n.name, group: n.group || o.group, gender: n.gender || o.gender } : o; });
   const have = new Set(c.students.map((s) => s.no).filter(Boolean));

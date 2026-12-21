@@ -135,6 +135,7 @@ sealed interface Route {
     data class Group(val name: String) : Route
     data object Exams : Route
     data class Exam(val id: String) : Route
+    data class ExamReport(val id: String) : Route
     data class ExamImport(val examId: String?) : Route
     data class BatchScore(val ids: List<String> = emptyList(), val reason: String = "") : Route
     data class Ledger(val studentId: String? = null) : Route
@@ -446,6 +447,7 @@ private fun RouteContent(route: Route, vm: AppViewModel, data: AppData) {
         is Route.StatTable -> com.deepshawn.hwcounter.ui.screens.StatTableScreen(vm, data, route.draftId)
         is Route.Group -> com.deepshawn.hwcounter.ui.screens.GroupDetailScreen(vm, data, route.name)
         Route.Exams -> com.deepshawn.hwcounter.ui.screens.ExamListScreen(vm, data)
+        is Route.ExamReport -> com.deepshawn.hwcounter.ui.screens.SingleExamReportScreen(vm, data, route.id)
         is Route.Exam -> com.deepshawn.hwcounter.ui.screens.ExamDetailScreen(vm, data, route.id)
         is Route.ExamImport -> com.deepshawn.hwcounter.ui.screens.ExamImportScreen(vm, data, route.examId)
         is Route.BatchScore -> com.deepshawn.hwcounter.ui.screens.BatchScoreScreen(vm, data, route.ids, route.reason)

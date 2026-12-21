@@ -3,17 +3,21 @@
 // - 普通用户（凭邀请码注册）：所属老师的数据（只读）
 // - 老师登录：本机可修改的数据，改动几秒后自动上传；回到页面 / 每分钟检查其它设备的更新；两边都改过时可选合并
 import { useState, useEffect, useRef, useCallback } from '../vendor/hooks.module.js';
-import { normalizeData, emptyData, applyAutoResets } from './model.js';
+import { applyScheduled } from './settlement.js';
+import { localCopies } from './backups.js';
+import { normalizeData, emptyData } from './model.js';
 import { api, session, meta, setMeta, syncOnce, pushAs, merge, hashData, hooks } from './cloud.js';
 import { refreshMe, isMember } from './trade.js';
 
-const CACHE_KEY = 'hw.preview';
+// 老版本的缓存可能同时包含成员私有数据，只有公开快照可以给访客使用。
+const CACHE_KEY = 'hw.publicPreview';
+try { localStorage.removeItem('hw.preview'); } catch { /* 无持久存储 */ }
 const DATA_KEY = 'hw.data';
 const OWNER_KEY = 'hw.data.owner';
 const ROLE_KEY = 'hw.role';
 const ls = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* 隐私模式 / 空间不足 */ } },
+  set(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch { return false; } },
 };
 
 /** 老师本机的数据：只给同一个账号用；换了账号就从空数据开始（避免把别人的数据传进自己的云端） */
@@ -28,7 +32,7 @@ const cacheRole = (uid, role) => { try { const m = JSON.parse(ls.get(ROLE_KEY) |
 
 export function useStore() {
   const [st, setSt] = useState(() => {
-    try { const t = ls.get(CACHE_KEY); return { data: t ? normalizeData(JSON.parse(t)) : null, status: 'loading', mode: session() ? 'pending' : 'guest' }; } catch { return { data: null, status: 'loading', mode: 'pending' }; }
+    try { const t = !session() && ls.get(CACHE_KEY); return { data: t ? normalizeData(JSON.parse(t)) : null, status: 'loading', mode: session() ? 'pending' : 'guest' }; } catch { return { data: null, status: 'loading', mode: 'pending' }; }
   });
   const [sync, setSync] = useState({ busy: false, msg: '', error: false, conflict: null, conflictVersion: 0, publicRead: null });
   const [toast, setToast] = useState(null);
@@ -44,12 +48,20 @@ export function useStore() {
     syncing.current = true;
     setSync((s) => ({ ...s, busy: true, msg: '同步中…', error: false }));
     try {
-      const r = await syncOnce(dataRef.current, (d) => { saveLocal(d); set({ data: d, status: 'ok' }); }, normalizeData);
+      const uid = session().userId;
+      const initial = dataRef.current;
+      const r = await syncOnce(initial, (d) => {
+        if (session()?.userId !== uid || modeRef.current !== 'teacher') throw Error('账号已切换');
+        if (initial !== dataRef.current) throw Error('本机有新改动，请重新同步');
+        if (!saveLocal(d)) throw Error('本机空间不足，请清理浏览器存储后重试');
+        set({ data: d, status: 'ok' });
+      }, normalizeData);
       setSync((s) => ({ ...s, busy: false, msg: r.message, error: false, conflict: r.action === 'conflict' ? r.remote : null, conflictVersion: r.remoteVersion || s.conflictVersion, publicRead: r.publicRead ?? s.publicRead }));
       // 首次同步：默认开放“未登录预览”（与安卓、iPad 一致）
       const m = meta();
       if (!m.previewInit && r.action !== 'conflict' && (r.action === 'uploaded' || r.publicRead !== undefined)) {
-        try { if (r.publicRead !== true) await api.setPublic(true); setMeta({ ...meta(), previewInit: true }); setSync((s) => ({ ...s, publicRead: true })); } catch { /* 忽略 */ }
+        try { if (r.publicRead == null) { await api.setPublic(true); setSync((s) => ({ ...s, publicRead: true })); }
+          setMeta({ ...meta(), previewInit: true }); } catch { /* 忽略 */ }
       }
     } catch (e) {
       syncing.current = false;
@@ -68,7 +80,7 @@ export function useStore() {
   const enterTeacher = useCallback((uid) => {
     undo.current = [];
     let d = loadLocal(uid);
-    const next = applyAutoResets(d);
+    const next = applyScheduled(d);
     if (next !== d) { d = next; saveLocal(d); }
     set({ data: d, mode: 'teacher', status: 'ok' });
     runSync();
@@ -82,25 +94,27 @@ export function useStore() {
         if (modeRef.current !== 'guest') { undo.current = []; set({ mode: 'guest', data: cachedPreview() }); }
       } else {
         const me = await refreshMe();
-        const role = me ? (isMember(me) ? 'member' : 'teacher') : cachedRole(s.userId) || (session() ? 'teacher' : 'guest');
+        const role = me ? (isMember(me) ? 'member' : 'teacher') : cachedRole(s.userId);
         if (me) cacheRole(s.userId, role);
-        if (!session()) { set({ mode: 'guest' }); } else if (role === 'teacher') {
+        if (!session()) { undo.current = []; set({ mode: 'guest', data: cachedPreview() }); }
+        else if (!role) { set({ mode: 'pending', data: null, status: 'error' }); return; }
+        else if (role === 'teacher') {
           if (modeRef.current !== 'teacher') enterTeacher(s.userId); else runSync();
           return;
         } else {
-          if (modeRef.current !== 'member') { undo.current = []; set({ mode: 'member', data: modeRef.current === 'teacher' ? cachedPreview() : dataRef.current }); }
+          if (modeRef.current !== 'member') { undo.current = []; set({ mode: 'member', data: null }); }
           set({ status: 'loading' });
           const row = me && me.status === 'active' && me.admin_id ? await api.pullOf(me.admin_id) : null;
-          if (!row) { set({ status: me ? 'none' : 'error' }); return; }
+          if (session()?.userId !== s.userId) return;
+          if (!row) { set({ status: me ? 'none' : 'error', data: null }); return; }
           const d = normalizeData(row.data);
-          ls.set(CACHE_KEY, JSON.stringify(d));
           set({ data: d, status: 'ok' });
           return;
         }
       }
       set({ status: 'loading' });
       const row = await api.pullPublic();
-      if (!row) { set({ status: 'none' }); return; }
+      if (!row) { ls.set(CACHE_KEY, null); set({ data: null, status: 'none' }); return; }
       const d = normalizeData(row.data);
       ls.set(CACHE_KEY, JSON.stringify(d));
       set({ data: d, status: 'ok' });
@@ -123,15 +137,26 @@ export function useStore() {
     if (modeRef.current !== 'teacher') { say(modeRef.current === 'member' ? '普通用户只能查看，不能修改' : '预览模式：登录后才能修改'); return false; }
     const old = dataRef.current; const next = fn(old);
     if (!next || next === old) return false;
+    if (!saveLocal(next)) { say('本机空间不足，改动未保存。请清理浏览器存储后重试。'); return false; }
     if (undoable) { undo.current.push(old); if (undo.current.length > 30) undo.current.shift(); }
-    saveLocal(next); set({ data: next, status: 'ok' }); scheduleSync();
+    if (old.classes.length) localCopies(session()?.userId, old).catch(() => {});
+    set({ data: next, status: 'ok' }); scheduleSync();
     if (msg) say(msg, undoable);
     return true;
   }, [scheduleSync, say]);
+  useEffect(() => {
+    if (st.mode !== 'teacher' || !st.data || sync.busy || sync.conflict) return;
+    const check = () => { if (!document.hidden && session()) update((d) => applyScheduled(d), { undoable:false }); };
+    check();
+    const timer = setInterval(check,60000);
+    document.addEventListener('visibilitychange',check);
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange',check); };
+  }, [st.data, st.mode, sync.busy, sync.conflict, update]);
   const doUndo = useCallback(() => {
-    const prev = undo.current.pop(); if (!prev || modeRef.current !== 'teacher') return;
-    saveLocal(prev); set({ data: prev }); scheduleSync(); setToast(null);
-  }, [scheduleSync]);
+    const prev = undo.current.at(-1); if (!prev || modeRef.current !== 'teacher') return;
+    if (!saveLocal(prev)) { say('本机空间不足，无法撤销'); return; }
+    undo.current.pop(); set({ data: prev }); scheduleSync(); setToast(null);
+  }, [scheduleSync, say]);
   /** 恢复整份数据（历史版本 / 备份），可撤销 */
   const replaceAll = useCallback((d, msg) => update(() => normalizeData(d), { msg }), [update]);
 
@@ -154,7 +179,7 @@ export function useStore() {
 
   const setAuto = useCallback((on) => { setMeta({ ...meta(), auto: on }); setSync((s) => ({ ...s })); if (on) scheduleSync(300); }, [scheduleSync]);
   const setPublic = useCallback(async (on) => {
-    try { await api.setPublic(on); setSync((s) => ({ ...s, publicRead: on })); say(on ? '已允许未登录预览' : '已关闭未登录预览'); } catch (e) { say(e.message || '设置失败'); }
+    try { await api.setPublic(on); if (!on) ls.set(CACHE_KEY, null); setSync((s) => ({ ...s, publicRead: on })); say(on ? '已允许未登录预览' : '已关闭未登录预览'); } catch (e) { say(e.message || '设置失败'); }
   }, [say]);
 
   return { ...st, editable: st.mode === 'teacher', reload: load, update, doUndo, canUndo: () => undo.current.length > 0, replaceAll, say, toast, sync, runSync, resolve, setAuto, setPublic };

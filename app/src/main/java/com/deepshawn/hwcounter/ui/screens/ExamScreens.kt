@@ -428,6 +428,11 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
                 )
             }
         }
+        item(key = "report") {
+            TextButton("单场分析报告", onClick = { kit.nav.push(Route.ExamReport(e.id)) },
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(),
+                colors = ButtonDefaults.textButtonColorsPrimary())
+        }
         if (st.count >= 2) item(key = "deep") { ExamDeepCard(deep, e) { kit.nav.push(Route.StudentDetail(it)) } }
         if (e.absent.isNotEmpty()) item(key = "absent") {
             val names = c.students.filter { it.id in e.absent }.map { it.name }

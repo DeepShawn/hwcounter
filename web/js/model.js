@@ -80,13 +80,13 @@ export function normalizeData(d) {
   out.settings.rules.credit = { ...defaultCredit(), ...(out.settings.rules.credit || {}) };
   out.settings.ai = { ...base.settings.ai, ...(out.settings.ai || {}) };
   out.classes = (out.classes || []).map((c) => ({
-    id: newId(), emoji: '🎒', students: [], assignments: [], scores: [], ...c,
-    students: (c.students || []).map((s) => ({ id: newId(), group: '', gender: '', note: '', longLeave: false, ...s })),
-    assignments: (c.assignments || []).map((a) => ({ id: newId(), subject: '', createdAt: Date.now(), statuses: {}, comments: {}, countedBooks: null, pinned: false, reviewFailed: [], plagiarism: {}, makeup: [], ...a })),
-    scores: (c.scores || []).map((e) => ({ id: newId(), time: Date.now(), ...e })),
-    exams: (c.exams || []).map((e) => ({ id: newId(), subject: '', date: Date.now(), fullScore: 100, scores: {}, absent: [], note: '', autoScore: true, ...e })),
+    id: c.id ?? newId(), emoji: '🎒', students: [], assignments: [], scores: [], ...c,
+    students: (c.students || []).map((s) => ({ id: s.id ?? newId(), group: '', gender: '', note: '', longLeave: false, ...s })),
+    assignments: (c.assignments || []).map((a) => ({ id: a.id ?? newId(), subject: '', createdAt: Date.now(), statuses: {}, comments: {}, countedBooks: null, pinned: false, reviewFailed: [], plagiarism: {}, makeup: [], ...a })),
+    scores: (c.scores || []).map((e) => ({ id: e.id ?? newId(), time: Date.now(), ...e })),
+    exams: (c.exams || []).map((e) => ({ id: e.id ?? newId(), subject: '', date: Date.now(), fullScore: 100, scores: {}, absent: [], note: '', autoScore: true, ...e })),
     groupLeaders: c.groupLeaders || {},
-    recharges: (c.recharges || []).map((r) => ({ id: newId(), time: Date.now(), studentIds: [], before: {}, note: '', ...r })),
+    recharges: (c.recharges || []).map((r) => ({ id: r.id ?? newId(), time: Date.now(), studentIds: [], before: {}, note: '', ...r })),
   }));
   return out;
 }

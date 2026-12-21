@@ -93,8 +93,9 @@ struct ExamDetailView: View {
 
     var body: some View {
         if let c = store.data.currentClass, let e = c.exams.first(where: { $0.id == examId }) {
-            let vals = c.students.compactMap { e.scores[$0.id] }
-            let ranked = c.students.compactMap { s in e.scores[s.id].map { (s, $0) } }.sorted { $0.1 > $1.1 }
+            let sample = ExamSample(e, c.students)
+            let vals = sample.values
+            let ranked = c.students.compactMap { s in sample.exam.scores[s.id].map { (s, $0) } }.sorted { $0.1 > $1.1 }
             let rules = store.data.rules
             AppList {
                 Section {
@@ -103,9 +104,14 @@ struct ExamDetailView: View {
                         stat("最高", vals.max().map(fmtNum) ?? "—")
                         stat("最低", vals.min().map(fmtNum) ?? "—")
                         stat("及格率", vals.isEmpty ? "—" : "\(Int((Double(vals.filter { $0 / max(e.fullScore, 1) >= 0.6 }.count) / Double(vals.count) * 100).rounded()))%")
-                        stat("缺考", "\(e.absent.count)")
+                        stat("缺考", "\(sample.exam.absent.count)")
                     }
                 } footer: { Text("\(fmtDate(Date(timeIntervalSince1970: Double(e.date) / 1000)))\(e.subject.isEmpty ? "" : " · \(e.subject)") · 满分 \(fmtNum(e.fullScore))\(e.note.isEmpty ? "" : " · \(e.note)")\(e.skipAnalysis ? " · 不计入分析" : "")") }
+                Section {
+                    NavigationLink { SingleExamReportView(examId: e.id) } label: {
+                        Label("单场分析报告", systemImage: "chart.bar.doc.horizontal")
+                    }
+                }
                 if !store.readOnly {
                     AppSegmented("考试视图", selection: $mode, options: [(0, "成绩排名"), (1, "录入成绩")])
                 }
@@ -120,7 +126,8 @@ struct ExamDetailView: View {
                         ForEach(Array(ranked.enumerated()), id: \.element.0.id) { i, r in
                             let d = rules.exam.delta(e, r.0.id)
                             HStack {
-                                Text("\(i + 1)").font(.headline).frame(width: 30).foregroundStyle(i < 3 ? Color.accentColor : .secondary)
+                                let rank = sample.ranks[r.0.id] ?? (i + 1)
+                                Text("\(rank)").font(.headline).frame(width: 30).foregroundStyle(rank <= 3 ? Color.accentColor : .secondary)
                                 VStack(alignment: .leading) {
                                     Text(r.0.name)
                                     Text("\(r.0.no) · 得分率 \(Int((r.1 / max(e.fullScore, 1) * 100).rounded()))%\(d != 0 ? " · 积分 \(signed(d))" : "")").font(.caption).foregroundStyle(.secondary)

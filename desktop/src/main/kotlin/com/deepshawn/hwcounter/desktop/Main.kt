@@ -209,6 +209,7 @@ private fun Content(state: AppState, reload: () -> Unit) {
         is Route.Assign -> AssignPage(ctx, top.id)
         is Route.Student -> StudentPage(ctx, top.id)
         is Route.Group -> GroupPage(ctx, top.id)
+        is Route.ExamReport -> ExamReportPage(ctx, top.id)
         is Route.Exam -> ExamPage(ctx, top.id)
         is Route.Grading -> GradingPage(ctx, top.id)
         Route.Exams -> ExamListPage(ctx)
