@@ -821,20 +821,6 @@ object Analytics {
     data class Imbalance(val student: Student, val best: Pair<String, Double>, val worst: Pair<String, Double>)
     data class HwVsExam(val student: Student, val hwRate: Float, val examPct: Double)
 
-    /** 单场考试的深入分析 */
-    data class ExamDeep(
-        val stat: ExamStat,
-        val q1: Double, val q3: Double, val range: Double,
-        val difficulty: Double, val discrimination: Double, val top27: Double, val bottom27: Double,
-        val nearPass: List<Pair<Student, Double>>, val nearExcellent: List<Pair<Student, Double>>, val failing: List<Pair<Student, Double>>,
-        val rankUp: List<Triple<Student, Int, Int>>, val rankDown: List<Triple<Student, Int, Int>>,
-        val enteredTop: List<Student>, val leftTop: List<Student>, val topN: Int,
-        val genders: List<Triple<String, Int, Double>>, val groups: List<Triple<String, Int, Double>>,
-        val absent: List<Student>, val missing: List<Student>,
-        val prev: Exam?, val prevStat: ExamStat?,
-        val insights: List<Insight>,
-    )
-
     /** 四分位（线性插值） */
     fun quantile(sorted: List<Double>, q: Double): Double {
         if (sorted.isEmpty()) return 0.0
@@ -852,57 +838,6 @@ object Analytics {
 
     fun discriminationText(d: Double) = when { d >= 0.4 -> "很好"; d >= 0.3 -> "良好"; d >= 0.2 -> "一般"; else -> "偏低" }
     fun difficultyText(p: Double) = when { p >= 0.85 -> "偏易"; p >= 0.7 -> "适中"; p >= 0.55 -> "偏难"; else -> "很难" }
-
-    fun examDeep(c: SchoolClass, e: Exam): ExamDeep {
-        val st = e.stat(c.students)
-        val ids = c.students.map { it.id }.toSet()
-        val byId = c.students.associateBy { it.id }
-        val v = e.scores.filterKeys { it in ids }.values.filter { it.isFinite() }.sorted()
-        val full = e.fullScore.takeIf { it > 0 } ?: 100.0
-        val (disc, top27, bot27) = discrimination(v, full)
-        fun pctOf(id: String) = e.scores[id]?.let { it / full }
-        val withPct = c.students.mapNotNull { s -> pctOf(s.id)?.let { s to it } }
-        val prev = c.previousExam(e)
-        val ranks = e.ranks(); val pr = prev?.ranks().orEmpty()
-        val moves = c.students.mapNotNull { s -> val a = pr[s.id]; val b = ranks[s.id]; if (a != null && b != null && a != b) Triple(s, a, b) else null }
-        val topN = if (c.students.size >= 30) 10 else maxOf(3, c.students.size / 4)
-        val topNow = ranks.filterValues { it <= topN }.keys; val topPrev = pr.filterValues { it <= topN }.keys
-        fun grouped(key: (Student) -> String) = withPct.groupBy { key(it.first) }.filterKeys { it.isNotBlank() }
-            .map { (g, l) -> Triple(g, l.size, l.map { it.second }.average()) }.sortedByDescending { it.third }
-        val genders = grouped { it.gender.take(1) }.filter { it.first == "男" || it.first == "女" }
-        val groups = grouped { it.group.ifBlank { "未分组" } }
-        val nearPass = withPct.filter { it.second >= 0.55 && it.second < 0.6 }.sortedByDescending { it.second }
-        val nearEx = withPct.filter { it.second >= 0.8 && it.second < 0.85 }.sortedByDescending { it.second }
-        val failing = withPct.filter { it.second < 0.6 }.sortedBy { it.second }
-        val prevStat = prev?.stat(c.students)
-        val ins = ArrayList<Insight>()
-        if (st.count >= 4) {
-            ins += Insight(Level.INFO, "难度${difficultyText(st.avg / full)}（平均得分率 ${pct(st.avg / full)}），区分度${discriminationText(disc)}（前 27% 平均 ${pct(top27)}，后 27% 平均 ${pct(bot27)}）。")
-            if (st.std / full >= 0.18) ins += Insight(Level.WARN, "分数很分散（标准差 ${st.std.fmt()} 分），两极分化明显。")
-            else if (st.std / full < 0.08) ins += Insight(Level.INFO, "分数比较集中（标准差 ${st.std.fmt()} 分）。")
-        }
-        if (prev != null && prevStat != null && prevStat.count > 0 && st.count > 0) {
-            val d = ((st.avg / full - prevStat.avg / prev.fullScore) * 100).roundToInt()
-            if (abs(d) >= 2) ins += Insight(if (d > 0) Level.GOOD else Level.WARN, "平均得分率比上一场「${prev.title}」${if (d > 0) "提高" else "下降"} ${abs(d)} 个百分点" + "；及格率 ${pct(prevStat.passRate)} → ${pct(st.passRate)}。")
-        }
-        if (nearPass.isNotEmpty()) ins += Insight(Level.WARN, "差一点及格（55%–60%）：" + nearPass.joinToString("、") { it.first.name } + "，稍加辅导就能过线。")
-        if (nearEx.isNotEmpty()) ins += Insight(Level.INFO, "差一点优秀（80%–85%）：" + nearEx.joinToString("、") { it.first.name } + "。")
-        val ups = moves.filter { it.third < it.second }.sortedByDescending { it.second - it.third }
-        val downs = moves.filter { it.third > it.second }.sortedByDescending { it.third - it.second }
-        ups.firstOrNull()?.let { if (it.second - it.third >= 3) ins += Insight(Level.GOOD, "进步最大：${it.first.name}（第 ${it.second} → 第 ${it.third} 名）。") }
-        downs.firstOrNull()?.let { if (it.third - it.second >= 3) ins += Insight(Level.WARN, "退步最大：${it.first.name}（第 ${it.second} → 第 ${it.third} 名）。") }
-        if (genders.size == 2 && abs(genders[0].third - genders[1].third) >= 0.05) ins += Insight(Level.INFO, "${genders[0].first}生平均得分率 ${pct(genders[0].third)}，比${genders[1].first}生高 ${((genders[0].third - genders[1].third) * 100).roundToInt()} 个百分点。")
-        if (st.missing > 0) ins += Insight(Level.WARN, "还有 ${st.missing} 人没有录入成绩。")
-        return ExamDeep(
-            st, quantile(v, 0.25), quantile(v, 0.75), (v.maxOrNull() ?: 0.0) - (v.minOrNull() ?: 0.0),
-            st.avg / full, disc, top27, bot27, nearPass, nearEx, failing,
-            ups.take(8), downs.take(8),
-            if (prev == null) emptyList() else (topNow - topPrev).mapNotNull { byId[it] }, if (prev == null) emptyList() else (topPrev - topNow).filter { it in ranks || it in e.absent }.mapNotNull { byId[it] }, topN,
-            genders, groups,
-            c.students.filter { it.id in e.absent }, c.students.filter { it.id !in e.scores && it.id !in e.absent },
-            prev, prevStat, ins,
-        )
-    }
 
     fun examReport(c: SchoolClass, subject: String? = null): ExamReport {
         val exams = c.analysisExams.filter { subject == null || it.subject == subject }.sortedBy { it.date }

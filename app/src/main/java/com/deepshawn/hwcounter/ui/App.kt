@@ -447,7 +447,7 @@ private fun RouteContent(route: Route, vm: AppViewModel, data: AppData) {
         is Route.StatTable -> com.deepshawn.hwcounter.ui.screens.StatTableScreen(vm, data, route.draftId)
         is Route.Group -> com.deepshawn.hwcounter.ui.screens.GroupDetailScreen(vm, data, route.name)
         Route.Exams -> com.deepshawn.hwcounter.ui.screens.ExamListScreen(vm, data)
-        is Route.ExamReport -> com.deepshawn.hwcounter.ui.screens.SingleExamReportScreen(vm, data, route.id)
+        is Route.ExamReport -> com.deepshawn.hwcounter.ui.screens.ExamAnalysisScreen(vm, data, route.id)
         is Route.Exam -> com.deepshawn.hwcounter.ui.screens.ExamDetailScreen(vm, data, route.id)
         is Route.ExamImport -> com.deepshawn.hwcounter.ui.screens.ExamImportScreen(vm, data, route.examId)
         is Route.BatchScore -> com.deepshawn.hwcounter.ui.screens.BatchScoreScreen(vm, data, route.ids, route.reason)

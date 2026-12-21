@@ -24,13 +24,14 @@ class ExamAnalysisTest {
         assertEquals(2.5, Analytics.quantile(listOf(1.0, 2.0, 3.0, 4.0), 0.5), 1e-9)
         assertEquals(1.75, Analytics.quantile(listOf(1.0, 2.0, 3.0, 4.0), 0.25), 1e-9)
         val c = cls()
-        val d = Analytics.examDeep(c, c.exams[1])
-        assertEquals(0.85 - 175.0 / 300, d.discrimination, 1e-9) // 前 3 人 90、85、80；后 3 人 55、60、60
+        val d = c.examAnalysis(c.exams[1], ExamRules())
+        assertEquals(0.85 - 175.0 / 300, d.summary.discrimination!!, 1e-9) // 前 3 人 90、85、80；后 3 人 55、60、60
         assertEquals("适中", Analytics.difficultyText(0.72))
         assertEquals("偏低", Analytics.discriminationText(0.1))
-        // 名次进退：s0 从第 10 名到更靠前
-        assertTrue(d.rankUp.any { it.first.id == "s0" })
-        assertTrue(d.rankDown.any { it.first.id == "s9" })
+        // 名次进退：s0 进步，s9 退步
+        val cmp = d.compare!!
+        assertEquals("s0", cmp.risers.first().student.id)
+        assertEquals("s9", cmp.fallers.first().student.id)
         assertEquals(2, d.genders.size); assertEquals(2, d.groups.size)
     }
 
