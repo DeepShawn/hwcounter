@@ -23,8 +23,8 @@ import { installGestureGuard } from './gestures.js';
 import { StatsPage, PlagGraph, Histogram } from './statspage.js';
 import { Icon as LIcon } from './icons.js';
 import { StockDetail, GroupStockDetail } from './stockpage.js';
-import { DocumentView } from './reportview.js';
-import { singleExamReport, examSample } from './examreport.js';
+import { examSample } from './examanalysis.js';
+import { ExamAnalysisPage } from './examanalysisview.js';
 import { plagiarismReport, previousExam } from './analytics.js';
 import { NativeMaterial, NativeAction, NativeControl, useNativeControls } from './native.js';
 
@@ -750,14 +750,8 @@ function GradingView({ c, id, back, open, ed }) {
   </${Page}>`;
 }
 
-function ExamReportPage({ c, rules, id, back }) {
-  const report = useMemo(() => {
-    const e = c.exams?.find((x) => x.id === id);
-    return e && singleExamReport(c, e, rules);
-  }, [c, id, rules]);
-  return html`<${Page} title="单场分析报告" onBack=${back}>
-    ${report ? html`<${DocumentView} report=${report} kit=${KIT} />` : html`<${Empty} text="这场考试已被删除" />`}
-  </${Page}>`;
+function ExamReportPage({ c, rules, id, back, open }) {
+  return html`<${ExamAnalysisPage} c=${c} rules=${rules} id=${id} back=${back} open=${open} kit=${KIT} />`;
 }
 
 function ExamView({ c, rules, id, back, open, ed, data }) {
@@ -776,7 +770,7 @@ function ExamView({ c, rules, id, back, open, ed, data }) {
     ${editing && html`<${ExamDialog} initial=${e} subjects=${data.settings.subjects || []} onClose=${() => setEditing(false)} onDelete=${() => { setEditing(false); setDel(true); }} onSave=${(n) => ed.cls((y) => O.upsertExam(y, n), '已保存')} />`}
     ${del && html`<${Confirm} title="删除这场考试？" text=${`「${e.title}」的成绩会一起删除，积分随之重算。删除后可以撤销。`} ok="删除" danger onClose=${() => setDel(false)} onOk=${() => { ed.cls((y) => O.deleteExam(y, e.id), `已删除「${e.title}」`); back(); }} />`}
     <div class="meta">${fmtDate(e.date)}${e.subject ? ' · ' + e.subject : ''} · 满分 ${fmtNum(x.full)}${e.note ? ' · ' + e.note : ''}${e.skipAnalysis ? ' · 不计入分析' : ''}</div>
-    <${Group}><${Cell} title="单场分析报告" sub="成绩分布、达标情况、小组与同科对比、学生明细和导出" onClick=${() => open({ view: 'exam-report', id })} /></${Group}>
+    <${Group}><${Cell} title="考试分析" sub="分布、试卷质量、同科对比、走势、小组、作业关联、关注名单，可导出" onClick=${() => open({ view: 'exam-report', id })} /></${Group}>
     ${ed && html`<div class="chips ed-tools"><button class=${'chip' + (e.skipAnalysis ? ' on' : '')} onClick=${() => ed.cls((y) => O.setSkipAnalysis(y, [e.id], !e.skipAnalysis), e.skipAnalysis ? `「${e.title}」重新计入分析` : `「${e.title}」不计入分析`)}>${e.skipAnalysis ? '不计入分析（点按改回计入）' : '不计入分析'}</button></div>`}
     ${ed && html`<${ExamBatch} c=${c} e=${e} ed=${ed} open=${open} />`}
     ${ed && html`<div class="pad"><${Seg} items=${[['rank', '成绩排名'], ['edit', '录入成绩']]} value=${tab} onChange=${setTab} /></div>`}

@@ -183,17 +183,23 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   await page.click('.cell:has-text("第一次月考")'); await page.waitForSelector('text=成绩排名');
   check(await page.isVisible('text=缺考 · 1 人'), '考试详情：排名与缺考');
   await shot('8-exam');
-  await page.click('.cell:has-text("单场分析报告")');
-  await page.waitForSelector('.doc-scroll[aria-label="学生明细"]');
-  check(await page.locator('.doc-section').count() === 8 && await page.locator('.doc-scroll[aria-label="学生明细"] tbody tr').count() === students.length, '单场分析含八个栏目与全员明细');
-  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '单场报告宽表不会撑破手机页面');
+  await page.click('.cell:has-text("考试分析")');
+  await page.waitForSelector('.doc-scroll[aria-label="成绩明细"]');
+  const eaTitles = await page.locator('.report-toc button').allTextContents();
+  check(['总览', '主要发现', '成绩分布', '试卷质量', '与上一场同科考试比较', '关注名单', '成绩明细'].every((t) => eaTitles.includes(t))
+    && await page.locator('.ea-section').count() === eaTitles.length
+    && await page.locator('.doc-scroll[aria-label="成绩明细"] tbody tr').count() === students.length, '考试分析含各栏目与全员明细');
+  check(await page.locator('.ea-section svg').count() >= 2 && await page.isVisible('text=难度系数 P（越大越容易）'), '考试分析含分布图、箱线图与试卷质量');
+  await page.locator('.ea-section svg g.tap').nth(6).click();
+  check(/人，占/.test(await page.locator('.ea-readout').first().textContent()), '点按分数段查看人数');
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '考试分析不会撑破手机页面');
   for (const [label, ext] of [['导出 Excel', 'xlsx'], ['下载 HTML', 'html']]) {
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: label, exact: true }).click()]);
     const buf = fs.readFileSync(await download.path());
-    check(download.suggestedFilename().endsWith('.' + ext) && buf.includes(Buffer.from(ext === 'xlsx' ? 'xl/worksheets/sheet8.xml' : '两场都有有效成绩')), '单场考试导出 ' + ext);
+    check(download.suggestedFilename().endsWith('.' + ext) && buf.includes(Buffer.from(ext === 'xlsx' ? 'xl/worksheets/sheet7.xml' : '主要发现')), '考试分析导出 ' + ext);
   }
-  await page.locator('.report-toc').getByText('学生明细',{exact:true}).click();
-  check(await page.locator('.doc-scroll[aria-label="学生明细"]').evaluate((e) => e.getBoundingClientRect().top < innerHeight), '单场报告目录跳转');
+  await page.locator('.report-toc').getByText('成绩明细', { exact: true }).click();
+  check(await page.locator('.doc-scroll[aria-label="成绩明细"]').evaluate((e) => e.getBoundingClientRect().top < innerHeight), '考试分析目录跳转');
   await shot('8a-exam-report');
   await page.goBack(); await page.waitForSelector('text=成绩排名');
   await page.goBack(); await page.waitForSelector('text=各场考试');

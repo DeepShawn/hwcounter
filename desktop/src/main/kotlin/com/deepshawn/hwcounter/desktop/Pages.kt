@@ -506,7 +506,7 @@ fun ExamPage(x: Ctx, id: String) {
             Tile("平均分", if (st.count == 0) "—" else st.avg.fmt()); Tile("最高", if (st.count == 0) "—" else st.max.fmt(), GOOD)
             Tile("最低", if (st.count == 0) "—" else st.min.fmt(), BAD); Tile("及格率", pct(st.passRate)); Tile("缺考", "${absent.size}")
         }
-        Group { Cell("单场分析报告", "查看详细统计和同科变化，导出 Excel 或可打印报告", onClick = { x.open(Route.ExamReport(id)) }) }
+        Group { Cell("考试分析", "分布、试卷质量、同科对比、走势、小组、作业关联、关注名单，可导出", onClick = { x.open(Route.ExamReport(id)) }) }
         if (x.ed) Seg(listOf("rank" to "成绩排名", "edit" to "录入成绩"), tab, Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp)) { tab = it }
         if (x.ed && tab == "edit") { Group("录入成绩 · 满分 ${e.fullScore.fmt()}（回车或点保存）") { sortStudents(c.students).forEach { s -> ExamScoreRow(x.state, c, e, s) } }; return@Page }
         Group("成绩排名 · ${rows.size} 人") {

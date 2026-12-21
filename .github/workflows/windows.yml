@@ -3,7 +3,7 @@ name: Build Windows
 on:
   push:
     branches: [ "**" ]
-    paths: [ "desktop/**", "app/src/main/java/com/deepshawn/hwcounter/data/**", ".github/workflows/windows.yml" ]
+    paths: [ "desktop/**", "app/src/main/java/com/deepshawn/hwcounter/data/**", "app/src/main/java/com/deepshawn/hwcounter/export/**", "app/src/main/java/com/deepshawn/hwcounter/ui/examanalysis/**", ".github/workflows/windows.yml" ]
   workflow_dispatch:
     inputs:
       release_tag:

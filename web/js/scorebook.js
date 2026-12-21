@@ -3,7 +3,7 @@ import htm from '../vendor/htm.module.js';
 import { useMemo, useState } from '../vendor/hooks.module.js';
 import { signed, fmtNum, studentStats, compareStudentNumbers, newId, analysisExams, rechargeStart, escalationSample, creditAll } from './model.js';
 import { fmtDay, insight, classResets, attention, attentionWeekly, progress } from './analytics.js';
-import { examSample } from './examreport.js';
+import { examSample } from './examanalysis.js';
 import { confirmSettlement, previewSettlement, undoSettlement } from './settlement.js';
 import { DocumentView } from './reportview.js';
 import { session } from './cloud.js';

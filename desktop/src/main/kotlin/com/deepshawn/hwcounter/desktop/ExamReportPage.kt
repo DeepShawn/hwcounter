@@ -1,15 +1,13 @@
 package com.deepshawn.hwcounter.desktop
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.deepshawn.hwcounter.data.SingleExamReport
-import com.deepshawn.hwcounter.data.singleExamReport
-import com.deepshawn.hwcounter.export.SingleExamReportExport
+import com.deepshawn.hwcounter.data.ExamAnalysis
+import com.deepshawn.hwcounter.data.examAnalysis
+import com.deepshawn.hwcounter.export.ExamAnalysisExport
+import com.deepshawn.hwcounter.ui.examanalysis.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -17,16 +15,17 @@ import top.yukonga.miuix.kmp.basic.Text
 import java.awt.FileDialog
 import java.io.File
 
+/** 考试分析（图表与安卓共用 ui/examanalysis） */
 @Composable
 fun ExamReportPage(x: Ctx, id: String) {
     val e = x.c.exams.find { it.id == id } ?: run { Page("考试", x::back) { Empty(text = "这场考试已被删除") }; return }
-    val report = remember(x.c, e, x.rules.exam) { x.c.singleExamReport(e, x.rules.exam) }
+    val a = remember(x.c, e, x.rules.exam) { x.c.examAnalysis(e, x.rules.exam) }
     var status by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val open: (String) -> Unit = { x.open(Route.Student(it)) }
     fun save(excel: Boolean) {
-        val ext = if (excel) ".xlsx" else ".html"
-        val dialog = FileDialog(null as java.awt.Frame?, "保存单场分析报告", FileDialog.SAVE)
-        dialog.file = report.fileStem + ext
+        val dialog = FileDialog(null as java.awt.Frame?, "保存考试分析", FileDialog.SAVE)
+        dialog.file = a.fileStem + if (excel) ".xlsx" else ".html"
         dialog.isVisible = true
         val path = dialog.file?.let { File(dialog.directory, it) }
         dialog.dispose()
@@ -34,26 +33,45 @@ fun ExamReportPage(x: Ctx, id: String) {
         scope.launch {
             status = "正在保存…"
             status = withContext(Dispatchers.IO) {
-                runCatching { path.outputStream().use { SingleExamReportExport.write(report, it, excel) } }
+                runCatching { path.outputStream().use { ExamAnalysisExport.write(a, it, excel) } }
                     .fold({ "已保存到 ${path.absolutePath}" }, { "保存失败，${it.message}" })
             }
         }
     }
-    Page("单场分析报告", x::back, actions = {
+    @Composable fun Block(title: String, content: @Composable ColumnScope.() -> Unit) = Group(title) { Column(Modifier.padding(16.dp), content = content) }
+    Page("考试分析", x::back, actions = {
         Act("导出 Excel") { save(true) }
         Act("可打印报告") { save(false) }
     }) {
-        Meta(report.subtitle)
+        Meta(a.subtitle)
         if (status.isNotEmpty()) Meta(status)
-        report.tables.forEach { t ->
-            Group(t.title) {
-                if (t.note.isNotEmpty()) Cell(t.note, dim = true)
-                if (t.rows.isEmpty()) Cell("暂无符合条件的记录")
-                for (row in t.rows) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Text(SingleExamReport.display(row.first()), fontWeight = FontWeight.SemiBold)
-                    Text(t.detail(row), fontSize = 13.sp, color = sub())
-                }
+        Block("总览") { ExamOverview(a) }
+        Block("主要发现") { FindingList(a.findings) }
+        if (a.summary.count > 0) {
+            Block("成绩分布") {
+                ScoreHistogram(a)
+                Spacer(Modifier.height(16.dp)); BandStack(a)
+                Spacer(Modifier.height(16.dp)); BoxPlot(a)
+            }
+            Block("试卷质量") { QualityPanel(a) }
+        }
+        Block("与上一场同科考试比较") {
+            val cmp = a.compare
+            if (cmp == null || cmp.moves.isEmpty()) Text(a.compareNote, color = sub())
+            else {
+                CompareSummary(a, cmp)
+                Spacer(Modifier.height(16.dp))
+                ScatterPlot(cmp.moves.map { ScatterPoint(it.student.id, it.before, it.now, "${it.student.name}：${ExamAnalysis.pct(it.before)} → ${ExamAnalysis.pct(it.now)}（${ExamAnalysis.pts(it.change)} 个百分点）") },
+                    "上一场得分率", "本场得分率", diagonal = true, hint = "每个点是一位同学：虚线上方为提高，下方为下降", onOpen = open)
+                Spacer(Modifier.height(16.dp)); TransitionMatrix(cmp)
+                Spacer(Modifier.height(12.dp)); CompareMovers(cmp, open)
             }
         }
+        if (a.trend.size >= 2) Block("历次走势") { TrendChart(a.trend) }
+        if (a.groups.any { it.pct != null }) Block("小组对比") { GroupComparison(a) { x.open(Route.Group(it)) } }
+        a.homework?.let { h -> Block("作业与成绩") { HomeworkLink(h, open) } }
+        a.form?.let { f -> Block("个人发挥") { FormPanel(f, open) } }
+        Block("关注名单") { WatchPanel(a, open) }
+        Block("成绩明细") { ExamStudentTable(a, open) }
     }
 }

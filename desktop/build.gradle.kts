@@ -22,7 +22,9 @@ val sharedSrc by tasks.registering(Sync::class) {
     from("../app/src/main/java") {
         include("com/deepshawn/hwcounter/data/**")
         exclude("**/AppViewModel.kt")
-        include("com/deepshawn/hwcounter/export/XlsxWriter.kt", "com/deepshawn/hwcounter/export/SingleExamReportExport.kt")
+        include("com/deepshawn/hwcounter/export/XlsxWriter.kt", "com/deepshawn/hwcounter/export/ExamAnalysisExport.kt")
+        // 考试分析图表：只依赖 Compose 与 miuix，两端共用
+        include("com/deepshawn/hwcounter/ui/examanalysis/**")
         include("com/deepshawn/hwcounter/recog/SeatingLogic.kt", "com/deepshawn/hwcounter/recog/StatTable.kt")
         // 云端账号与同步接口（纯 JVM 代码，与安卓同一份）
         include("com/deepshawn/hwcounter/cloud/CloudClient.kt", "com/deepshawn/hwcounter/cloud/Trade.kt")
