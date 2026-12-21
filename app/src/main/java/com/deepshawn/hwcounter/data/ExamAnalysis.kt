@@ -18,6 +18,8 @@ import kotlin.math.sqrt
  * - 同科对比取更早且计入分析的同科考试中最近的一场，只比较两场都有有效成绩的同学；变化在 ±3 个百分点以内算持平。
  * - 个人发挥：本场相对全班平均的得分率差，与本人此前最多 5 场同科考试的平均相对差比较，至少需要 2 场历史。
  * - 作业关联：考试日前 30 天（含当天）布置的作业，至少有 3 次登记（已交、优秀、迟交、未交）才计算完成率。
+ * - 达线情况：达到各条得分率线（含）的累计人数。三段分层：按名次把有效成绩分成前、中、后三段，前后各 round(n/3) 人，至少 3 人。
+ * - 变化分布：两场得分率差按 ↓15 以上、↓8–15、↓3–8、±3 以内、↑3–8、↑8–15、↑15 以上分段（与进步、持平、退步口径一致）。
  */
 data class ExamAnalysis(
     val className: String,
@@ -29,6 +31,10 @@ data class ExamAnalysis(
     val bins: List<Bin>,
     /** 超过满分（含加分）的人数 */
     val bonus: Int,
+    /** 达线情况，顺序为 [LINES]，满分无效或没有成绩时为空 */
+    val lines: List<Line>,
+    /** 前、中、后三段，有效成绩不足 3 份时为空 */
+    val tiers: List<Tier>,
     val groups: List<GroupStat>,
     val genders: List<GroupStat>,
     val compare: Compare?,
@@ -74,10 +80,15 @@ data class ExamAnalysis(
     data class Band(val label: String, val lo: Double, val hi: Double?, val count: Int, val rate: Double?)
     /** 每 10% 一档，末档含满分 */
     data class Bin(val lo: Int, val hi: Int, val rawLo: Double, val rawHi: Double, val count: Int) { val label get() = "$lo–$hi%" }
+    /** 得分率达到 pct%（含）的人数 */
+    data class Line(val pct: Int, val count: Int, val rate: Double?)
+    data class Tier(val label: String, val count: Int, val avgPct: Double?, val minPct: Double?, val maxPct: Double?)
 
     data class GroupStat(
         val name: String, val members: Int, val scored: Int, val avg: Double?, val pct: Double?, val diff: Double?,
         val passRate: Double?, val excellentRate: Double?, val minPct: Double?, val maxPct: Double?, val best: Student?,
+        /** 各档人数，顺序为 [BAND_LABELS]；满分无效时为空 */
+        val bands: List<Int>,
     )
 
     data class Move(val student: Student, val before: Double, val now: Double, val oldRank: Int?, val newRank: Int?) {
@@ -100,13 +111,16 @@ data class ExamAnalysis(
         val toPass: List<Student>, val toFail: List<Student>,
         /** 两场得分率的相关系数，越接近 1 说明名次越稳定 */
         val stability: Double?,
+        /** 变化分布，顺序为 [SHIFTS] */
+        val shifts: List<Int>,
     )
 
-    data class TrendPoint(val exam: Exam, val pct: Double, val passRate: Double, val count: Int, val current: Boolean)
+    data class TrendPoint(val exam: Exam, val pct: Double, val passRate: Double, val excellentRate: Double, val count: Int, val current: Boolean)
 
     data class HwPoint(val student: Student, val rate: Double, val pct: Double)
     data class HwBucket(val label: String, val count: Int, val avgPct: Double?)
-    data class Homework(val assignments: Int, val points: List<HwPoint>, val r: Double?, val buckets: List<HwBucket>)
+    /** slope、intercept：本场得分率 ≈ intercept + slope × 作业完成率（最小二乘），完成率全相同时为 null */
+    data class Homework(val assignments: Int, val points: List<HwPoint>, val r: Double?, val buckets: List<HwBucket>, val slope: Double?, val intercept: Double?)
 
     data class FormItem(val student: Student, val delta: Double, val history: Int)
     data class Form(val counted: Int, val above: List<FormItem>, val below: List<FormItem>)
@@ -143,6 +157,14 @@ data class ExamAnalysis(
         const val STEADY = 3.0
         val LEVELS = listOf("优秀", "良好", "及格", "不及格")
         fun levelOf(pct: Double) = when { pct >= 85 - EPS -> 0; pct >= 75 - EPS -> 1; pct >= 60 - EPS -> 2; else -> 3 }
+        val BAND_LABELS = listOf("优秀", "良好", "及格", "不及格", "低分")
+        fun bandOf(pct: Double) = when { pct >= 85 - EPS -> 0; pct >= 75 - EPS -> 1; pct >= 60 - EPS -> 2; pct >= 40 - EPS -> 3; else -> 4 }
+        val LINES = listOf(100, 90, 85, 80, 75, 70, 60, 50, 40)
+        val SHIFTS = listOf("↓15 以上", "↓8–15", "↓3–8", "±3 以内", "↑3–8", "↑8–15", "↑15 以上")
+        fun shiftOf(change: Double) = when {
+            change <= -15 + EPS -> 0; change <= -8 + EPS -> 1; change <= -STEADY + EPS -> 2; change < STEADY - EPS -> 3
+            change < 8 - EPS -> 4; change < 15 - EPS -> 5; else -> 6
+        }
 
         private val numberFormat = ThreadLocal.withInitial { DecimalFormat("0.##", DecimalFormatSymbols(Locale.ROOT)) }
         /** 数值保留至多两位小数，空值为“—” */
@@ -229,6 +251,16 @@ fun SchoolClass.examAnalysis(exam: Exam, rules: ExamRules): ExamAnalysis {
         ExamAnalysis.Bin(i * 10, (i + 1) * 10, lo, hi, v.count { it >= lo - eps && (it < hi - eps || (i == 9 && it <= hi + eps)) })
     }
     val bonus = if (full == null) 0 else v.count { it > full + eps }
+    val lines = if (full == null || n == 0) emptyList() else ExamAnalysis.LINES.map { l -> pcts.count { it >= l - eps }.let { ExamAnalysis.Line(l, it, rateOf(it, n)) } }
+    val tiers = if (n < 3) emptyList() else {
+        val byRank = roster.sortedWith(compareBy<Student> { cur.ranks[it.id] ?: Int.MAX_VALUE }.thenComparator { a, b -> compareStudentNumbers(a.no, b.no) })
+            .filter { it.id in cur.scores }.map { cur.pct(cur.scores[it.id]) }
+        val k = (n / 3.0).roundToInt()
+        listOf("前 1/3" to byRank.take(k), "中间 1/3" to byRank.subList(k, n - k), "后 1/3" to byRank.takeLast(k)).map { (label, list) ->
+            val ps = list.filterNotNull()
+            ExamAnalysis.Tier(label, list.size, mean(ps), ps.minOrNull(), ps.maxOrNull())
+        }
+    }
 
     // —— 小组与性别 ——
     fun stat(name: String, members: List<Student>): ExamAnalysis.GroupStat {
@@ -240,6 +272,7 @@ fun SchoolClass.examAnalysis(exam: Exam, rules: ExamRules): ExamAnalysis {
             name, members.size, got.size, m, p, if (p != null && avgPct != null) p - avgPct else null,
             if (full == null) null else rateOf(ps.count { it >= 60 - eps }, ps.size), if (full == null) null else rateOf(ps.count { it >= 85 - eps }, ps.size),
             ps.minOrNull(), ps.maxOrNull(), got.maxByOrNull { cur.scores.getValue(it.id) },
+            if (full == null) emptyList() else IntArray(5).also { b -> ps.forEach { b[ExamAnalysis.bandOf(it)]++ } }.toList(),
         )
     }
     val groups = roster.groupBy(groupOf).map { (g, m) -> stat(g, m) }
@@ -277,6 +310,7 @@ fun SchoolClass.examAnalysis(exam: Exam, rules: ExamRules): ExamAnalysis {
             toPass = moves.filter { it.before < 60 - eps && it.now >= 60 - eps }.map { it.student },
             toFail = moves.filter { it.before >= 60 - eps && it.now < 60 - eps }.map { it.student },
             stability = Analytics.pearson(moves.map { it.before }, moves.map { it.now }),
+            shifts = IntArray(7).also { b -> moves.forEach { b[ExamAnalysis.shiftOf(it.change)]++ } }.toList(),
         )
     }
     val compareNote = when {
@@ -291,7 +325,8 @@ fun SchoolClass.examAnalysis(exam: Exam, rules: ExamRules): ExamAnalysis {
         .takeLast(12).mapNotNull { e ->
             val s = if (e.id == exam.id) cur else Sample(e, roster)
             val p = s.avgPct ?: return@mapNotNull null
-            ExamAnalysis.TrendPoint(e, p, rateOf(s.values.count { s.pct(it)!! >= 60 - eps }, s.values.size) ?: 0.0, s.values.size, e.id == exam.id)
+            ExamAnalysis.TrendPoint(e, p, rateOf(s.values.count { s.pct(it)!! >= 60 - eps }, s.values.size) ?: 0.0,
+                rateOf(s.values.count { s.pct(it)!! >= 85 - eps }, s.values.size) ?: 0.0, s.values.size, e.id == exam.id)
         }
         .let { if (subject.isEmpty() || it.size < 2) emptyList() else it }
 
@@ -319,9 +354,12 @@ fun SchoolClass.examAnalysis(exam: Exam, rules: ExamRules): ExamAnalysis {
         val points = ordered.mapNotNull { s -> val r = hwRate[s.id] ?: return@mapNotNull null; val p = cur.pct(cur.scores[s.id]) ?: return@mapNotNull null; ExamAnalysis.HwPoint(s, r, p) }
         if (points.size < 3) null else {
             fun bucket(label: String, f: (Double) -> Boolean) = points.filter { f(it.rate) }.let { ExamAnalysis.HwBucket(label, it.size, mean(it.map { p -> p.pct })) }
+            val mx = points.map { it.rate }.average(); val my = points.map { it.pct }.average()
+            val sxx = points.sumOf { (it.rate - mx) * (it.rate - mx) }
+            val slope = if (sxx > eps) points.sumOf { (it.rate - mx) * (it.pct - my) } / sxx else null
             ExamAnalysis.Homework(window.size, points, Analytics.pearson(points.map { it.rate }, points.map { it.pct }), listOf(
                 bucket("≥90%") { it >= 90 - eps }, bucket("70–90%") { it >= 70 - eps && it < 90 - eps }, bucket("<70%") { it < 70 - eps },
-            ))
+            ), slope, slope?.let { my - it * mx })
         }
     }
 
@@ -365,7 +403,7 @@ fun SchoolClass.examAnalysis(exam: Exam, rules: ExamRules): ExamAnalysis {
             .forEach { add(ExamAnalysis.Watch(it.student, ExamAnalysis.WatchKind.BELOW_SELF, "${ExamAnalysis.pts(it.self)} 个百分点")) }
     }
 
-    val base = ExamAnalysis(name, exam, full, participation, summary, bands, bins, bonus, groups, genders, compare, compareNote, trend, homework, form, rows, watch, emptyList())
+    val base = ExamAnalysis(name, exam, full, participation, summary, bands, bins, bonus, lines, tiers, groups, genders, compare, compareNote, trend, homework, form, rows, watch, emptyList())
     return base.copy(findings = examFindings(base))
 }
 
@@ -392,6 +430,16 @@ internal fun examFindings(a: ExamAnalysis): List<ExamAnalysis.Finding> = buildLi
             if (spread >= 0.18) add(warn, "分数很分散（标准差 ${num(s.std)} 分），两极分化明显，适合分层讲评。")
             else if (spread < 0.08) add(info, "分数比较集中（标准差 ${num(s.std)} 分）。")
         }
+        if (s.count >= 5) a.bins.asReversed().maxByOrNull { it.count }?.takeIf { it.count > 0 }?.let { b ->
+            add(info, "成绩最集中在 ${b.label}（${b.count} 人，占 ${pct(b.count * 100.0 / s.count)}）。")
+        }
+        if (s.count >= 6 && a.tiers.size == 3) {
+            val top = a.tiers[0]; val bottom = a.tiers[2]
+            if (top.avgPct != null && bottom.avgPct != null) {
+                val gap = top.avgPct - bottom.avgPct
+                add(if (gap >= 40) warn else info, "前 1/3 同学平均得分率 ${pct(top.avgPct)}，后 1/3 为 ${pct(bottom.avgPct)}，相差 ${abs0(gap)} 个百分点。")
+            }
+        }
     }
     a.compare?.takeIf { it.moves.isNotEmpty() }?.let { c ->
         val ch = c.change ?: 0.0
@@ -402,6 +450,8 @@ internal fun examFindings(a: ExamAnalysis): List<ExamAnalysis.Finding> = buildLi
         else add(info, "${head}基本持平$tail。")
         val x = c.toPass.size; val y = c.toFail.size
         if (x + y > 0) add(if (x > y) good else if (y > x) warn else info, "$x 人由不及格转为及格，$y 人跌破及格线；共 ${c.levelUp} 人升档、${c.levelDown} 人降档。")
+        val big = c.shifts[5] + c.shifts[6]; val drop = c.shifts[0] + c.shifts[1]
+        if (big + drop > 0) add(if (big > drop) good else if (drop > big) warn else info, "$big 人提高 8 个百分点以上，$drop 人下降 8 个百分点以上。")
     }
     if (a.trend.size >= 3) {
         val now = a.trend.last { it.current }
@@ -422,7 +472,8 @@ internal fun examFindings(a: ExamAnalysis): List<ExamAnalysis.Finding> = buildLi
     a.homework?.takeIf { it.points.size >= 8 && it.r != null }?.let { h ->
         val hi = h.buckets[0]; val lo = h.buckets[2]
         val extra = if (hi.count > 0 && lo.count > 0) "：近 30 天作业完成率 ≥90% 的同学平均得分率 ${pct(hi.avgPct)}，低于 70% 的同学 ${pct(lo.avgPct)}" else ""
-        if (h.r!! >= 0.3) add(info, "作业完成情况与本次成绩正相关（r = ${ExamAnalysis.coef(h.r)}）$extra。")
+        val per10 = h.slope?.takeIf { it > 0 }?.let { "；完成率每高 10 个百分点，得分率平均约高 ${num((it * 100).roundToInt() / 10.0)} 个百分点" }.orEmpty()
+        if (h.r!! >= 0.3) add(info, "作业完成情况与本次成绩正相关（r = ${ExamAnalysis.coef(h.r)}）$extra$per10。")
         else add(info, "作业完成情况与本次成绩关系不明显（r = ${ExamAnalysis.coef(h.r)}）。")
     }
     a.form?.let { f ->

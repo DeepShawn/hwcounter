@@ -41,8 +41,12 @@ object ExamAnalysisExport {
         add(Table("分数段", listOf("得分率", "原始分", "人数"),
             a.bins.map { listOf(it.label, "${num(it.rawLo)}–${num(it.rawHi)}", it.count) } + if (a.bonus > 0) listOf(listOf(">100%", ">${num(a.full)}", a.bonus)) else emptyList(),
             "每段含下限，末段含满分。", bar = 2))
-        add(Table("小组与性别", listOf("分组", "人数", "有效成绩", "平均分", "平均得分率（%）", "距全班（百分点）", "及格率（%）", "优秀率（%）", "最低得分率（%）", "最高得分率（%）", "组内最高"),
-            (a.groups + a.genders).map { listOf(it.name, it.members, it.scored, it.avg, it.pct, it.diff, it.passRate, it.excellentRate, it.minPct, it.maxPct, it.best?.name) },
+        add(Table("达线情况", listOf("得分率线", "对应分数", "达到人数", "占有效成绩（%）"),
+            a.lines.map { listOf("≥${it.pct}%", a.full?.let { f -> f * it.pct / 100 }, it.count, it.rate) }, "累计人数：达到该得分率（含）的有效成绩。", bar = 2))
+        if (a.tiers.isNotEmpty()) add(Table("三段分层", listOf("分层", "人数", "平均得分率（%）", "最低得分率（%）", "最高得分率（%）"),
+            a.tiers.map { listOf(it.label, it.count, it.avgPct, it.minPct, it.maxPct) }, "按名次分成前、中、后三段，前后两段人数相同。", bar = 2))
+        add(Table("小组与性别", listOf("分组", "人数", "有效成绩", "平均分", "平均得分率（%）", "距全班（百分点）", "及格率（%）", "优秀率（%）", "最低得分率（%）", "最高得分率（%）", "组内最高") + ExamAnalysis.BAND_LABELS,
+            (a.groups + a.genders).map { listOf(it.name, it.members, it.scored, it.avg, it.pct, it.diff, it.passRate, it.excellentRate, it.minPct, it.maxPct, it.best?.name) + it.bands },
             "各组以本组有效成绩为分母。", bar = 4))
         val c = a.compare
         if (c == null) add(Table("同科对比", listOf("项目", "说明"), listOf(listOf("可比情况", a.compareNote))))
@@ -61,15 +65,18 @@ object ExamAnalysisExport {
             ), "只比较两场都有有效成绩的同学，按各场满分折算得分率。"))
             add(Table("档位流向", listOf("前一场＼本场") + ExamAnalysis.LEVELS, c.matrix.mapIndexed { i, r -> listOf<Any?>(ExamAnalysis.LEVELS[i]) + r },
                 "行为前一场档位，列为本场档位。"))
+            add(Table("变化分布", listOf("得分率变化（百分点）", "人数"), ExamAnalysis.SHIFTS.mapIndexed { i, l -> listOf(l, c.shifts[i]) },
+                "变化在 ±3 个百分点以内算持平。", bar = 1))
             add(Table("进退明细", listOf("姓名", "学号", "前一场得分率（%）", "本场得分率（%）", "变化（百分点）", "前一场名次", "本场名次", "名次进退"),
                 c.moves.sortedByDescending { it.change }.map { listOf(it.student.name, it.student.no, it.before, it.now, it.change, it.oldRank, it.newRank, it.rankMove) }))
         }
-        if (a.trend.isNotEmpty()) add(Table("历次走势", listOf("考试", "日期", "有效成绩", "平均得分率（%）", "及格率（%）", "本场"),
-            a.trend.map { listOf(it.exam.title, fmtDay(it.exam.date), it.count, it.pct, it.passRate, if (it.current) "是" else "") }, "同科、计入分析的考试，最多 12 场。", bar = 3))
+        if (a.trend.isNotEmpty()) add(Table("历次走势", listOf("考试", "日期", "有效成绩", "平均得分率（%）", "及格率（%）", "优秀率（%）", "本场"),
+            a.trend.map { listOf(it.exam.title, fmtDay(it.exam.date), it.count, it.pct, it.passRate, it.excellentRate, if (it.current) "是" else "") }, "同科、计入分析的考试，最多 12 场。", bar = 3))
         a.homework?.let { h ->
             add(Table("作业关联", listOf("姓名", "学号", "近 30 天作业完成率（%）", "本场得分率（%）"),
                 h.points.map { listOf(it.student.name, it.student.no, it.rate, it.pct) },
                 "统计 ${h.assignments} 次作业，至少 3 次登记才计算。相关系数 r = ${coef(h.r)}。" +
+                    (h.slope?.let { "回归：得分率 ≈ ${num(h.intercept)} + ${coef(it)} × 完成率。" } ?: "") +
                     h.buckets.joinToString("；", prefix = " ") { "完成率${it.label} ${it.count} 人，平均得分率 ${pct(it.avgPct)}" }))
         }
         add(Table("关注名单", listOf("类别", "姓名", "学号", "情况", "建议"),

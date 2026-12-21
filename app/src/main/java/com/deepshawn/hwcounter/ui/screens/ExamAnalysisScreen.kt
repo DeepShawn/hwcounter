@@ -67,6 +67,11 @@ fun ExamAnalysisScreen(vm: AppViewModel, data: AppData, examId: String) {
                 ScoreHistogram(a)
                 Spacer(Modifier.height(16.dp)); BandStack(a)
                 Spacer(Modifier.height(16.dp)); BoxPlot(a)
+                Spacer(Modifier.height(18.dp)); ChartTitle("每位同学的位置"); StudentStrip(a, open)
+            }
+            section("lines", "达线与分层") {
+                ChartTitle("达线人数"); LineBars(a)
+                Spacer(Modifier.height(18.dp)); ChartTitle("前、中、后三段"); TierPanel(a)
             }
             section("quality", "试卷质量") { QualityPanel(a) }
         }
@@ -75,15 +80,16 @@ fun ExamAnalysisScreen(vm: AppViewModel, data: AppData, examId: String) {
             if (cmp == null || cmp.moves.isEmpty()) Text(a.compareNote, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
             else {
                 CompareSummary(a, cmp)
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(18.dp)); ChartTitle("变化分布"); ShiftHistogram(cmp)
+                Spacer(Modifier.height(18.dp)); ChartTitle("两场得分率对照")
                 ScatterPlot(cmp.moves.map { ScatterPoint(it.student.id, it.before, it.now, "${it.student.name}：${ExamAnalysis.pct(it.before)} → ${ExamAnalysis.pct(it.now)}（${ExamAnalysis.pts(it.change)} 个百分点）") },
                     "上一场得分率", "本场得分率", diagonal = true, hint = "每个点是一位同学：虚线上方为提高，下方为下降", onOpen = open)
                 Spacer(Modifier.height(16.dp)); TransitionMatrix(cmp)
                 Spacer(Modifier.height(12.dp)); CompareMovers(cmp, open)
             }
         }
-        if (a.trend.size >= 2) section("trend", "历次走势") { TrendChart(a.trend) }
-        if (a.groups.any { it.pct != null }) section("groups", "小组对比") { GroupComparison(a) { kit.nav.push(Route.Group(it)) } }
+        if (a.trend.size >= 2) section("trend", "历次走势") { TrendChart(a.trend); Spacer(Modifier.height(18.dp)); ChartTitle("历次成绩构成"); TrendComposition(a.trend) }
+        if (a.groups.any { it.pct != null }) section("groups", "小组对比") { GroupComparison(a) { kit.nav.push(Route.Group(it)) }; Spacer(Modifier.height(18.dp)); GroupBands(a) { kit.nav.push(Route.Group(it)) } }
         a.homework?.let { h -> section("hw", "作业与成绩") { HomeworkLink(h, open) } }
         a.form?.let { f -> section("form", "个人发挥") { FormPanel(f, open) } }
         section("watch", "关注名单") { WatchPanel(a, open) }
