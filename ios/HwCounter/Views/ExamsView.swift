@@ -108,8 +108,11 @@ struct ExamDetailView: View {
                     }
                 } footer: { Text("\(fmtDate(Date(timeIntervalSince1970: Double(e.date) / 1000)))\(e.subject.isEmpty ? "" : " · \(e.subject)") · 满分 \(fmtNum(e.fullScore))\(e.note.isEmpty ? "" : " · \(e.note)")\(e.skipAnalysis ? " · 不计入分析" : "")") }
                 Section {
-                    NavigationLink { SingleExamReportView(examId: e.id) } label: {
-                        Label("单场分析报告", systemImage: "chart.bar.doc.horizontal")
+                    NavigationLink { ExamAnalysisView(examId: e.id) } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Label("考试分析", systemImage: "chart.bar.xaxis")
+                            Text("分布、试卷质量、同科对比、走势、小组、作业关联、关注名单，可导出").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 if !store.readOnly {

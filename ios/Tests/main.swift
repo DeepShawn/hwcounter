@@ -715,19 +715,59 @@ do {
     check(!old.graded && old.grades.isEmpty, "旧数据没有评分字段也能读")
 }
 do {
+    // 与 Android ExamAnalysisModelTest、Web exam-analysis.test.mjs 使用同一组数据和期望值
     func verify(_ ok: Bool, _ msg: String) { total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
+    func near(_ x: Double?, _ y: Double) -> Bool { x.map { abs($0 - y) < 1e-9 } ?? false }
+    let day: Int64 = 86_400_000
     let roster = Array("ABCDEFGH").enumerated().map { Student(id: String($0.element), no: "0\($0.offset + 1)", name: String($0.element)) }
+    var e = Exam(title: "<单测>", subject: "数学", date: 3 * day, fullScore: 50, scores: ["A":55,"B":50,"C":50,"D":30,"E":0,"F":9,"G":-1,"X":50], absent: ["F","F"])
+    e.id = "now"
+    var p0 = Exam(title: "更早", subject: "数学", date: 0, scores: ["A":80,"D":70,"B":50,"E":20]); p0.id = "p0"
+    var p1 = Exam(title: "上次", subject: "数学", date: day, scores: ["A":90,"D":60,"F":70,"B":40]); p1.id = "p1"
+    var skip = p1; skip.id = "skip"; skip.date = 2 * day; skip.skipAnalysis = true; skip.scores = ["A": 0]
+    func hw(_ id: String, _ t: Int64, _ st: [String: String]) -> Assignment { var h = Assignment(title: id, subject: "", statuses: st); h.id = id; h.createdAt = t; return h }
     var c = SchoolClass(name: "班", students: roster)
-    let e = Exam(title: "<单测>", subject: "数学", date: 3, fullScore: 50, scores: ["A":55,"B":50,"C":50,"D":30,"E":0,"F":9,"G":-1,"X":50], absent: ["F","F"])
-    var skip = Exam(title: "练习", subject: "数学", date: 2)
-    skip.skipAnalysis = true
-    c.exams = [Exam(title: "上次", subject: "数学", date: 1, scores: ["A":90,"D":60,"F":70]), skip, e]
-    let r = c.singleExamReport(e, ExamRules())
-    verify(r.tables.count == 8 && r.tables[3].rows.compactMap { $0[2].n }.reduce(0,+) == 5, "单场分析只取有效分，含零分和超满分")
-    verify(r.tables[7].rows.compactMap { $0[4].n } == [1,2,2,4,5], "单场同分并列")
-    verify(r.tables[7].rows[3][12].n == -1, "单场报告名次进退")
-    verify(r.tables[5].rows[4][1].n == 2 && abs((r.tables[5].rows[5][3].n ?? 0) - 10) < 1e-8, "同科配对得分率")
-    verify(r.html.contains("&lt;单测&gt;") && Xlsx.build(r.sheets).count > 1000, "单场报告导出")
+    c.exams = [p0, p1, skip, e]
+    c.assignments = [hw("h1", day, ["A":"SUBMITTED","E":"MISSING","B":"SUBMITTED","D":"SUBMITTED"]),
+                     hw("h2", 2 * day, ["A":"SUBMITTED","E":"MISSING","B":"LATE","D":"MISSING"]),
+                     hw("h3", 3 * day, ["A":"SUBMITTED","E":"MISSING","B":"LEAVE","D":"EXCELLENT"]),
+                     hw("old", -40 * day, ["E":"SUBMITTED"])]
+    var rules = ExamRules(); rules.absent = -3
+    let a = c.examAnalysis(e, rules)
+    let s = a.summary
+    verify(a.participation == .init(roster: 8, scored: 5, absent: 1, missing: 1, invalid: 1, outside: 1, conflicts: 1), "考试分析：登记情况")
+    verify(near(s.avg, 37) && near(s.pct, 74) && near(s.median, 50) && near(s.q1, 30) && near(s.q3, 50) && near(s.std, 416.0.squareRoot()), "考试分析：平均、中位、四分位、标准差")
+    verify(near(s.passRate, 80) && near(s.excellentRate, 60) && s.fullMarks == 3, "考试分析：及格率、优秀率、满分人数")
+    verify(a.bands.map(\.count) == [3, 0, 1, 0, 1] && [a.bins[0].count, a.bins[6].count, a.bins[9].count, a.bonus] == [1, 1, 2, 1], "考试分析：分档与分数段")
+    verify(a.students.map(\.student.id) == Array("ABCDEFGH").map(String.init) && a.students.map(\.rank) == [1, 2, 2, 4, 5, nil, nil, nil], "考试分析：名单顺序与并列名次")
+    verify(near(a.students[0].z, 18 / 416.0.squareRoot()) && a.students.prefix(5).map { $0.beat ?? -1 } == [100, 50, 50, 25, 0], "考试分析：标准分与超过比例")
+    verify(near(a.students[5].points, -3) && a.students[6].mark == "成绩异常", "考试分析：缺考扣分与成绩异常")
+    verify(a.watchOf(.LOW).map(\.student.id) == ["E"] && a.watchOf(.BELOW_SELF).map(\.student.id) == ["D"]
+           && [ExamAnalysis.WatchKind.ABSENT, .MISSING, .INVALID].flatMap { k in a.watchOf(k).map(\.student.id) } == ["F", "H", "G"], "考试分析：关注名单")
+    if let cmp = a.compare {
+        verify(cmp.exam.title == "上次" && cmp.moves.map(\.student.id) == ["A", "B", "D"] && near(cmp.change, 80.0 / 3), "考试分析：同科对比配对")
+        verify(cmp.risers.map(\.student.id) == ["B", "A"] && [cmp.up, cmp.flat, cmp.down] == [2, 1, 0], "考试分析：进步与退步")
+        verify(cmp.matrix == [[1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 0], [1, 0, 0, 0]] && cmp.toPass.map(\.id) == ["B"] && cmp.levelUp == 1, "考试分析：档位流向")
+    } else { verify(false, "考试分析：同科对比") }
+    verify(a.trend.map(\.exam.title) == ["更早", "上次", "<单测>"] && zip(a.trend.map(\.pct), [55.0, 65, 74]).allSatisfy { abs($0 - $1) < 1e-9 }, "考试分析：历次走势")
+    if let f = a.form {
+        verify(f.counted == 3 && f.above.map(\.student.id) == ["B", "A"] && near(f.above[0].delta, 41) && f.below.map(\.student.id) == ["D"], "考试分析：个人发挥")
+    } else { verify(false, "考试分析：个人发挥") }
+    if let h = a.homework {
+        verify(h.assignments == 3 && h.points.map(\.student.id) == ["A", "D", "E"] && near(h.points[1].rate, 200.0 / 3)
+               && a.students[1].hwRate == nil && h.buckets.map(\.count) == [1, 0, 2], "考试分析：作业关联")
+    } else { verify(false, "考试分析：作业关联") }
+    let t = a.findings.map(\.text)
+    verify(t.contains("与「上次」相比，两场都有成绩的 3 人平均得分率提高 27 个百分点（63% → 90%）。")
+           && t.contains("1 人由不及格转为及格，0 人跌破及格线；共 1 人升档、0 人降档。")
+           && t.contains("本场是近 3 场数学考试中平均得分率最高的一次。")
+           && t.contains("低于自身以往水平：D，建议了解原因。")
+           && t.last == "1 人未录入、1 份成绩异常，统计还不完整。", "考试分析：主要发现")
+    var zero = e; zero.fullScore = 0
+    verify(c.examAnalysis(zero, ExamRules()).findings.first?.text == "满分设置无效，得分率、分数线和分布都无法计算，请先修改考试满分。", "考试分析：满分无效")
+    let empty = c.examAnalysis(Exam(title: "空"), ExamRules())
+    verify(empty.findings.first?.text == "还没有有效成绩，录入成绩后即可查看分析。" && empty.compare == nil && empty.compareNote == "本场未设置科目，无法与其他考试对比", "考试分析：没有成绩")
+    verify(a.html.contains("&lt;单测&gt;") && a.sheets.contains { $0.name == "进退明细" } && Xlsx.build(a.sheets).count > 1000, "考试分析：导出")
 }
 statPhotoTests { ok, msg in total += 1; if ok { pass += 1 }; print("\(ok ? "✓" : "✗") \(msg)") }
 print("\n通过 \(pass)/\(total)")
