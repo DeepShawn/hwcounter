@@ -155,6 +155,7 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   await page.waitForSelector('text=主要发现');
   for (const t of ['交齐率趋势', '每次作业构成', '状态分布', '学生分层', '交齐率分布（人数）', '需要关注', '进步之星 · 退步关注', '积分来源（本范围，全班合计）', '各科对比', '分析报告'])
     check(await page.isVisible(`.st:has-text("${t}")`), `作业分析：${t}`);
+  check(await page.locator('svg[aria-label="每次作业的完成度构成"] rect').count() > 0 && await page.isVisible('text=同学平均完成度分布'), '作业评分汇总含构成柱与完成度分布图');
   check(await scrollPageFrom(page.locator('.an-stack').first(), -140), '统计：从横向排列的作业图表起手可以纵向浏览页面');
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   check((await page.locator('.heat .hc').count()) === 12 * 12, '作业热力图');
@@ -179,6 +180,7 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   // 考试
   await page.click('.seg button:has-text("考试")'); await page.waitForSelector('text=各场考试');
   check(await page.isVisible('text=最近平均得分率') && await page.isVisible('text=学生考试明细（平均得分率从高到低）'), '考试分析');
+  check(await page.locator('svg[aria-label="各场成绩构成"] rect').count() > 0 && await page.isVisible('.st:has-text("学生得分率分布与稳定性")'), '统计考试栏目含成绩构成与得分率分布图');
   await shot('7c-exam-stats');
   await page.click('.cell:has-text("第一次月考")'); await page.waitForSelector('text=成绩排名');
   check(await page.isVisible('text=缺考 · 1 人'), '考试详情：排名与缺考');
