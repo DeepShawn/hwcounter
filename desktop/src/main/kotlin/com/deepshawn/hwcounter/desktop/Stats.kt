@@ -143,6 +143,7 @@ private fun Homework(x: Ctx) {
     Group("主要发现") { Insights(rep.insights) }
     remember(c) { c.gradeReport() }?.let { gr ->
         Group("作业评分 · ${gr.assignments.size} 次 · 平均完成度 ${com.deepshawn.hwcounter.data.gradeText(gr.avg)}") {
+            Column(Modifier.padding(16.dp)) { com.deepshawn.hwcounter.ui.examanalysis.GradeReportCharts(gr) { x.open(Route.Assign(it)) } }
             HBars(gr.assignments.takeLast(8).reversed().map { (a, st) -> Triple(a.title, st.avg / 100, "${com.deepshawn.hwcounter.data.gradeText(st.avg)} · ${st.count}人") }, labelWidth = 120.dp)
             if (gr.low.isNotEmpty()) Note("平均完成度不足 60%：" + gr.low.take(20).joinToString("、") { "${it.student.name} ${com.deepshawn.hwcounter.data.gradeText(it.avg)}" })
             if (gr.top.isNotEmpty()) Note("平均完成度 ≥95%：" + gr.top.take(30).joinToString("、") { it.student.name })
@@ -441,8 +442,10 @@ private fun Exams(x: Ctx) {
             list.forEach { p -> val v = (p.delta * 100).toInt(); Cell(p.student.name, "「${p.last.title}」${pct(p.lastPct)}，${rel(p.after)}（之前${rel(p.before)}）", left = { Avatar(p.student.name, 36.dp) }, right = { Pill(if (v >= 0) "+$v" else "$v", if (v >= 0) GOOD else BAD) }, onClick = { x.open(Route.Student(p.student.id)) }) }
         }
     }
-    if (r.avgPct.size >= 2) Group("平均得分率走势") { LineChart(r.avgPct.map { it.second }, r.avgPct.map { md(it.first.date) }, r.avgPct.map { (e, v) -> "${md(e.date)} ${e.title} 平均得分率 ${pct(v)}" }) }
+    if (r.exams.size >= 2) Group("得分率走势") { Column(Modifier.padding(16.dp)) { com.deepshawn.hwcounter.ui.examanalysis.ExamRatesTrend(r) { x.open(Route.Exam(it)) } } }
+    Group("各场成绩构成") { Column(Modifier.padding(16.dp)) { com.deepshawn.hwcounter.ui.examanalysis.ExamMixColumns(r) { x.open(Route.Exam(it)) } } }
     Group("各场考试") { r.exams.asReversed().forEach { e -> val s = r.stats.getValue(e.id); Cell("${e.subject} ${e.title}".trim(), "平均 ${s.avg.fmt()}/${e.fullScore.fmt()} · 及格 ${pct(s.passRate)} · 优秀 ${pct(s.excellentRate)} · ${s.count} 人", onClick = { x.open(Route.Exam(e.id)) }) } }
+    if (r.students.any { it.avgPct != null }) Group("学生得分率分布与稳定性") { Column(Modifier.padding(16.dp)) { com.deepshawn.hwcounter.ui.examanalysis.ExamStudentSpread(r) } }
     if (r.levels.any { it.second > 0 }) Group("成绩层级（按平均得分率）") {
         val cols = listOf(GOOD, BLUE, WARN, BAD); val total = r.levels.sumOf { it.second }.coerceAtLeast(1)
         Column(Modifier.padding(16.dp)) { Split(r.levels.mapIndexed { i, (_, n) -> n to cols[i] }) }
@@ -466,6 +469,7 @@ private fun Exams(x: Ctx) {
         }
     }
     if (r.quality.size >= 2) Group("各场难度与区分度") {
+        Column(Modifier.padding(16.dp)) { com.deepshawn.hwcounter.ui.examanalysis.ExamQualityMap(r) { x.open(Route.Exam(it)) } }
         TableRow(listOf("考试", "平均得分率", "难度", "区分度"), header = true)
         r.quality.asReversed().forEach { q -> TableRow(listOf("${q.exam.subject} ${q.exam.title}".trim(), pct(q.difficulty), Analytics.difficultyText(q.difficulty), "%.2f ".format(q.discrimination) + Analytics.discriminationText(q.discrimination))) { x.open(Route.Exam(q.exam.id)) } }
         Note("区分度 = 前 27% 与后 27% 学生的得分率之差：≥0.4 很好，0.3–0.4 良好，0.2–0.3 一般，<0.2 偏低。")
@@ -487,10 +491,8 @@ private fun Exams(x: Ctx) {
     if (r.genders.size == 2) Group("男女生对比") { HBars(r.genders.map { Triple("${it.first}生 ${it.second}人", it.third, pct(it.third)) }, labelWidth = 90.dp) }
     if (r.subjects.size > 1) Group("各科平均得分率") { HBars(r.subjects.map { Triple(it.first, it.second, pct(it.second)) }) }
     if (r.improvers.isNotEmpty() || r.decliners.isNotEmpty()) Group("名次进退（与上一场同科考试比）") {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f)) { Text("进步", fontSize = 13.sp, color = sub()); r.improvers.forEach { s -> MiniRow(s.student.name, "↑${s.rankChange}", GOOD) { x.open(Route.Student(s.student.id)) } }; if (r.improvers.isEmpty()) Text("—") }
-            Column(Modifier.weight(1f)) { Text("退步", fontSize = 13.sp, color = sub()); r.decliners.forEach { s -> MiniRow(s.student.name, "↓${-(s.rankChange ?: 0)}", BAD) { x.open(Route.Student(s.student.id)) } }; if (r.decliners.isEmpty()) Text("—") }
-        }
+        Column(Modifier.padding(16.dp)) { com.deepshawn.hwcounter.ui.examanalysis.ExamRankShifts(r) { x.open(Route.Student(it)) } }
+        Note("绿色向右为名次上升，红色向左为下降，点按打开该同学。")
     }
     Group("学生考试明细（平均得分率从高到低）") {
         TableRow(listOf("学生", "平均", "最高/最低", "稳定性", "名次"), header = true)
