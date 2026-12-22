@@ -103,7 +103,8 @@ fun Modifier.smoothSize(): Modifier = if (motionOn()) this.animateContentSize(sp
  */
 @Composable
 fun animatedValue(value: Double, fromZero: Boolean = true): Double {
-    if (!motionOn()) return value
+    // 超出 Float 的积分无法用于动画，会在插值时产生 NaN。
+    if (!motionOn() || !value.toFloat().isFinite()) return value
     val a = remember { Animatable(if (fromZero) 0f else value.toFloat()) }
     val ms = if (ultraOn()) 900 else 650
     LaunchedEffect(value) { a.animateTo(value.toFloat(), tween(ms, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }

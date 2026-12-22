@@ -17,6 +17,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -58,6 +60,22 @@ class HomeworkIntensityShotsTest {
     @get:Rule val rule = createComposeRule()
 
     @After fun reset() { ShotHooks.start = null }
+
+    @Test fun settlementEditorClosesWhenSyncRemovesTheStudent() {
+        val vm = start(Route.Settlement, liquid = true)
+        val initial = vm.data.value
+        val c = initial.classes.single().copy(assignments = (1..5).map { i ->
+            Assignment(id = "a$i", title = "练习$i", createdAt = i.toLong(),
+                statuses = mapOf("s1" to com.deepshawn.hwcounter.data.HwStatus.SUBMITTED))
+        })
+        rule.runOnIdle { seed(vm, "_data", initial.copy(classes = listOf(c))) }
+        rule.onNode(hasScrollToIndexAction()).performScrollToKey("ls1")
+        click("小林")
+        rule.onNode(hasText("调整 小林 的结算分")).assertExists()
+        rule.runOnIdle { seed(vm, "_data", initial.copy(classes = listOf(c.copy(students = emptyList())))) }
+        rule.onNode(hasText("调整 小林 的结算分")).assertDoesNotExist()
+        rule.onNode(hasText("结算明细", substring = true)).assertExists()
+    }
 
     @Test fun assignmentMenuAndIntensityPresets() {
         val vm = start(Route.Assign("a1"), liquid = true)

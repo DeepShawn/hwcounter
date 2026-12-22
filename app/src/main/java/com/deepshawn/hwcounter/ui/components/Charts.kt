@@ -57,7 +57,7 @@ import kotlin.math.roundToInt
 /** 图表里状态的固定顺序：优秀与迟交（黄/橙）永不相邻（已用色盲校验脚本验证） */
 val ChartStatusOrder = listOf(HwStatus.SUBMITTED, HwStatus.EXCELLENT, HwStatus.LEAVE, HwStatus.LATE, HwStatus.MISSING, HwStatus.NONE)
 
-fun pctText(x: Float) = "${(x * 100).roundToInt()}%"
+fun pctText(x: Float) = if (x.isFinite()) "${(x * 100).roundToInt()}%" else "—"
 
 /** 进入时从 0 长到 1；动效关闭时直接是 1（全局动画倍率为 0） */
 @Composable

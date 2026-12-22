@@ -233,8 +233,8 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
     var newRound by rememberSaveable { mutableStateOf(true) }
     var target by rememberSaveable { mutableStateOf(rules.initial) }
     var editTarget by remember { mutableStateOf(false) }
-    var editFor by remember { mutableStateOf<String?>(null) }
-    var confirm by remember { mutableStateOf(false) }
+    var editFor by remember(preview) { mutableStateOf<String?>(null) }
+    var confirm by remember(preview) { mutableStateOf(false) }
     var exportFor by remember { mutableStateOf<Settlement?>(null) }
     var undoFor by remember { mutableStateOf<Settlement?>(null) }
     val names = remember(c.students) { c.students.associateBy { it.id } }
@@ -322,9 +322,9 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
         item(key = "pad") { Spacer(Modifier.height(12.dp)) }
     }
 
-    editFor?.let { id ->
-        val l = lines.first { it.studentId == id }
-        NumberDialog(true, "调整 ${names[id]?.name} 的结算分", "按规则算出 ${preview.lines.first { it.studentId == id }.delta.signed()}：" + preview.lines.first { it.studentId == id }.reasons.joinToString("；"), l.delta, "结算分", onDismiss = { editFor = null }) { v ->
+    preview.lines.firstOrNull { it.studentId == editFor }?.let { line ->
+        val id = line.studentId
+        NumberDialog(true, "调整 ${names[id]?.name} 的结算分", "按规则算出 ${line.delta.signed()}：" + line.reasons.joinToString("；"), overrides[id] ?: line.delta, "结算分", onDismiss = { editFor = null }) { v ->
             overrides = overrides + (id to rules.pt(v)); editFor = null
         }
     }

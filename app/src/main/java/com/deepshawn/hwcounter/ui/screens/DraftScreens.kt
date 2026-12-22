@@ -497,7 +497,7 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
     var paste by remember { mutableStateOf(false) }
     var photoSheet by remember { mutableStateOf(false) }
     var saveAs by remember { mutableStateOf(false) }
-    var into by remember { mutableStateOf(false) }
+    var into by remember(c?.id) { mutableStateOf(false) }
     var pickFor by remember { mutableStateOf<Student?>(null) }
     if (c == null) { EmptyState("🏫", "还没有班级", "先建立班级、导入名单"); return }
 
@@ -666,7 +666,8 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
     if (into) {
         var menu by remember { mutableStateOf(false) }
         val sorted = c.assignments.sortedByDescending { it.createdAt }
-        var pick by remember { mutableStateOf(sorted.first().id) }
+        var pick by remember { mutableStateOf(sorted.firstOrNull()?.id) }
+        val selected = sorted.firstOrNull { it.id == pick }
         AlertDialog(
             onDismissRequest = { into = false },
             title = { Text("写入已有作业") },
@@ -674,15 +675,19 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
                 Column {
                     Text("会先存为这次作业的草稿（只改表里有标记的同学），核对后再上传", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Box {
-                        TextButton(onClick = { menu = true }) { Text(sorted.firstOrNull { it.id == pick }?.let { "${it.subject} ${it.title} ▾" } ?: "选择作业") }
+                        TextButton(onClick = { menu = true }) { Text(selected?.let { "${it.subject} ${it.title} ▾" } ?: if (sorted.isEmpty()) "当前没有作业" else "请重新选择作业") }
                         DropdownMenu(menu, { menu = false }) { sorted.forEach { a -> DropdownMenuItem(text = { Text("${a.subject} ${a.title}") }, onClick = { pick = a.id; menu = false }) } }
                     }
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                Button(enabled = selected != null, onClick = {
+                    val a = vm.currentClass()?.takeIf { it.id == c.id }?.assignments?.firstOrNull { it.id == pick }
+                    if (a == null) {
+                        kit.toast("作业已变更，请重新选择")
+                        return@Button
+                    }
                     into = false
-                    val a = c.assignments.first { it.id == pick }
                     val ex = drafts.firstOrNull { it.assignmentId == a.id }
                     if (ex != null) { vm.editDraft(ex.id) { it.copy(statuses = it.statuses + st) }; kit.nav.replace(Route.Draft(ex.id)) }
                     else { val d = StatTable.newDraft(c, a, statuses = st); vm.addDraft(d); kit.nav.replace(Route.Draft(d.id)) }

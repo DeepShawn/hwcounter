@@ -754,7 +754,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
         var text by remember { mutableStateOf(s.rules.exam.bands.sortedByDescending { it.minPct }.joinToString("\n") { "${it.minPct.fmt()} ${it.maxPct.fmt()} ${it.delta.fmt()}" }) }
         val parsed = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { l ->
             val n = l.split(Regex("[\\s,，~～\\-–]+")).mapNotNull { it.trim().removeSuffix("%").toDoubleOrNull() }
-            if (n.size == 3 && n[0] < n[1]) com.deepshawn.hwcounter.data.ExamBand(n[0], n[1], n[2]) else null
+            if (n.size == 3 && n.all { it.isFinite() } && n[0] < n[1]) com.deepshawn.hwcounter.data.ExamBand(n[0], n[1], n[2]) else null
         }
         com.deepshawn.hwcounter.ui.components.HyperDialog(
             true, "编辑分数档", { editBands = false },
@@ -879,7 +879,7 @@ private fun RuleRow(label: String, value: Double, step: Double = 0.5, onChange: 
         val liquid = liquidOn()
         if (!liquid) OutlinedButton(onClick = { onChange(value - step) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), modifier = Modifier.size(40.dp)) { Text("−") }
         OutlinedTextField(
-            text, { t -> text = t; t.toDoubleOrNull()?.takeIf { !t.endsWith(".") }?.let(onChange) },
+            text, { t -> text = t; t.toDoubleOrNull()?.takeIf { it.isFinite() && !t.endsWith(".") }?.let(onChange) },
             singleLine = true, modifier = Modifier.width(80.dp).padding(horizontal = 6.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
