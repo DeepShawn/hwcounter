@@ -30,6 +30,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
@@ -39,6 +40,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
@@ -255,20 +257,57 @@ class LiquidUiShotsTest {
         rule.onAllNodes(hasText("外观与体验")).onFirst().assertExists()
     }
 
-    @Test fun thirdLevelExamUsesLiquidSheetEditorAndCalendar() {
+    @Test fun saveFirstExamInOriginalStyle() = saveNewExam(prior = 0, liquid = false)
+
+    @Test fun saveFourthExamAndOpenItsReportInLiquidUi() = saveNewExam(prior = 3, liquid = true)
+
+    private fun saveNewExam(prior: Int, liquid: Boolean) {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val vm = AppViewModel(app)
-        val exam = Exam(id = "e1", title = "期末考试", subject = "数学", date = Instant.parse("2026-12-05T12:00:00Z").toEpochMilli())
-        val c = SchoolClass(id = "c1", name = "测试班", exams = listOf(exam))
+        val history = (1..prior).map { i ->
+            Exam(title = "月考$i", subject = "数学", date = i * 86_400_000L, scores = mapOf("s1" to 80.0))
+        }
+        val c = SchoolClass(id = "c1", name = "测试班", students = listOf(Student(id = "s1", no = "1", name = "小林")), exams = history)
+        showExams(vm, c, liquid)
+        rule.onNode(hasContentDescription("新建考试") and hasClickAction()).performClick()
+        rule.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("数学周测")
+        click("数学")
+        click("保存")
+        rule.onNode(hasText("录入成绩后", substring = true)).assertExists()
+        val saved = rule.runOnIdle { vm.data.value.classes.single().exams }
+        assertEquals(history, saved.dropLast(1))
+        assertEquals("数学周测", saved.last().title)
+        assertEquals("数学", saved.last().subject)
+        assertTrue(saved.last().scores.isEmpty())
+        rule.onNode(hasText("比上次", substring = true)).assertDoesNotExist()
+        click("考试分析")
+        rule.onNode(hasText("导出") and hasClickAction()).assertExists()
+        rule.onNode(hasText("还没有有效成绩", substring = true)).assertExists()
+
+        val file = File(app.filesDir, "hwcounter.json")
+        rule.waitUntil(timeoutMillis = 5_000) { file.exists() }
+        val reloaded = AppViewModel.json.decodeFromString(AppData.serializer(), file.readText())
+        assertEquals(saved, reloaded.classes.single().exams)
+    }
+
+    private fun showExams(vm: AppViewModel, c: SchoolClass, liquid: Boolean, detail: Exam? = null) {
+        val app = vm.getApplication<Application>()
         seed(vm, AppData(classes = listOf(c), currentClassId = c.id, settings = Settings(dark = 1)))
-        UiPrefsStore.update(app) { UiPrefs(onboarded = true, native = true) }
-        ShotHooks.start = listOf(Route.Settings, Route.Exams, Route.Exam(exam.id))
+        UiPrefsStore.update(app) { UiPrefs(onboarded = true, native = liquid) }
+        ShotHooks.start = listOfNotNull(Route.Settings, Route.Exams, detail?.let { Route.Exam(it.id) })
         rule.setContent {
             val model by vm.data.collectAsState()
             HwTheme(model.settings.theme, model.settings.dark, model.settings.shape, model.settings.compact, UiPrefsStore.prefs) {
                 App(vm, model)
             }
         }
+    }
+
+    @Test fun thirdLevelExamUsesLiquidSheetEditorAndCalendar() {
+        val vm = AppViewModel(ApplicationProvider.getApplicationContext())
+        val exam = Exam(id = "e1", title = "期末考试", subject = "数学", date = Instant.parse("2026-12-05T12:00:00Z").toEpochMilli())
+        val c = SchoolClass(id = "c1", name = "测试班", exams = listOf(exam))
+        showExams(vm, c, liquid = true, detail = exam)
         val button = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)
         val radio = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
         rule.onNode(hasContentDescription("更多") and button).performClick()
