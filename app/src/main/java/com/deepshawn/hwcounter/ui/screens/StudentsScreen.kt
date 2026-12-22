@@ -108,7 +108,6 @@ import com.deepshawn.hwcounter.ui.components.statusColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -166,13 +165,10 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
     var groupScore by remember { mutableStateOf<Pair<List<String>, String>?>(null) }
     val readOnlyRoster by vm.readOnly.collectAsState()
     val colors = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+    val files = rememberFileShare()
     val qrPdf = {
-        if (c.students.isEmpty()) kit.toast("名单为空") else scope.launch {
-            val f = withContext(Dispatchers.Default) {
-                File(Exporter.exportDir(ctx), "${c.name}_学号二维码贴纸.pdf".replace("/", "_")).also { Exporter.qrLabelsPdf(c, it) }
-            }
-            Exporter.shareFile(ctx, f, "application/pdf", "打印二维码贴纸")
-        }
+        if (c.students.isEmpty()) kit.toast("名单为空")
+        else files.send("${c.name}_学号二维码贴纸", ShareFormat.PDF, "打印二维码贴纸") { Exporter.qrLabelsPdf(c, it) }
     }
     com.deepshawn.hwcounter.ui.components.MiuixPage(
         title = "名单",

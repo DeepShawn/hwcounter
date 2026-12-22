@@ -57,7 +57,6 @@ import com.deepshawn.hwcounter.data.ScoreRules
 import com.deepshawn.hwcounter.data.fmt
 import com.deepshawn.hwcounter.data.fmtDay
 import com.deepshawn.hwcounter.data.signed
-import com.deepshawn.hwcounter.export.Exporter
 import com.deepshawn.hwcounter.export.PdfReport
 import com.deepshawn.hwcounter.ui.LocalKit
 import com.deepshawn.hwcounter.ui.Route
@@ -254,16 +253,11 @@ fun LazyListScope.creditSections(c: SchoolClass, list: List<com.deepshawn.hwcoun
 
 // ---------------- 个人分析报告 ----------------
 
-private fun share(ctx: Context, c: SchoolClass, name: String, write: (java.io.OutputStream) -> Unit) {
-    val f = java.io.File(Exporter.exportDir(ctx), "${c.name}_${name}_${Exporter.fileStamp()}.pdf".replace("/", "_"))
-    f.outputStream().use(write)
-    Exporter.shareFile(ctx, f, "application/pdf", "分享$name")
-}
-
 @Composable
 fun PersonalReportScreen(vm: AppViewModel, data: AppData, studentId: String) {
     val kit = LocalKit.current
     val ctx = LocalContext.current
+    val files = rememberFileShare()
     val colors = MiuixTheme.colorScheme
     val c = vm.currentClass(data) ?: return
     val rules = data.settings.rules
@@ -473,7 +467,7 @@ fun PersonalReportScreen(vm: AppViewModel, data: AppData, studentId: String) {
     }
 
     ActionSheet(exporting, "导出 ${s.name} 的分析报告", listOf(
-        SheetAction("导出 PDF 报告", "多页排版，适合打印或发给家长") { runCatching { share(ctx, c, "${s.name}个人分析报告") { PdfReport.writePersonal(c, r, it) } }.onFailure { kit.toast("导出失败：${it.message}") } },
+        SheetAction("导出 PDF 报告", "多页排版，适合打印或发给家长") { files.document("${c.name}_${s.name}个人分析报告", ShareFormat.PDF, "分享${s.name}个人分析报告") { PdfReport.writePersonal(c, r, it) } },
         SheetAction("复制文字报告") {
             (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("个人分析报告", Personal.text(c, r)))
             kit.toast("已复制")

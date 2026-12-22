@@ -115,6 +115,7 @@ fun ScoresScreen(vm: AppViewModel, data: AppData) {
     val colors = MiuixTheme.colorScheme
     var mode by rememberSaveable { mutableIntStateOf(0) }
     val ctx = LocalContext.current
+    val files = rememberFileShare()
     val preferences = remember(ctx) { ctx.getSharedPreferences("display", android.content.Context.MODE_PRIVATE) }
     var byNumber by rememberSaveable { mutableStateOf(preferences.getBoolean("scoresSortByNo", false)) }
     var selecting by remember(c.id, readOnly) { mutableStateOf(false) }
@@ -260,7 +261,7 @@ fun ScoresScreen(vm: AppViewModel, data: AppData) {
             add(SheetAction("积分流水", "全班每一笔加减分，可筛选、导出 Excel / PDF", icon = "📒", tint = Color(0xFF12B886), section = "记录") { kit.nav.push(Route.Ledger()) })
             add(SheetAction("结算记录", if (c.settlements.isEmpty()) "暂无" else "共 ${c.settlements.size} 次", icon = "🗂️", tint = Color(0xFFE8792C), section = "记录") { kit.nav.push(Route.Settlement) })
             add(SheetAction("重置记录", if (c.recharges.isEmpty()) "暂无" else "共 ${c.recharges.size} 次，可撤销", enabled = c.recharges.isNotEmpty(), icon = "🕘", tint = Color(0xFF7A5CFF), section = "记录") { history = true })
-            add(SheetAction("导出计分规则通知 PDF", "按当前计分规则生成，可发给学生和家长", icon = "📄", tint = Color(0xFFE5384D), section = "规则") { runCatching { com.deepshawn.hwcounter.ui.screens.shareRulesNotice(ctx, c, rules) }.onFailure { kit.toast("导出失败：${it.message}") } })
+            add(SheetAction("导出计分规则通知 PDF", "按当前计分规则生成，可发给学生和家长", icon = "📄", tint = Color(0xFFE5384D), section = "规则") { files.shareRulesNotice(c, rules) })
             if (!readOnly) add(SheetAction("修改基准分", "当前 ${rules.initial.fmt()} 分，适用于所有班级", icon = "🎯", tint = Color(0xFF1098AD), section = "规则") { editBase = true })
             add(SheetAction("修改计分规则", "已交 / 优秀 / 迟交 / 未交 / 请假、复审、抄袭、组长与小组", icon = "⚙️", tint = Color(0xFF8E8E93), section = "规则") { kit.nav.tab(Route.Settings) })
         },

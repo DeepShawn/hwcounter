@@ -60,7 +60,6 @@ import com.deepshawn.hwcounter.data.signed
 import com.deepshawn.hwcounter.data.pt
 import com.deepshawn.hwcounter.data.startOfDay
 import com.deepshawn.hwcounter.data.studentStats
-import com.deepshawn.hwcounter.export.Exporter
 import com.deepshawn.hwcounter.export.Ledger
 import com.deepshawn.hwcounter.export.PdfReport
 import com.deepshawn.hwcounter.ui.LocalKit
@@ -92,14 +91,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 private val GOOD = Color(0xFF169B68)
 private val BAD = Color(0xFFE5384D)
 
-private fun share(ctx: Context, c: SchoolClass, name: String, pdf: Boolean, write: (java.io.OutputStream) -> Unit) {
-    val f = java.io.File(Exporter.exportDir(ctx), "${c.name}_${name}_${Exporter.fileStamp()}.${if (pdf) "pdf" else "xlsx"}".replace("/", "_"))
-    f.outputStream().use(write)
-    Exporter.shareFile(ctx, f, if (pdf) "application/pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "分享$name")
-}
-
-/** 导出计分规则通知（按当前设置） */
-fun shareRulesNotice(ctx: Context, c: SchoolClass, rules: ScoreRules) = share(ctx, c, "积分计分标准通知", true) { PdfReport.writeRules(c, rules, it) }
+internal fun FileShare.shareRulesNotice(c: SchoolClass, rules: ScoreRules) =
+    document("${c.name}_积分计分标准通知", ShareFormat.PDF, "分享积分计分标准通知") { PdfReport.writeRules(c, rules, it) }
 
 // ---------------- 积分流水 ----------------
 
@@ -110,7 +103,7 @@ fun shareRulesNotice(ctx: Context, c: SchoolClass, rules: ScoreRules) = share(ct
 @Composable
 fun LedgerScreen(vm: AppViewModel, data: AppData, studentId: String?) {
     val kit = LocalKit.current
-    val ctx = LocalContext.current
+    val files = rememberFileShare()
     val colors = MiuixTheme.colorScheme
     val c = vm.currentClass(data) ?: run { EmptyState("🧾", "还没有班级", ""); return }
     val rules = data.settings.rules
@@ -206,10 +199,10 @@ fun LedgerScreen(vm: AppViewModel, data: AppData, studentId: String?) {
 
     ActionSheet(exporting, "导出积分流水（$scope）", listOf(
         SheetAction("导出 Excel", "流水明细 + 按学生汇总（作业 / 手动 / 考试 / 结算）") {
-            share(ctx, c, "积分流水", false) { Ledger.writeXlsx(c, "积分流水", scope, rows, it) }
+            files.document("${c.name}_积分流水", ShareFormat.EXCEL, "分享积分流水") { Ledger.writeXlsx(c, "积分流水", scope, rows, it) }
         },
         SheetAction("导出 PDF", "表格排版，可直接打印") {
-            runCatching { share(ctx, c, "积分流水", true) { PdfReport.writeLedger(c, "积分流水", scope, rows.map { it.first.name to it.second }, it) } }.onFailure { kit.toast("导出失败：${it.message}") }
+            files.document("${c.name}_积分流水", ShareFormat.PDF, "分享积分流水") { PdfReport.writeLedger(c, "积分流水", scope, rows.map { it.first.name to it.second }, it) }
         },
     ), onDismiss = { exporting = false })
     ActionSheet(pickWho, "选择学生", listOf(SheetAction("全班") { who = null }) + c.students.sortedWith { a, b -> compareStudentNumbers(a.no, b.no) }.map { s ->
@@ -223,7 +216,7 @@ fun LedgerScreen(vm: AppViewModel, data: AppData, studentId: String?) {
 @Composable
 fun SettlementScreen(vm: AppViewModel, data: AppData) {
     val kit = LocalKit.current
-    val ctx = LocalContext.current
+    val files = rememberFileShare()
     val colors = MiuixTheme.colorScheme
     val c = vm.currentClass(data) ?: run { EmptyState("🧾", "还没有班级", ""); return }
     val readOnly by vm.readOnly.collectAsState()
@@ -345,8 +338,8 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
     exportFor?.let { s ->
         ActionSheet(true, s.title, buildList {
             add(SheetAction("积分登记表", "按学号列出结算分和当前积分，方便登记") { kit.nav.push(Route.SettleRegister(s.id)) })
-            add(SheetAction("导出结算单 PDF") { runCatching { share(ctx, c, s.title, true) { PdfReport.writeSettlement(c, s, it) } }.onFailure { kit.toast("导出失败：${it.message}") } })
-            add(SheetAction("导出结算单 Excel") { share(ctx, c, s.title, false) { Ledger.writeSettlementXlsx(c, s, it) } })
+            add(SheetAction("导出结算单 PDF") { files.document("${c.name}_${s.title}", ShareFormat.PDF, "分享${s.title}") { PdfReport.writeSettlement(c, s, it) } })
+            add(SheetAction("导出结算单 Excel") { files.document("${c.name}_${s.title}", ShareFormat.EXCEL, "分享${s.title}") { Ledger.writeSettlementXlsx(c, s, it) } })
             if (!readOnly) add(SheetAction("撤销这次结算", "删除结算加减分" + if (s.resetId != null) "，并撤销随后的重置" else "", danger = true) { undoFor = s })
         }, onDismiss = { exportFor = null })
     }
@@ -360,8 +353,9 @@ fun SettlementScreen(vm: AppViewModel, data: AppData) {
 /** 结算后的积分登记表：按学号列出结算分与当前积分，可复制或导出 Excel */
 @Composable
 fun SettleRegisterScreen(vm: AppViewModel, data: AppData, settlementId: String) {
-    val kit = LocalKit.current
     val ctx = LocalContext.current
+    val kit = LocalKit.current
+    val files = rememberFileShare()
     val colors = MiuixTheme.colorScheme
     val c = vm.currentClass(data) ?: return
     val s = c.settlements.firstOrNull { it.id == settlementId } ?: run { EmptyState("🧾", "找不到这次结算", "可能已被撤销"); return }
@@ -376,7 +370,7 @@ fun SettleRegisterScreen(vm: AppViewModel, data: AppData, settlementId: String) 
     MiuixPage(
         title = "积分登记表", onBack = { kit.nav.pop() },
         actions = { IconButton(onClick = {
-            share(ctx, c, "积分登记表", false) { out ->
+            files.document("${c.name}_积分登记表", ShareFormat.EXCEL, "分享积分登记表") { out ->
                 val x = com.deepshawn.hwcounter.export.XlsxWriter()
                 x.sheet("积分登记") {
                     widths = listOf(14.0, 12.0, 10.0, 12.0)

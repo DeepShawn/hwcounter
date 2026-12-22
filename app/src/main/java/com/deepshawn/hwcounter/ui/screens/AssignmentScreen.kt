@@ -140,7 +140,6 @@ import com.deepshawn.hwcounter.ui.theme.LocalExtra
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.Locale
 
 /** 简单 TTS 封装 */
@@ -210,6 +209,7 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
     val kit = LocalKit.current
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
+    val files = rememberFileShare()
     val c = vm.currentClass(data)
     val a = c?.assignments?.firstOrNull { it.id == assignmentId }
     if (c == null || a == null) {
@@ -259,7 +259,7 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
     val saveXlsx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
         if (uri != null) scope.launch {
             val ok = withContext(Dispatchers.IO) {
-                runCatching { ctx.contentResolver.openOutputStream(uri)?.use { Exporter.writeXlsx(c, settings.rules, it) } }.isSuccess
+                runCatching { ctx.contentResolver.openOutputStream(uri)?.use { Exporter.writeXlsx(c, settings.rules, it) } != null }.getOrDefault(false)
             }
             kit.toast(if (ok) "已导出 Excel" else "导出失败")
         }
@@ -332,9 +332,8 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                                 })
                                 DropdownMenuItem(text = { Text("分享统计名单 Excel") }, onClick = {
                                     menu = false
-                                    scope.launch {
-                                        val f = withContext(Dispatchers.IO) { Exporter.statListFile(ctx, c, a.title, a.subject, a.createdAt, a.statuses, a.comments) }
-                                        Exporter.shareFile(ctx, f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "分享统计名单")
+                                    files.send("${a.subject}_${a.title}_统计名单", ShareFormat.EXCEL, "分享统计名单") { f ->
+                                        f.outputStream().use { Exporter.writeStatList(c, a.title, a.subject, a.createdAt, a.statuses, a.comments, it) }
                                     }
                                 })
                                 HorizontalDivider()
@@ -343,33 +342,23 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                                 })
                                 DropdownMenuItem(text = { Text("分享本次 Excel") }, onClick = {
                                     menu = false
-                                    scope.launch {
-                                        val f = withContext(Dispatchers.IO) {
-                                            File(Exporter.exportDir(ctx), "${a.subject}_${a.title}_${Exporter.fileStamp()}.xlsx".replace("/", "_")).also { file ->
-                                                file.outputStream().use { Exporter.writeXlsx(c, settings.rules, it, a) }
-                                            }
-                                        }
-                                        Exporter.shareFile(ctx, f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                                    files.send("${a.subject}_${a.title}", ShareFormat.EXCEL) { f ->
+                                        f.outputStream().use { Exporter.writeXlsx(c, settings.rules, it, a) }
                                     }
                                 })
                                 DropdownMenuItem(text = { Text("分享 CSV") }, onClick = {
                                     menu = false
-                                    val f = File(Exporter.exportDir(ctx), "${a.title}_${Exporter.fileStamp()}.csv".replace("/", "_"))
-                                    f.writeText(Exporter.csv(c, a, settings.rules))
-                                    Exporter.shareFile(ctx, f, "text/csv")
+                                    files.send(a.title, ShareFormat.CSV) { it.writeText(Exporter.csv(c, a, settings.rules)) }
                                 })
                                 DropdownMenuItem(text = { Text("生成战报海报") }, onClick = {
                                     menu = false
-                                    scope.launch {
-                                        val f = withContext(Dispatchers.Default) {
-                                            val bmp = Exporter.poster(c, a, extra.gradient.first().toArgb(), extra.gradient.last().toArgb())
-                                            File(Exporter.exportDir(ctx), "poster_${Exporter.fileStamp()}.png").also { Exporter.savePng(bmp, it) }
-                                        }
-                                        Exporter.shareFile(ctx, f, "image/png", "分享战报")
+                                    files.send("poster", ShareFormat.PNG, "分享战报") { f ->
+                                        val bmp = Exporter.poster(c, a, extra.gradient.first().toArgb(), extra.gradient.last().toArgb())
+                                        try { Exporter.savePng(bmp, f) } finally { bmp.recycle() }
                                     }
                                 })
                                 DropdownMenuItem(text = { Text("分享文字通报（发家长群）") }, onClick = {
-                                    menu = false; Exporter.shareText(ctx, Exporter.summaryText(c, a))
+                                    menu = false; kit.openSystemUi("分享面板") { Exporter.shareText(ctx, Exporter.summaryText(c, a)) }
                                 })
                                 HorizontalDivider()
                                 if (!readOnly) DropdownMenuItem(text = { Text("惩戒强度") }, onClick = {

@@ -109,9 +109,10 @@ fun fmtEdited(t: Long): String = editFmt.format(Date(t))
 private val REG = listOf(HwStatus.SUBMITTED, HwStatus.EXCELLENT, HwStatus.LATE, HwStatus.MISSING, HwStatus.LEAVE)
 
 /** 分享统计名单 Excel */
-fun shareStatList(ctx: android.content.Context, c: SchoolClass, title: String, subject: String, createdAt: Long, statuses: Map<String, HwStatus>, comments: Map<String, String> = emptyMap()) {
-    val f = Exporter.statListFile(ctx, c, title, subject, createdAt, statuses, comments)
-    Exporter.shareFile(ctx, f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "分享统计名单")
+private fun FileShare.shareStatList(c: SchoolClass, title: String, subject: String, createdAt: Long, statuses: Map<String, HwStatus>, comments: Map<String, String> = emptyMap()) {
+    document("${subject}_${title}_统计名单", ShareFormat.EXCEL, "分享统计名单") {
+        Exporter.writeStatList(c, title, subject, createdAt, statuses, comments, it)
+    }
 }
 
 /** 选择定时上传的日期和时间。 */
@@ -212,7 +213,7 @@ fun ScheduleDialog(initial: Long?, onDismiss: () -> Unit, onSave: (Long?) -> Uni
 @Composable
 fun DraftScreen(vm: AppViewModel, data: AppData, draftId: String) {
     val kit = LocalKit.current
-    val ctx = LocalContext.current
+    val files = rememberFileShare()
     val drafts by vm.drafts.collectAsStateWithLifecycle()
     val d = drafts.firstOrNull { it.id == draftId }
     val c = d?.let { dr -> data.classes.firstOrNull { it.id == dr.classId } }
@@ -297,7 +298,7 @@ fun DraftScreen(vm: AppViewModel, data: AppData, draftId: String) {
             FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip({ kit.nav.push(Route.StatTable(d.id)) }, { Text("从统计表导入") })
                 AssistChip({ confirmFill = true }, { Text("剩余标未交") })
-                AssistChip({ shareStatList(ctx, c, d.title, d.subject, d.createdAt, d.statuses, d.comments) }, { Text("统计名单") })
+                AssistChip({ files.shareStatList(c, d.title, d.subject, d.createdAt, d.statuses, d.comments) }, { Text("统计名单") })
                 AssistChip({ confirmDelete = true }, { Text("删除草稿", color = statusColor(HwStatus.MISSING)) })
             }
         }
@@ -484,6 +485,7 @@ private fun photoPart(text: String, pts: Array<android.graphics.Point>?, box: an
 @Composable
 fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
     val kit = LocalKit.current
+    val files = rememberFileShare()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val drafts by vm.drafts.collectAsStateWithLifecycle()
@@ -594,7 +596,7 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
                     }
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = { shareStatList(ctx, c, header, "", System.currentTimeMillis(), st) }) { Text("导出统计名单") }
+                        FilledTonalButton(onClick = { files.shareStatList(c, header, "", System.currentTimeMillis(), st) }) { Text("导出统计名单") }
                         if (target != null) Button(onClick = {
                             vm.editDraft(target.id) { it.copy(statuses = it.statuses + st) }; kit.toast("已导入 ${st.size} 人到草稿"); kit.nav.pop()
                         }) { Text("写入这份草稿") }

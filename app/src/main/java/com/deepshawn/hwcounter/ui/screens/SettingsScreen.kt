@@ -119,6 +119,7 @@ private val aiPresets = listOf(
 fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
     val kit = LocalKit.current
     val ctx = LocalContext.current
+    val files = rememberFileShare()
     val scope = rememberCoroutineScope()
     val s = data.settings
     val readOnly by vm.readOnly.collectAsStateWithLifecycle()
@@ -135,7 +136,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
 
     val backup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportBackup().toByteArray()) } }.isSuccess }
+            val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportBackup().toByteArray()) } != null }.getOrDefault(false) }
             kit.toast(if (ok) "备份完成" else "备份失败")
         }
     }
@@ -448,9 +449,8 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                     Text("每次积分重置后重新开始计连续次数。修改后历史积分自动重算。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
                 }
                 group("计分规则通知", key = "notice") {
-                    val ctx2 = androidx.compose.ui.platform.LocalContext.current
                     com.deepshawn.hwcounter.ui.liquid.SuperArrow(title = "导出计分规则通知 PDF", summary = "按当前全部计分规则生成一份通知，可发给学生和家长", onClick = {
-                        vm.currentClass(data)?.let { c -> runCatching { com.deepshawn.hwcounter.ui.screens.shareRulesNotice(ctx2, c, s.rules) } }
+                        vm.currentClass(data)?.let { c -> files.shareRulesNotice(c, s.rules) }
                     })
                 }
             }
