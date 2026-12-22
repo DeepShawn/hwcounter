@@ -104,17 +104,12 @@ private fun shareReportText(ctx: Context, text: String) {
     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "分享分析报告"))
 }
 
-private fun exportExcelReport(ctx: Context, c: SchoolClass, r: Analytics.Report, e: Analytics.ExamReport) {
-    val f = java.io.File(com.deepshawn.hwcounter.export.Exporter.exportDir(ctx), "${c.name}_分析报告_${com.deepshawn.hwcounter.export.Exporter.fileStamp()}.xlsx".replace("/", "_"))
-    f.outputStream().use { com.deepshawn.hwcounter.export.AnalysisExport.write(c, r, e, it) }
-    com.deepshawn.hwcounter.export.Exporter.shareFile(ctx, f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "分享分析报告")
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StatsScreen(vm: AppViewModel, data: AppData) {
     val kit = LocalKit.current
     val ctx = LocalContext.current
+    val files = rememberFileShare()
     val c = vm.currentClass(data)
     var mode by rememberSaveable { mutableIntStateOf(0) }
     val stockUi = rememberStockUi()
@@ -232,15 +227,21 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
                 (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("分析报告", reportText()))
                 kit.toast("已复制分析报告")
             },
-            SheetAction("分享文字报告", "发到家长群或教研记录") { shareReportText(ctx, reportText()) },
+            SheetAction("分享文字报告", "发到家长群或教研记录") { kit.openSystemUi("分享面板") { shareReportText(ctx, reportText()) } },
             SheetAction("导出 PDF 分析报告", "排版好的多页报告：图表、结论、进步与退步、学生明细，可直接打印") {
-                runCatching { exportPdfReport(ctx, c, report, Analytics.examReport(c)) }.onFailure { kit.toast("生成 PDF 失败：${it.message}") }
+                files.document("${c.name}_分析报告", ShareFormat.PDF, "分享 PDF 分析报告") {
+                    com.deepshawn.hwcounter.export.PdfReport.write(c, report, Analytics.examReport(c), it)
+                }
             },
-            SheetAction("导出 Excel 分析报告", "概览、结论、学生明细、每次作业、进步退步、各轮、积分来源、考试") { exportExcelReport(ctx, c, report, Analytics.examReport(c)) },
+            SheetAction("导出 Excel 分析报告", "概览、结论、学生明细、每次作业、进步退步、各轮、积分来源、考试") {
+                files.document("${c.name}_分析报告", ShareFormat.EXCEL, "分享分析报告") {
+                    com.deepshawn.hwcounter.export.AnalysisExport.write(c, report, Analytics.examReport(c), it)
+                }
+            },
             SheetAction("导出各次统计名单 Excel", "每次作业一行：未交、迟交、请假、未登记名单") {
-                val f = java.io.File(com.deepshawn.hwcounter.export.Exporter.exportDir(ctx), "${c.name}_各次作业统计名单_${com.deepshawn.hwcounter.export.Exporter.fileStamp()}.xlsx".replace("/", "_"))
-                f.outputStream().use { com.deepshawn.hwcounter.export.Exporter.writeClassStatList(c, it) }
-                com.deepshawn.hwcounter.export.Exporter.shareFile(ctx, f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "分享统计名单")
+                files.document("${c.name}_各次作业统计名单", ShareFormat.EXCEL, "分享统计名单") {
+                    com.deepshawn.hwcounter.export.Exporter.writeClassStatList(c, it)
+                }
             },
         ), onDismiss = { share = false })
     }
@@ -254,12 +255,6 @@ fun StatsScreen(vm: AppViewModel, data: AppData) {
             scoreFor = null
         }
     }
-}
-
-private fun exportPdfReport(ctx: Context, c: SchoolClass, r: Analytics.Report, e: Analytics.ExamReport) {
-    val f = java.io.File(com.deepshawn.hwcounter.export.Exporter.exportDir(ctx), "${c.name}_分析报告_${com.deepshawn.hwcounter.export.Exporter.fileStamp()}.pdf".replace("/", "_"))
-    f.outputStream().use { com.deepshawn.hwcounter.export.PdfReport.write(c, r, e, it) }
-    com.deepshawn.hwcounter.export.Exporter.shareFile(ctx, f, "application/pdf", "分享 PDF 分析报告")
 }
 
 /** 统计范围选择：全部 / 本轮 / 近 10 次 / 按时间（年、季度、月、周、日可前后翻；自定义起止日） */

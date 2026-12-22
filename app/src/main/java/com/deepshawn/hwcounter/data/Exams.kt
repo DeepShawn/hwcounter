@@ -27,8 +27,9 @@ data class Exam(
     val skipAnalysis: Boolean = false,
 )
 
-/** 参加分析统计的考试（去掉“不计入分析”的） */
-val SchoolClass.analysisExams: List<Exam> get() = if (exams.none { it.skipAnalysis }) exams else exams.filter { !it.skipAnalysis }
+/** 满分无效的旧记录仍可查看、修正和导出，不参与需要除以满分的跨场统计。 */
+val SchoolClass.analysisExams: List<Exam>
+    get() = exams.filter { !it.skipAnalysis && it.fullScore.isFinite() && it.fullScore > 0 }
 
 /** 分数档：得分率在 [minPct, maxPct) 之间（最高档含 100%）加 delta 分 */
 @Serializable

@@ -160,7 +160,7 @@ fun VoiceScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
         if (listening) { listening = false; listener.stop(); partial = "" }
         else if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             listening = true; listener.start()
-        } else perm.launch(Manifest.permission.RECORD_AUDIO)
+        } else kit.openSystemUi("麦克风授权") { perm.launch(Manifest.permission.RECORD_AUDIO) }
     }
     LaunchedEffect(state) {
         if (state == VoiceListener.State.UNAVAILABLE) { listening = false; keyboardMode = true }

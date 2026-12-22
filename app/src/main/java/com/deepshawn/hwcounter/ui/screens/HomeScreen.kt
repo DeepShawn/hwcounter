@@ -460,7 +460,7 @@ private fun WelcomeScreen(onNewClass: () -> Unit, onImported: (com.deepshawn.hwc
         }
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("第一步：建立你的班级", style = MaterialTheme.typography.titleMedium)
-            AppCard(onClick = { openJson.launch(arrayOf("application/json", "text/*", "*/*")) }) {
+            AppCard(onClick = { kit.openSystemUi { openJson.launch(arrayOf("application/json", "text/*", "*/*")) } }) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     com.deepshawn.hwcounter.ui.components.LineIcon("📥", MaterialTheme.colorScheme.primary, size = 30.dp)
                     Spacer(Modifier.width(14.dp))

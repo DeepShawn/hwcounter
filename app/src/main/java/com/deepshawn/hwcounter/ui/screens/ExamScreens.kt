@@ -423,7 +423,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
                 }
                 Text(
                     "${st.count} 人有成绩" + (if (st.absent > 0) " · ${st.absent} 人缺考" else "") + (if (st.missing > 0) " · ${st.missing} 人未录入" else "") + " · 标准差 ${st.std.fmt()}" +
-                        (prev?.let { p -> val ps = p.stat(c.students); " · 比上次（${p.title}）平均${if (st.avg / e.fullScore >= ps.avg / p.fullScore) "高" else "低"} ${pctText(kotlin.math.abs(st.avg / e.fullScore - ps.avg / p.fullScore).toFloat())}" } ?: ""),
+                        (prev?.takeIf { it.fullScore > 0 && e.fullScore > 0 }?.let { p -> val ps = p.stat(c.students); " · 比上次（${p.title}）平均${if (st.avg / e.fullScore >= ps.avg / p.fullScore) "高" else "低"} ${pctText(kotlin.math.abs(st.avg / e.fullScore - ps.avg / p.fullScore).toFloat())}" } ?: ""),
                     fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                     textAlign = TextAlign.Center,
                 )
@@ -543,7 +543,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
     })
     editScore?.let { s ->
         var text by remember(s.id) { mutableStateOf(e.scores[s.id]?.fmt() ?: "") }
-        val v = text.trim().toDoubleOrNull()?.takeIf { it >= 0 && it <= e.fullScore * 2 }
+        val v = text.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 && it <= e.fullScore * 2 }
         HyperDialog(
             true, "${s.name} 的成绩", { editScore = null },
             summary = "满分 ${e.fullScore.fmt()}" + (if (rules.enabled && e.autoScore) " · 按分数档加减积分" else "") + (if (s.id in e.absent) " · 当前：缺考" else if (e.scores[s.id] != null) " · 记为缺考会清除已录入的分数" else ""),
@@ -607,6 +607,10 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
         }
     }
     val column = result?.columns?.getOrNull(col)
+    // 同步更新名单后，原先选中的成绩列可能已无法识别。
+    androidx.compose.runtime.LaunchedEffect(result) {
+        if (column == null && col != 0) { col = 0; title = ""; full = "" }
+    }
     androidx.compose.runtime.LaunchedEffect(result, col) {
         if (column != null) {
             if (title.isBlank() || result.columns.any { it.header == title }) title = target?.title ?: column.header
@@ -625,7 +629,7 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
             if (rows.isNullOrEmpty()) kit.toast("读取失败：请用 .xlsx、CSV 或文本") else { table = rows; col = 0; title = ""; full = "" }
         }
     }
-    val fullV = full.trim().toDoubleOrNull()?.takeIf { it > 0 }
+    val fullV = full.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
 
     MiuixPage(title = if (target != null) "导入到「${target.title}」" else "导入成绩", onBack = { kit.nav.pop() }) {
         item(key = "input") {
@@ -646,7 +650,7 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TextButton("识别粘贴内容", onClick = { table = StatTable.splitTable(text); col = 0; title = ""; full = "" }, enabled = text.isNotBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
-                        TextButton("选择文件", onClick = { pick.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f))
+                        TextButton("选择文件", onClick = { kit.openSystemUi { pick.launch(arrayOf("*/*")) } }, modifier = Modifier.weight(1f))
                     }
                 }
             }
@@ -681,13 +685,15 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
                                 TextButton(
                                     if (target != null) "写入这场考试" else "保存为新考试",
                                     onClick = {
-                                        val base = target ?: Exam(title = title.trim().ifBlank { column!!.header }, subject = data.settings.subjects.firstOrNull { title.contains(it) || column!!.header.contains(it) } ?: "")
+                                        val selected = column ?: return@TextButton
+                                        val maxScore = fullV ?: return@TextButton
+                                        val base = target ?: Exam(title = title.trim().ifBlank { selected.header }, subject = data.settings.subjects.firstOrNull { title.contains(it) || selected.header.contains(it) } ?: "")
                                         val extra = if (absentRest) result.missingStudents.filter { it !in base.scores } else emptyList()
-                                        vm.upsertExam(base.copy(fullScore = fullV!!, scores = base.scores + scores, absent = (base.absent + absent + extra).distinct().filter { it !in scores }))
+                                        vm.upsertExam(base.copy(fullScore = maxScore, scores = base.scores + scores, absent = (base.absent + absent + extra).distinct().filter { it !in scores }))
                                         kit.toast("已导入 ${scores.size} 人的成绩")
                                         kit.nav.pop(); if (target == null) kit.nav.push(Route.Exam(base.id))
                                     },
-                                    enabled = fullV != null && scores.isNotEmpty(), modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    enabled = column != null && fullV != null && scores.isNotEmpty(), modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary(),
                                 )
                                 if (target == null && result.columns.size > 1) TextButton("每列各存一场", onClick = {
                                     result.columns.forEachIndexed { k, cc ->
@@ -703,7 +709,7 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
                 item(key = "pv") { SmallTitle("预览 · 点一行可改为缺考，再点改回") }
                 val preview = result.rows.sortedByDescending { it.values.getOrNull(col) ?: -1.0 }
                 itemsIndexed(preview, key = { _, r -> "p" + r.studentId }) { i, r ->
-                    val s = c.students.first { it.id == r.studentId }
+                    val s = c.students.firstOrNull { it.id == r.studentId } ?: return@itemsIndexed
                     val forced = r.studentId in forceAbsent
                     Row(
                         Modifier.listCell(i, preview.size).controlClick { forceAbsent = if (forced) forceAbsent - r.studentId else forceAbsent + r.studentId }.padding(horizontal = 14.dp, vertical = 9.dp),

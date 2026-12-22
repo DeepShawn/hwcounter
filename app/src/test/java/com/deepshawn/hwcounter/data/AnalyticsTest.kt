@@ -21,6 +21,39 @@ class AnalyticsTest {
         return SchoolClass(name = "一班", students = st, assignments = assigns)
     }
 
+    @Test fun scoreBinsDoNotOverflowOnUncappedPenalties() {
+        val c = cls().copy(assignments = (1..25).map { i ->
+            Assignment(id = "a$i", title = "作业$i", createdAt = now - i * day, statuses = mapOf("s1" to HwStatus.MISSING))
+        })
+        val rules = FLAT.copy(escalation = MissingEscalation(cap = 0.0))
+        assertTrue(c.studentStats(rules).first().score < Int.MIN_VALUE.toDouble())
+        val r = Analytics.report(c, rules, Analytics.Range.ALL, now)
+        assertEquals(7, r.scoreBins.size)
+        assertEquals(1, r.scoreBins.first().second)
+        assertEquals(3, r.scoreBins.last().second)
+        assertEquals(c.students.size, r.scoreBins.sumOf { it.second })
+    }
+
+    @Test fun scoreBinsPreserveNegativeFractionsAndExtremeValues() {
+        assertEquals(listOf("-1" to 1, "0" to 2, "1" to 1), Analytics.scoreDistribution(listOf(-0.1, 0.0, 0.9, 1.0)))
+        assertEquals(listOf("0~1" to 2, "2~3" to 1, "4~5" to 0, "6~7" to 1),
+            Analytics.scoreDistribution(listOf(0.0, 1.5, 2.5, 7.0)))
+        val bins = Analytics.scoreDistribution(listOf(-Double.MAX_VALUE, 0.0, Double.MAX_VALUE))
+        assertTrue(bins.size <= 7)
+        assertEquals(3, bins.sumOf { it.second })
+        assertTrue(Analytics.report(cls().copy(students = emptyList()), FLAT, Analytics.Range.ALL, now).scoreTrend.isEmpty())
+    }
+
+    @Test fun legacyExamWithZeroFullScoreCanStillBeOpenedAndCorrected() {
+        val old = Exam(title = "旧数据", date = now - day, fullScore = 0.0, scores = mapOf("s1" to 0.0, "s2" to 82.0))
+        val valid = Exam(title = "本次", date = now, scores = mapOf("s1" to 70.0, "s2" to 95.0))
+        val c = cls().copy(exams = listOf(old, valid))
+        assertEquals(listOf(valid), Analytics.examReport(c).exams)
+        assertTrue(Attention.all(c, FLAT, now).all { it.index.isFinite() })
+        assertEquals(2, c.examAnalysis(old, FLAT.exam).summary.count)
+        assertEquals(2, c.upsertExam(old.copy(fullScore = 100.0)).analysisExams.size)
+    }
+
     @Test fun threeRanges() {
         val c = cls()
         val all = Analytics.window(c, Analytics.Range.ALL)

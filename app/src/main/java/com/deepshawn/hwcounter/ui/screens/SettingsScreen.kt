@@ -119,6 +119,7 @@ private val aiPresets = listOf(
 fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
     val kit = LocalKit.current
     val ctx = LocalContext.current
+    val files = rememberFileShare()
     val scope = rememberCoroutineScope()
     val s = data.settings
     val readOnly by vm.readOnly.collectAsStateWithLifecycle()
@@ -135,7 +136,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
 
     val backup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) scope.launch {
-            val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportBackup().toByteArray()) } }.isSuccess }
+            val ok = withContext(Dispatchers.IO) { runCatching { ctx.contentResolver.openOutputStream(uri)?.use { it.write(vm.exportBackup().toByteArray()) } != null }.getOrDefault(false) }
             kit.toast(if (ok) "备份完成" else "备份失败")
         }
     }
@@ -448,9 +449,8 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
                     Text("每次积分重置后重新开始计连续次数。修改后历史积分自动重算。", fontSize = 11.sp, color = MiuixTheme.colorScheme.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
                 }
                 group("计分规则通知", key = "notice") {
-                    val ctx2 = androidx.compose.ui.platform.LocalContext.current
                     com.deepshawn.hwcounter.ui.liquid.SuperArrow(title = "导出计分规则通知 PDF", summary = "按当前全部计分规则生成一份通知，可发给学生和家长", onClick = {
-                        vm.currentClass(data)?.let { c -> runCatching { com.deepshawn.hwcounter.ui.screens.shareRulesNotice(ctx2, c, s.rules) } }
+                        vm.currentClass(data)?.let { c -> files.shareRulesNotice(c, s.rules) }
                     })
                 }
             }
@@ -724,8 +724,8 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
             }
             "data" -> {
                 group("数据", key = "data") {
-                    SuperArrow(title = "备份全部数据", summary = "导出为 JSON 文件", onClick = { backup.launch("作业通备份_${com.deepshawn.hwcounter.export.Exporter.fileStamp()}.json") })
-                    SuperArrow(title = "从备份恢复", summary = "数据保存在本机，卸载前请先备份", onClick = { restore.launch(arrayOf("application/json", "*/*")) })
+                    SuperArrow(title = "备份全部数据", summary = "导出为 JSON 文件", onClick = { kit.openSystemUi { backup.launch("作业通备份_${com.deepshawn.hwcounter.export.Exporter.fileStamp()}.json") } })
+                    SuperArrow(title = "从备份恢复", summary = "数据保存在本机，卸载前请先备份", onClick = { kit.openSystemUi { restore.launch(arrayOf("application/json", "*/*")) } })
                     SuperArrow(
                         title = "清空所有数据", onClick = { confirmReset = true },
                         titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.error),
@@ -754,7 +754,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
         var text by remember { mutableStateOf(s.rules.exam.bands.sortedByDescending { it.minPct }.joinToString("\n") { "${it.minPct.fmt()} ${it.maxPct.fmt()} ${it.delta.fmt()}" }) }
         val parsed = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { l ->
             val n = l.split(Regex("[\\s,，~～\\-–]+")).mapNotNull { it.trim().removeSuffix("%").toDoubleOrNull() }
-            if (n.size == 3 && n[0] < n[1]) com.deepshawn.hwcounter.data.ExamBand(n[0], n[1], n[2]) else null
+            if (n.size == 3 && n.all { it.isFinite() } && n[0] < n[1]) com.deepshawn.hwcounter.data.ExamBand(n[0], n[1], n[2]) else null
         }
         com.deepshawn.hwcounter.ui.components.HyperDialog(
             true, "编辑分数档", { editBands = false },
@@ -879,7 +879,7 @@ private fun RuleRow(label: String, value: Double, step: Double = 0.5, onChange: 
         val liquid = liquidOn()
         if (!liquid) OutlinedButton(onClick = { onChange(value - step) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), modifier = Modifier.size(40.dp)) { Text("−") }
         OutlinedTextField(
-            text, { t -> text = t; t.toDoubleOrNull()?.takeIf { !t.endsWith(".") }?.let(onChange) },
+            text, { t -> text = t; t.toDoubleOrNull()?.takeIf { it.isFinite() && !t.endsWith(".") }?.let(onChange) },
             singleLine = true, modifier = Modifier.width(80.dp).padding(horizontal = 6.dp),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),

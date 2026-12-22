@@ -38,8 +38,9 @@ import java.util.Date
 import java.util.Locale
 
 object Exporter {
-    private val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
-    private val fullFmt = SimpleDateFormat("yyyy年M月d日", Locale.CHINA)
+    // 各页面可能同时在不同 IO 线程导出，SimpleDateFormat 不能跨线程共享。
+    private val dateFmt = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd", Locale.CHINA) }
+    private val fullFmt = ThreadLocal.withInitial { SimpleDateFormat("yyyy年M月d日", Locale.CHINA) }
 
     fun fileStamp(): String = SimpleDateFormat("yyyyMMdd_HHmm", Locale.CHINA).format(Date())
 
@@ -62,7 +63,7 @@ object Exporter {
             widths = listOf(12.0, 10.0) + assigns.map { 12.0 } + listOf(8.0, 8.0, 8.0, 8.0, 9.0)
             rowCells(
                 listOf("学号", "姓名").map { XlsxWriter.Cell(it, XlsxWriter.Style.HEADER) } +
-                    assigns.map { XlsxWriter.Cell("${dateFmt.format(Date(it.createdAt))} ${it.subject}\n${it.title}", XlsxWriter.Style.HEADER) } +
+                    assigns.map { XlsxWriter.Cell("${dateFmt.get()!!.format(Date(it.createdAt))} ${it.subject}\n${it.title}", XlsxWriter.Style.HEADER) } +
                     listOf("已交", "迟交", "未交", "请假", "积分").map { XlsxWriter.Cell(it, XlsxWriter.Style.HEADER) },
             )
             for (s in c.students) {
@@ -116,7 +117,7 @@ object Exporter {
                 val s = byId[e.studentId] ?: return@forEach
                 rowCells(
                     listOf(
-                        XlsxWriter.Cell(fullFmt.format(Date(e.time))), XlsxWriter.Cell(s.no), XlsxWriter.Cell(s.name),
+                        XlsxWriter.Cell(fullFmt.get()!!.format(Date(e.time))), XlsxWriter.Cell(s.no), XlsxWriter.Cell(s.name),
                         XlsxWriter.Cell(e.delta, if (e.delta >= 0) XlsxWriter.Style.GREEN else XlsxWriter.Style.RED),
                         XlsxWriter.Cell(e.reason), XlsxWriter.Cell(if (e.countsAfter(last[e.studentId])) "是" else "重置前"),
                     ),
@@ -131,7 +132,7 @@ object Exporter {
                 r.studentIds.forEach { sid ->
                     val s = byId[sid] ?: return@forEach
                     rowCells(listOf(
-                        XlsxWriter.Cell(fullFmt.format(Date(r.time))), XlsxWriter.Cell(s.no), XlsxWriter.Cell(s.name),
+                        XlsxWriter.Cell(fullFmt.get()!!.format(Date(r.time))), XlsxWriter.Cell(s.no), XlsxWriter.Cell(s.name),
                         XlsxWriter.Cell(r.before[sid] ?: 0.0), XlsxWriter.Cell(r.target, XlsxWriter.Style.GREEN), XlsxWriter.Cell(r.note),
                     ))
                 }
@@ -141,7 +142,7 @@ object Exporter {
             freezeRows = 0
             widths = listOf(14.0, 10.0)
             row(XlsxWriter.Cell("班级：${c.name}", XlsxWriter.Style.TITLE))
-            row("导出日期", fullFmt.format(Date()))
+            row("导出日期", fullFmt.get()!!.format(Date()))
             row("初始分", rules.initial)
             row("已交", rules.submitted)
             row("优秀", rules.excellent)
@@ -167,7 +168,7 @@ object Exporter {
             val t = com.deepshawn.hwcounter.recog.StatTable.tally(c.students, a.statuses)
             fun names(k: HwStatus) = t.lists[k].orEmpty().joinToString("、") { it.name }
             rowCells(listOf(
-                XlsxWriter.Cell(fullFmt.format(Date(a.createdAt))), XlsxWriter.Cell(a.subject), XlsxWriter.Cell(a.title),
+                XlsxWriter.Cell(fullFmt.get()!!.format(Date(a.createdAt))), XlsxWriter.Cell(a.subject), XlsxWriter.Cell(a.title),
                 XlsxWriter.Cell(t.expected), XlsxWriter.Cell(t.handedIn),
                 XlsxWriter.Cell(pct(t.rate), if (t.rate >= 1f) XlsxWriter.Style.GREEN else if (t.rate < 0.8f) XlsxWriter.Style.RED else XlsxWriter.Style.NORMAL),
                 XlsxWriter.Cell(t.count(HwStatus.MISSING)), XlsxWriter.Cell(names(HwStatus.MISSING)), XlsxWriter.Cell(names(HwStatus.LATE)),
@@ -195,7 +196,7 @@ object Exporter {
             widths = listOf(20.0, 10.0, 10.0, 60.0)
             rowCells(listOf(XlsxWriter.Cell("班级", XlsxWriter.Style.HEADER), XlsxWriter.Cell(c.name)))
             rowCells(listOf(XlsxWriter.Cell("作业", XlsxWriter.Style.HEADER), XlsxWriter.Cell(listOf(subject, title).filter { it.isNotBlank() }.joinToString(" "))))
-            rowCells(listOf(XlsxWriter.Cell("日期", XlsxWriter.Style.HEADER), XlsxWriter.Cell(fullFmt.format(Date(createdAt)))))
+            rowCells(listOf(XlsxWriter.Cell("日期", XlsxWriter.Style.HEADER), XlsxWriter.Cell(fullFmt.get()!!.format(Date(createdAt)))))
             rowCells(listOf(XlsxWriter.Cell("应交", XlsxWriter.Style.HEADER), XlsxWriter.Cell(t.expected)))
             rowCells(listOf(XlsxWriter.Cell("已交（含优秀、迟交）", XlsxWriter.Style.HEADER), XlsxWriter.Cell(t.handedIn)))
             rowCells(listOf(XlsxWriter.Cell("交齐率", XlsxWriter.Style.HEADER), XlsxWriter.Cell(pct(t.rate))))
@@ -222,11 +223,6 @@ object Exporter {
         }
         x.write(out)
     }
-
-    /** 写统计名单到导出目录并返回文件（用于分享） */
-    fun statListFile(ctx: Context, c: SchoolClass, title: String, subject: String, createdAt: Long, statuses: Map<String, HwStatus>, comments: Map<String, String> = emptyMap()): File =
-        File(exportDir(ctx), "${listOf(subject, title).filter { it.isNotBlank() }.joinToString("_").ifBlank { "作业" }}_统计名单_${fileStamp()}.xlsx".replace(Regex("[\\\\/:*?\"<>|]"), "_"))
-            .also { f -> f.outputStream().use { writeStatList(c, title, subject, createdAt, statuses, comments, it) } }
 
     fun csv(c: SchoolClass, a: Assignment, rules: ScoreRules): String = buildString {
         val pts = c.autoPointsAll(rules)
@@ -266,7 +262,7 @@ object Exporter {
         fun names(s: HwStatus) = c.students.filter { (a.statuses[it.id] ?: HwStatus.NONE) == s }.joinToString("、") { it.name }
         return buildString {
             append("【${c.name}】${a.subject} ${a.title}\n")
-            append("${fullFmt.format(Date(a.createdAt))}\n")
+            append("${fullFmt.get()!!.format(Date(a.createdAt))}\n")
             append("已交 ${sm.handedIn}/${sm.expected}（${(sm.rate * 100).toInt()}%）")
             a.countedBooks?.let { append("  实数 $it 本") }
             append('\n')
@@ -314,7 +310,7 @@ object Exporter {
         t.textSize = 40f; t.typeface = Typeface.DEFAULT
         cv.drawText("${a.subject}  ${a.title}", 72f, 210f, t)
         t.textSize = 30f; t.color = Color.argb(200, 255, 255, 255)
-        cv.drawText(fullFmt.format(Date()) + " · 作业通 战报", 72f, 260f, t)
+        cv.drawText(fullFmt.get()!!.format(Date()) + " · 作业通 战报", 72f, 260f, t)
 
         // 进度环
         val cx = 260f

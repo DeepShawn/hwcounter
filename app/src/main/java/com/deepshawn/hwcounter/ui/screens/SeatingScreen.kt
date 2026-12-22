@@ -239,7 +239,7 @@ fun SeatingScreen(vm: AppViewModel, data: AppData) {
             FlowRow(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip({ photoSheet = true }, { Text("照片识别") })
                 AssistChip({ paste = true }, { Text("粘贴座位表") })
-                AssistChip({ openFile.launch(arrayOf("text/*", "application/json", "*/*")) }, { Text("从文件导入") })
+                AssistChip({ kit.openSystemUi { openFile.launch(arrayOf("text/*", "application/json", "*/*")) } }, { Text("从文件导入") })
                 AssistChip({ auto = true }, { Text("按学号自动排列") })
                 if (seating != null) {
                     AssistChip({ vm.setSeating { it?.let(SeatingLogic::rotate) }; kit.undoable("讲台已换边") }, { Text("讲台换边") })

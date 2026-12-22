@@ -31,6 +31,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val file = File(app.filesDir, "hwcounter.json")
+    private val mainSnapshot = LocalSnapshotFile(file)
+    private var displayJob: Job? = null
     private var previewJob: Job? = null
 
     /** 本机自动备份（最多 50 份），见 [LocalBackups] */
@@ -74,6 +76,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- 草稿：只保存在本机（drafts.json），不进云端快照 ----------
     private val draftFile = File(app.filesDir, "drafts.json")
+    private val draftSnapshot = LocalSnapshotFile(draftFile)
+    private var draftSaveJob: Job? = null
     private val _drafts: MutableStateFlow<List<Draft>> = MutableStateFlow(
         runCatching { json.decodeFromString<List<Draft>>(draftFile.readText()) }.getOrDefault(emptyList())
     )
@@ -81,8 +85,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun setDrafts(list: List<Draft>) {
         _drafts.value = list
-        val text = json.encodeToString(list)
-        viewModelScope.launch(Dispatchers.IO) { runCatching { draftFile.writeText(text) } }
+        draftSaveJob?.cancel()
+        draftSaveJob = viewModelScope.launch(Dispatchers.IO) {
+            if (!draftSnapshot.save { json.encodeToString(list) }) notices.tryEmit("草稿未能保存，请检查存储空间后重试")
+        }
     }
 
     fun addDraft(d: Draft) = setDrafts(listOf(d) + _drafts.value)
@@ -215,12 +221,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         saveJob?.cancel()
         saveJob = viewModelScope.launch(Dispatchers.IO) {
             delay(250)
-            val text = json.encodeToString(snapshot)
-            val tmp = File(file.parentFile, file.name + ".tmp")
-            tmp.writeText(text)
-            if (!tmp.renameTo(file)) {
-                file.writeText(text)
-                tmp.delete()
+            if (!mainSnapshot.save { json.encodeToString(snapshot) }) {
+                notices.tryEmit("本机保存失败，请检查存储空间并及时导出备份")
+                return@launch
             }
             // 自动备份：有改动且距上次备份超过 10 分钟
             if (autoBackup.value && !_readOnly.value) backup(LocalBackups.Reason.AUTO, force = false)
@@ -236,7 +239,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun backup(reason: LocalBackups.Reason, force: Boolean, ignoreInterval: Boolean = false, d: AppData = _data.value): LocalBackups.Entry? = synchronized(backupLock) {
         if (_readOnly.value || d.classes.isEmpty()) return null
-        val text = backupText(d)
+        val text = try { backupText(d) } catch (_: IllegalArgumentException) {
+            notices.tryEmit("备份失败，请检查积分和成绩中的异常数值")
+            return null
+        }
         val h = text.hashCode()
         val last = if (backupPrefs.contains("hash")) backupPrefs.getInt("hash", 0) else null
         if (!force) {
@@ -287,10 +293,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
             _data.value = new
-            viewModelScope.launch(Dispatchers.IO) {
-                val main = load()
-                // 只把显示设置写回本机数据，不动本机老师账号的规则
-                runCatching { file.writeText(json.encodeToString(main.copy(settings = main.settings.withLocalDisplay(new.settings)))) }
+            if (new.settings != old.settings) {
+                displayJob?.cancel()
+                displayJob = viewModelScope.launch(Dispatchers.IO) {
+                    val saved = mainSnapshot.save {
+                        // 在同一个写锁内读取，避免显示设置覆盖老师新保存的班级。读不到旧文件时不覆盖。
+                        val main = if (file.exists()) json.decodeFromString<AppData>(file.readText()) else AppData()
+                        json.encodeToString(main.copy(settings = main.settings.withLocalDisplay(new.settings)))
+                    }
+                    if (!saved) notices.tryEmit("显示设置未能保存，请检查本机存储")
+                }
             }
             return
         }

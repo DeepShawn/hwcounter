@@ -20,9 +20,8 @@ object Ledger {
     fun all(c: SchoolClass, rules: ScoreRules): List<Pair<Student, LedgerRow>> =
         c.students.flatMap { s -> c.ledger(rules, s.id).map { s to it } }.sortedWith(compareByDescending<Pair<Student, LedgerRow>> { it.second.time }.thenBy { it.second.kind.ordinal }.thenBy { it.first.no })
 
-    private val f = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
-
     fun writeXlsx(c: SchoolClass, title: String, scope: String, rows: List<Pair<Student, LedgerRow>>, out: OutputStream) {
+        val f = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
         val x = XlsxWriter()
         x.sheet("积分流水") {
             widths = listOf(17.0, 12.0, 10.0, 8.0, 8.0, 50.0, 8.0, 8.0)
@@ -50,6 +49,7 @@ object Ledger {
 
     fun writeSettlementXlsx(c: SchoolClass, s: Settlement, out: OutputStream) {
         val names = c.students.associateBy { it.id }
+        val f = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA)
         val x = XlsxWriter()
         x.sheet("结算") {
             widths = listOf(12.0, 10.0, 8.0, 10.0, 8.0, 8.0, 10.0, 10.0, 8.0, 10.0, 60.0)

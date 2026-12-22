@@ -1,5 +1,7 @@
 package com.deepshawn.hwcounter.data
 
+import java.math.BigInteger
+import java.math.RoundingMode
 import java.util.Calendar
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -366,12 +368,7 @@ object Analytics {
         val perfect = students.filter { it.expected > 0 && it.missing == 0 && it.late == 0 }
 
         val scores = c.students.map { nowScore[it.id] ?: rules.initial }
-        val scoreBins = if (scores.isEmpty()) emptyList() else {
-            val lo = kotlin.math.floor(scores.min()).toInt()
-            val hi = kotlin.math.floor(scores.max()).toInt()
-            val step = maxOf(1, (hi - lo + 7) / 7)
-            (lo..hi step step).map { b -> (if (step == 1) "$b" else "$b~${b + step - 1}") to scores.count { it >= b && it < b + step } }
-        }
+        val scoreBins = scoreDistribution(scores)
         val groups = c.students.groupBy { it.group.ifBlank { "未分组" } }.map { (g, l) -> g to l.sumOf { nowScore[it.id] ?: rules.initial } / l.size }.sortedByDescending { it.second }
         val byId = students.associateBy { it.student.id }
         val groupStats = c.students.groupBy { it.group.ifBlank { "未分组" } }.map { (g, members) ->
@@ -389,7 +386,7 @@ object Analytics {
 
         // 每个点都要重算一次全班积分，最多取 10 个点（均匀抽取，保留首尾）
         val trendPts = if (points.size <= 10) points else (0 until 10).map { k -> points[k * (points.size - 1) / 9] }.distinct()
-        val scoreTrend = if (trendPts.size < 2) emptyList() else trendPts.map { p -> p.assignment to scoresAt(c, rules, p.assignment.createdAt).values.average() }
+        val scoreTrend = if (trendPts.size < 2 || c.students.isEmpty()) emptyList() else trendPts.map { p -> p.assignment to scoresAt(c, rules, p.assignment.createdAt).values.average() }
         val movers = students.filter { abs(it.scoreDelta) > 1e-9 }
         val risers = movers.filter { it.scoreDelta > 0 }.sortedByDescending { it.scoreDelta }.take(5)
         val fallers = movers.filter { it.scoreDelta < 0 }.sortedBy { it.scoreDelta }.take(5)
@@ -423,6 +420,22 @@ object Analytics {
             credit = Credit.classSummary(c, rules, now) { inWindow(w, it) },
         )
         return base.copy(insights = insights(base, corrPairs))
+    }
+
+    /** 不封顶的连续扣分可能越过 Int 甚至 Long 范围。按分数归档，始终最多生成七个区间。 */
+    internal fun scoreDistribution(scores: List<Double>): List<Pair<String, Int>> {
+        val values = scores.filter { it.isFinite() }.map { it.toBigDecimal().setScale(0, RoundingMode.FLOOR).toBigInteger() }
+        if (values.isEmpty()) return emptyList()
+        val low = values.min()
+        val span = values.max() - low
+        val width = span / BigInteger.valueOf(7) + BigInteger.ONE
+        val bins = IntArray((span / width).toInt() + 1)
+        for (value in values) bins[((value - low) / width).toInt()]++
+        return bins.mapIndexed { i, count ->
+            val from = low + width * i.toBigInteger()
+            val label = if (width == BigInteger.ONE) "$from" else "$from~${from + width - BigInteger.ONE}"
+            label to count
+        }
     }
 
     // ---------------- 更多分析项 ----------------

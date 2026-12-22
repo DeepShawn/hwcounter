@@ -109,9 +109,10 @@ fun fmtEdited(t: Long): String = editFmt.format(Date(t))
 private val REG = listOf(HwStatus.SUBMITTED, HwStatus.EXCELLENT, HwStatus.LATE, HwStatus.MISSING, HwStatus.LEAVE)
 
 /** 分享统计名单 Excel */
-fun shareStatList(ctx: android.content.Context, c: SchoolClass, title: String, subject: String, createdAt: Long, statuses: Map<String, HwStatus>, comments: Map<String, String> = emptyMap()) {
-    val f = Exporter.statListFile(ctx, c, title, subject, createdAt, statuses, comments)
-    Exporter.shareFile(ctx, f, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "分享统计名单")
+private fun FileShare.shareStatList(c: SchoolClass, title: String, subject: String, createdAt: Long, statuses: Map<String, HwStatus>, comments: Map<String, String> = emptyMap()) {
+    document("${subject}_${title}_统计名单", ShareFormat.EXCEL, "分享统计名单") {
+        Exporter.writeStatList(c, title, subject, createdAt, statuses, comments, it)
+    }
 }
 
 /** 选择定时上传的日期和时间。 */
@@ -212,7 +213,7 @@ fun ScheduleDialog(initial: Long?, onDismiss: () -> Unit, onSave: (Long?) -> Uni
 @Composable
 fun DraftScreen(vm: AppViewModel, data: AppData, draftId: String) {
     val kit = LocalKit.current
-    val ctx = LocalContext.current
+    val files = rememberFileShare()
     val drafts by vm.drafts.collectAsStateWithLifecycle()
     val d = drafts.firstOrNull { it.id == draftId }
     val c = d?.let { dr -> data.classes.firstOrNull { it.id == dr.classId } }
@@ -297,7 +298,7 @@ fun DraftScreen(vm: AppViewModel, data: AppData, draftId: String) {
             FlowRow(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip({ kit.nav.push(Route.StatTable(d.id)) }, { Text("从统计表导入") })
                 AssistChip({ confirmFill = true }, { Text("剩余标未交") })
-                AssistChip({ shareStatList(ctx, c, d.title, d.subject, d.createdAt, d.statuses, d.comments) }, { Text("统计名单") })
+                AssistChip({ files.shareStatList(c, d.title, d.subject, d.createdAt, d.statuses, d.comments) }, { Text("统计名单") })
                 AssistChip({ confirmDelete = true }, { Text("删除草稿", color = statusColor(HwStatus.MISSING)) })
             }
         }
@@ -484,6 +485,7 @@ private fun photoPart(text: String, pts: Array<android.graphics.Point>?, box: an
 @Composable
 fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
     val kit = LocalKit.current
+    val files = rememberFileShare()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val drafts by vm.drafts.collectAsStateWithLifecycle()
@@ -497,7 +499,7 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
     var paste by remember { mutableStateOf(false) }
     var photoSheet by remember { mutableStateOf(false) }
     var saveAs by remember { mutableStateOf(false) }
-    var into by remember { mutableStateOf(false) }
+    var into by remember(c?.id) { mutableStateOf(false) }
     var pickFor by remember { mutableStateOf<Student?>(null) }
     if (c == null) { EmptyState("🏫", "还没有班级", "先建立班级、导入名单"); return }
 
@@ -563,7 +565,7 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { photoSheet = true }, Modifier.weight(1f)) { Text("照片") }
-                    FilledTonalButton(onClick = { openFile.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "text/*", "*/*")) }, Modifier.weight(1f)) { Text("文件") }
+                    FilledTonalButton(onClick = { kit.openSystemUi { openFile.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "text/*", "*/*")) } }, Modifier.weight(1f)) { Text("文件") }
                     FilledTonalButton(onClick = { paste = true }, Modifier.weight(1f)) { Text("粘贴") }
                 }
                 if (busy) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -594,7 +596,7 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
                     }
                     Spacer(Modifier.height(8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = { shareStatList(ctx, c, header, "", System.currentTimeMillis(), st) }) { Text("导出统计名单") }
+                        FilledTonalButton(onClick = { files.shareStatList(c, header, "", System.currentTimeMillis(), st) }) { Text("导出统计名单") }
                         if (target != null) Button(onClick = {
                             vm.editDraft(target.id) { it.copy(statuses = it.statuses + st) }; kit.toast("已导入 ${st.size} 人到草稿"); kit.nav.pop()
                         }) { Text("写入这份草稿") }
@@ -666,7 +668,8 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
     if (into) {
         var menu by remember { mutableStateOf(false) }
         val sorted = c.assignments.sortedByDescending { it.createdAt }
-        var pick by remember { mutableStateOf(sorted.first().id) }
+        var pick by remember { mutableStateOf(sorted.firstOrNull()?.id) }
+        val selected = sorted.firstOrNull { it.id == pick }
         AlertDialog(
             onDismissRequest = { into = false },
             title = { Text("写入已有作业") },
@@ -674,15 +677,19 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
                 Column {
                     Text("会先存为这次作业的草稿（只改表里有标记的同学），核对后再上传", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Box {
-                        TextButton(onClick = { menu = true }) { Text(sorted.firstOrNull { it.id == pick }?.let { "${it.subject} ${it.title} ▾" } ?: "选择作业") }
+                        TextButton(onClick = { menu = true }) { Text(selected?.let { "${it.subject} ${it.title} ▾" } ?: if (sorted.isEmpty()) "当前没有作业" else "请重新选择作业") }
                         DropdownMenu(menu, { menu = false }) { sorted.forEach { a -> DropdownMenuItem(text = { Text("${a.subject} ${a.title}") }, onClick = { pick = a.id; menu = false }) } }
                     }
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                Button(enabled = selected != null, onClick = {
+                    val a = vm.currentClass()?.takeIf { it.id == c.id }?.assignments?.firstOrNull { it.id == pick }
+                    if (a == null) {
+                        kit.toast("作业已变更，请重新选择")
+                        return@Button
+                    }
                     into = false
-                    val a = c.assignments.first { it.id == pick }
                     val ex = drafts.firstOrNull { it.assignmentId == a.id }
                     if (ex != null) { vm.editDraft(ex.id) { it.copy(statuses = it.statuses + st) }; kit.nav.replace(Route.Draft(ex.id)) }
                     else { val d = StatTable.newDraft(c, a, statuses = st); vm.addDraft(d); kit.nav.replace(Route.Draft(d.id)) }
