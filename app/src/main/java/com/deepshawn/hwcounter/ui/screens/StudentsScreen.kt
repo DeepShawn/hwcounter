@@ -213,7 +213,7 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
             com.deepshawn.hwcounter.ui.components.HCard(Modifier.padding(horizontal = 12.dp, vertical = 12.dp).fillMaxWidth()) {
                 Row(Modifier.padding(vertical = 8.dp)) {
                     listOf(
-                        Triple("导入名单", Icons.Filled.FileUpload, { openJson.launch(arrayOf("application/json", "text/*", "*/*")) }),
+                        Triple("导入名单", Icons.Filled.FileUpload, { kit.openSystemUi { openJson.launch(arrayOf("application/json", "text/*", "*/*")) } }),
                         Triple("粘贴名单", Icons.Filled.ContentPaste, { paste = true }),
                         Triple(if (c.seating == null) "座位表" else "座位表 ${c.seating.seats.size}", Icons.Filled.EventSeat, { kit.nav.push(Route.Seating) }),
                         Triple("二维码贴纸", Icons.Filled.QrCode2, qrPdf),
@@ -275,7 +275,7 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
     com.deepshawn.hwcounter.ui.components.ActionSheet(
         show = more, title = "名单", onDismiss = { more = false },
         actions = listOf(
-            com.deepshawn.hwcounter.ui.components.SheetAction("导出名单", "保存为 JSON 文件") { exportRoster.launch("${c.name}_名单.json") },
+            com.deepshawn.hwcounter.ui.components.SheetAction("导出名单", "保存为 JSON 文件") { kit.openSystemUi { exportRoster.launch("${c.name}_名单.json") } },
             com.deepshawn.hwcounter.ui.components.SheetAction("按学号排序", "把名单按学号重新排列") { vm.sortStudents(); kit.toast("已按学号排序") },
             com.deepshawn.hwcounter.ui.components.SheetAction("名单 JSON 格式说明", "支持的格式和模板文件") { showTemplate = true },
         ),
@@ -337,7 +337,7 @@ fun StudentsScreen(vm: AppViewModel, data: AppData) {
                     Text("也支持：\n• 直接数组 [{\"学号\":\"01\",\"姓名\":\"张三\"}]\n• 映射 {\"202401\":\"张三\"}\n• 字段名可用 no/id/学号/编号、name/姓名、group/小组\n• CSV/TXT：每行“学号,姓名,小组”", fontSize = 13.sp)
                 }
             },
-            confirmButton = { TextButton(onClick = { saveTemplate.launch("名单模板.json"); showTemplate = false }) { Text("保存模板文件") } },
+            confirmButton = { TextButton(onClick = { kit.openSystemUi { saveTemplate.launch("名单模板.json") }; showTemplate = false }) { Text("保存模板文件") } },
             dismissButton = { TextButton(onClick = { showTemplate = false }) { Text("关闭") } },
         )
     }

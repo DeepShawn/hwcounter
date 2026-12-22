@@ -563,7 +563,7 @@ fun StatTableScreen(vm: AppViewModel, data: AppData, draftId: String?) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { photoSheet = true }, Modifier.weight(1f)) { Text("照片") }
-                    FilledTonalButton(onClick = { openFile.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "text/*", "*/*")) }, Modifier.weight(1f)) { Text("文件") }
+                    FilledTonalButton(onClick = { kit.openSystemUi { openFile.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "text/*", "*/*")) } }, Modifier.weight(1f)) { Text("文件") }
                     FilledTonalButton(onClick = { paste = true }, Modifier.weight(1f)) { Text("粘贴") }
                 }
                 if (busy) Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

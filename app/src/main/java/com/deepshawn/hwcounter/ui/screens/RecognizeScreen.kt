@@ -102,6 +102,8 @@ import kotlinx.coroutines.withContext
 
 private class ImageResult(
     val bitmap: Bitmap,
+    val sourceWidth: Int,
+    val sourceHeight: Int,
     val hits: List<Hit>,
     val unknown: List<Pair<String, Rect?>>,
     val aiCount: Int?,
@@ -121,6 +123,7 @@ fun RecognizeScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String, uri
     val settings = data.settings
     val results = remember { mutableStateListOf<ImageResult>() }
     var progress by remember { mutableIntStateOf(0) }
+    var unreadable by remember { mutableIntStateOf(0) }
     var phase by remember { mutableStateOf("加载图片…") }
     var done by remember { mutableStateOf(false) }
     /** 用户手动取消勾选的 / 手动添加的 */
@@ -138,7 +141,7 @@ fun RecognizeScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String, uri
         for ((i, u) in uris.withIndex()) {
             phase = "第 ${i + 1}/${uris.size} 张：读取图片"
             val bmp = withContext(Dispatchers.IO) { runCatching { ImageUtils.load(ctx, u) }.getOrNull() }
-            if (bmp == null) { progress = i + 1; continue }
+            if (bmp == null) { unreadable++; progress = i + 1; continue }
             var hits = emptyList<Hit>()
             var unknown = emptyList<Pair<String, Rect?>>()
             var aiCount: Int? = null
@@ -190,7 +193,11 @@ fun RecognizeScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String, uri
                     err = (err?.let { "$it\n" } ?: "") + "AI 识别失败：${e.message}"
                 }
             }
-            results += ImageResult(bmp, hits, unknown, aiCount, aiNoteSkip ?: aiNote, err, ocrLines)
+            val width = bmp.width
+            val height = bmp.height
+            val preview = withContext(Dispatchers.Default) { ImageUtils.preview(bmp, uris.size) }
+            if (preview !== bmp) bmp.recycle()
+            results += ImageResult(preview, width, height, hits, unknown, aiCount, aiNoteSkip ?: aiNote, err, ocrLines)
             progress = i + 1
             if (hits.isNotEmpty()) kit.haptic()
         }
@@ -232,8 +239,9 @@ fun RecognizeScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String, uri
                 }
                 if (!done) {
                     Spacer(Modifier.height(10.dp))
-                    LinearProgressIndicator(progress = { progress / uris.size.toFloat() }, modifier = Modifier.fillMaxWidth().clip(CircleShape))
+                    LinearProgressIndicator(progress = { progress / uris.size.coerceAtLeast(1).toFloat() }, modifier = Modifier.fillMaxWidth().clip(CircleShape))
                 }
+                if (unreadable > 0) Text("有 $unreadable 张图片无法读取，请检查相册授权或重新选择。", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                 results.mapNotNull { it.error }.forEach { Text("$it", color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
                 results.map { it.aiNote }.filter { it.isNotBlank() }.forEach { Text("$it", fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
             }
@@ -313,7 +321,7 @@ fun RecognizeScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String, uri
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         Button(
-            enabled = done,
+            enabled = done && (results.isNotEmpty() || manual.isNotEmpty()),
             onClick = {
                 // 已是“优秀/迟交/请假”的保持不变
                 val toSubmit = matchedIds.filter { (a.statuses[it] ?: HwStatus.NONE) in setOf(HwStatus.NONE, HwStatus.MISSING) }
@@ -369,10 +377,11 @@ private fun AnnotatedImage(r: ImageResult, modifier: Modifier) {
     Box(modifier.aspectRatio(bmp.width.toFloat() / bmp.height).clip(MaterialTheme.shapes.medium)) {
         Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         Canvas(Modifier.fillMaxSize()) {
-            val s = size.width / bmp.width
+            val sx = size.width / r.sourceWidth
+            val sy = size.height / r.sourceHeight
             fun box(rc: Rect, col: Color) {
-                drawRoundRect(col.copy(alpha = 0.18f), Offset(rc.left * s, rc.top * s), Size(rc.width() * s, rc.height() * s), CornerRadius(6f))
-                drawRoundRect(col, Offset(rc.left * s, rc.top * s), Size(rc.width() * s, rc.height() * s), CornerRadius(6f), style = Stroke(2.5f))
+                drawRoundRect(col.copy(alpha = 0.18f), Offset(rc.left * sx, rc.top * sy), Size(rc.width() * sx, rc.height() * sy), CornerRadius(6f))
+                drawRoundRect(col, Offset(rc.left * sx, rc.top * sy), Size(rc.width() * sx, rc.height() * sy), CornerRadius(6f), style = Stroke(2.5f))
             }
             r.unknown.forEach { (_, rc) -> if (rc != null) box(rc, orange) }
             r.hits.forEach { h ->

@@ -96,6 +96,7 @@ import com.deepshawn.hwcounter.recog.TextPiece
 import com.deepshawn.hwcounter.ui.LocalKit
 import com.deepshawn.hwcounter.ui.components.Avatar
 import com.deepshawn.hwcounter.ui.components.EmptyState
+import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
@@ -117,7 +118,8 @@ fun LiveScanScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
     val a = c.assignments.firstOrNull { it.id == assignmentId } ?: return
     var granted by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    LaunchedEffect(Unit) { if (!granted) perm.launch(Manifest.permission.CAMERA) }
+    fun requestCamera() = kit.openSystemUi("相机授权") { perm.launch(Manifest.permission.CAMERA) }
+    LaunchedEffect(Unit) { if (!granted) requestCamera() }
 
     val found = remember { mutableStateListOf<String>() }
     val votes = remember { HashMap<String, Int>() }
@@ -127,6 +129,7 @@ fun LiveScanScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
     var paused by remember { mutableStateOf(false) }
     var torch by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf<Camera?>(null) }
+    var unavailable by remember { mutableStateOf(false) }
     val byId = remember(c.students) { c.students.associateBy { it.id } }
     val matcher = remember(c.students, data.settings) { Matcher(c.students, data.settings.minIdLength, data.settings.fuzzy, data.settings.matchNames) }
     val pausedState by rememberUpdatedState(paused)
@@ -163,12 +166,25 @@ fun LiveScanScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
             Column(Modifier.align(Alignment.Center)) {
                 CompositionLocalProvider(LocalContentColor provides Color.White) {
                     EmptyState("📷", "需要相机权限", "实时扫描需要使用相机来识别作业本封面") {
-                        Button(onClick = { perm.launch(Manifest.permission.CAMERA) }) { Text("授权相机") }
+                        Button(onClick = ::requestCamera) { Text("授权相机") }
+                    }
+                }
+            }
+        } else if (unavailable) {
+            CompositionLocalProvider(LocalContentColor provides Color.White) {
+                Box(Modifier.align(Alignment.Center)) {
+                    EmptyState("📷", "无法启动相机", "请检查相机权限，或关闭其他使用相机的应用") {
+                        Button(onClick = {
+                            granted = ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                            unavailable = false
+                        }) { Text("重试") }
                     }
                 }
             }
         } else {
-            CameraPreview(onCamera = { camera = it }) { lines, codes, w, h -> onFrameState(lines, codes, w, h) }
+            CameraPreview(onCamera = { camera = it }, onUnavailable = { camera = null; torch = false; unavailable = true }) {
+                lines, codes, w, h -> onFrameState(lines, codes, w, h)
+            }
             // 识别框叠加（PreviewView FILL_CENTER 映射）
             Canvas(Modifier.fillMaxSize()) {
                 val f = frame
@@ -199,7 +215,7 @@ fun LiveScanScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                     Text("逐本翻开对准封面，识别到会“嘀”一声", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
                 }
                 IconButton(onClick = { paused = !paused }) { Icon(if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause, "暂停", tint = Color.White) }
-                IconButton(onClick = {
+                IconButton(enabled = camera?.cameraInfo?.hasFlashUnit() == true, onClick = {
                     torch = !torch
                     camera?.cameraControl?.enableTorch(torch)
                 }) { Icon(if (torch) Icons.Filled.FlashlightOn else Icons.Filled.FlashlightOff, "手电", tint = Color.White) }
@@ -221,7 +237,7 @@ fun LiveScanScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                         }
                         Text(" / ${c.students.size} 本", fontSize = 16.sp, modifier = Modifier.padding(bottom = 10.dp))
                     }
-                    Text(if (paused) "已暂停" else "正在识别…", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(when { !granted || unavailable -> "未开启相机"; camera == null -> "相机启动中…"; paused -> "已暂停"; else -> "正在识别…" }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 AnimatedContent(lastTick, transitionSpec = { (scaleIn(initialScale = 0.6f) + fadeIn()) togetherWith fadeOut() }, label = "last") { _ ->
                     val s = last
@@ -292,62 +308,93 @@ private fun Reticle(modifier: Modifier) {
 }
 
 @Composable
-private fun CameraPreview(onCamera: (Camera) -> Unit, onFrame: (List<TextPiece>, List<TextPiece>, Int, Int) -> Unit) {
+private fun CameraPreview(
+    onCamera: (Camera) -> Unit,
+    onUnavailable: () -> Unit,
+    onFrame: (List<TextPiece>, List<TextPiece>, Int, Int) -> Unit,
+) {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val executor = remember { Executors.newSingleThreadExecutor() }
     val frameCb by rememberUpdatedState(onFrame)
-    val previewView = remember { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
+    val previewView = remember(ctx) { PreviewView(ctx).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
 
-    DisposableEffect(owner) {
-        val future = ProcessCameraProvider.getInstance(ctx)
-        future.addListener({
-            val provider = future.get()
-            val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-            val analysis = ImageAnalysis.Builder()
-                .setResolutionSelector(
-                    ResolutionSelector.Builder()
-                        .setResolutionStrategy(ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
-                        .build(),
-                )
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .build()
-            analysis.setAnalyzer(executor, Analyzer { lines, codes, w, h -> ContextCompat.getMainExecutor(ctx).execute { frameCb(lines, codes, w, h) } })
-            try {
-                provider.unbindAll()
-                onCamera(provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis))
-            } catch (_: Exception) {
-            }
-        }, ContextCompat.getMainExecutor(ctx))
+    DisposableEffect(owner, previewView) {
+        val executor = Executors.newSingleThreadExecutor()
+        val main = ContextCompat.getMainExecutor(ctx)
+        // 只在主线程读写。退出后到达的初始化和识别回调都不应再操作相机或页面。
+        var active = true
+        var unbind: (() -> Unit)? = null
+        try {
+            val future = ProcessCameraProvider.getInstance(ctx)
+            future.addListener({
+                if (!active) return@addListener
+                try {
+                    val provider = future.get()
+                    val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                    val analysis = ImageAnalysis.Builder()
+                        .setResolutionSelector(
+                            ResolutionSelector.Builder()
+                                .setResolutionStrategy(ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER))
+                                .build(),
+                        )
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                    unbind = {
+                        analysis.clearAnalyzer()
+                        provider.unbind(preview, analysis)
+                    }
+                    analysis.setAnalyzer(executor, Analyzer { lines, codes, w, h ->
+                        main.execute { if (active) frameCb(lines, codes, w, h) }
+                    })
+                    onCamera(provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis))
+                } catch (_: Exception) {
+                    onUnavailable()
+                }
+            }, main)
+        } catch (_: RuntimeException) {
+            onUnavailable()
+        }
         onDispose {
-            runCatching { future.get().unbindAll() }
-            executor.shutdown()
+            active = false
+            // 不在主线程等待尚未完成的 future，也不解绑新页面的用例。
+            try { unbind?.invoke() } finally { executor.shutdown() }
         }
     }
     AndroidView({ previewView }, Modifier.fillMaxSize())
 }
 
-private class Analyzer(private val cb: (List<TextPiece>, List<TextPiece>, Int, Int) -> Unit) : ImageAnalysis.Analyzer {
+internal class Analyzer(private val cb: (List<TextPiece>, List<TextPiece>, Int, Int) -> Unit) : ImageAnalysis.Analyzer {
+    // 第二个识别器同步报错时，第一个仍可能在用图像。统一等待两个任务结束后再释放。
+    private fun <T> start(process: () -> Task<T>): Task<T> =
+        try { process() } catch (e: Exception) { Tasks.forException(e) }
+
     @AndroidOptIn(ExperimentalGetImage::class)
     override fun analyze(proxy: androidx.camera.core.ImageProxy) {
-        val media = proxy.image
-        if (media == null) {
-            proxy.close(); return
-        }
-        val rot = proxy.imageInfo.rotationDegrees
-        val input = InputImage.fromMediaImage(media, rot)
-        val t1 = LocalRecognizer.textRecognizer.process(input)
-        val t2 = LocalRecognizer.barcodeScanner.process(input)
-        Tasks.whenAllComplete(t1, t2).addOnCompleteListener {
-            try {
-                val lines = if (t1.isSuccessful) t1.result.textBlocks.flatMap { b -> b.lines.map { TextPiece(it.text, it.boundingBox) } } else emptyList()
-                val codes = if (t2.isSuccessful) t2.result.mapNotNull { bc -> bc.rawValue?.let { TextPiece(it, bc.boundingBox) } } else emptyList()
-                val w = if (rot % 180 == 0) proxy.width else proxy.height
-                val h = if (rot % 180 == 0) proxy.height else proxy.width
-                cb(lines, codes, w, h)
-            } finally {
-                proxy.close()
+        var handedOff = false
+        try {
+            val media = proxy.image ?: return
+            val rot = proxy.imageInfo.rotationDegrees
+            val w = if (rot % 180 == 0) proxy.width else proxy.height
+            val h = if (rot % 180 == 0) proxy.height else proxy.width
+            val input = InputImage.fromMediaImage(media, rot)
+            val t1 = start { LocalRecognizer.textRecognizer.process(input) }
+            val t2 = start { LocalRecognizer.barcodeScanner.process(input) }
+            Tasks.whenAllComplete(t1, t2).addOnCompleteListener {
+                try {
+                    val lines = if (t1.isSuccessful) t1.result.textBlocks.flatMap { b -> b.lines.map { TextPiece(it.text, it.boundingBox) } } else emptyList()
+                    val codes = if (t2.isSuccessful) t2.result.mapNotNull { bc -> bc.rawValue?.let { TextPiece(it, bc.boundingBox) } } else emptyList()
+                    cb(lines, codes, w, h)
+                } finally {
+                    proxy.close()
+                }
             }
+            handedOff = true
+        } catch (_: IllegalStateException) {
+            // 切到后台时 CameraX 可能已经关闭了此帧。
+        } catch (_: IllegalArgumentException) {
+            // 不支持的图像格式，跳过当前帧。
+        } finally {
+            if (!handedOff) proxy.close()
         }
     }
 }

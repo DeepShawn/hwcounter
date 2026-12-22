@@ -108,10 +108,11 @@ fun StackCountScreen(vm: AppViewModel, data: AppData, assignmentId: String?) {
     var pickMenu by remember { mutableStateOf(false) }
 
     val photo = rememberPhotoLauncher { uris ->
+        val uri = uris.firstOrNull() ?: return@rememberPhotoLauncher
         scope.launch {
-            val b = withContext(Dispatchers.IO) { ImageUtils.load(ctx, uris.first(), 1600) }
+            val b = withContext(Dispatchers.IO) { ImageUtils.load(ctx, uri, 1600) }
+            if (b == null) { kit.toast("图片读取失败，请重新选择"); return@launch }
             bmp = b; p0 = null; p1 = null; result = null; marks = emptyList(); aiMsg = ""
-            if (b == null) kit.toast("图片读取失败")
         }
     }
 

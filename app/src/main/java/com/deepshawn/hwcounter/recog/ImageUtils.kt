@@ -12,12 +12,26 @@ import kotlin.math.max
 object ImageUtils {
     /** 按最长边缩放并根据 EXIF 旋转 */
     fun load(ctx: Context, uri: Uri, maxSide: Int = 2048): Bitmap? {
+        // 云相册文件可能被移走，或者已失去临时授权。保持与解码失败相同的返回约定。
+        return try {
+            decode(ctx, uri, maxSide)
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
+
+    private fun decode(ctx: Context, uri: Uri, maxSide: Int): Bitmap? {
         val cr = ctx.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        // 避免在缩小或旋转之前短暂分配接近目标像素数四倍的位图。
+        while (max(bounds.outWidth, bounds.outHeight) / sample > maxSide * 1.5) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         var bmp = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
         val rotation = try {
@@ -46,11 +60,20 @@ object ImageUtils {
         return bmp
     }
 
+    /** 识别完成后只保留预览。即使选满 20 张，预览像素合计也不超过约 32 MiB（ARGB_8888）。 */
+    internal fun preview(bmp: Bitmap, count: Int): Bitmap {
+        val side = kotlin.math.sqrt(8_000_000.0 / count.coerceAtLeast(1)).toInt().coerceIn(1, 1024)
+        val longest = max(bmp.width, bmp.height)
+        if (longest <= side) return bmp
+        val scale = side.toDouble() / longest
+        return Bitmap.createScaledBitmap(bmp, max(1, (bmp.width * scale).toInt()), max(1, (bmp.height * scale).toInt()), true)
+    }
+
     fun toJpeg(bmp: Bitmap, maxSide: Int = 1600, quality: Int = 85): ByteArray {
         val longest = max(bmp.width, bmp.height)
         val b = if (longest > maxSide) {
             val s = maxSide.toFloat() / longest
-            Bitmap.createScaledBitmap(bmp, (bmp.width * s).toInt(), (bmp.height * s).toInt(), true)
+            Bitmap.createScaledBitmap(bmp, max(1, (bmp.width * s).toInt()), max(1, (bmp.height * s).toInt()), true)
         } else bmp
         val out = ByteArrayOutputStream()
         b.compress(Bitmap.CompressFormat.JPEG, quality, out)

@@ -339,7 +339,7 @@ fun AssignmentScreen(vm: AppViewModel, dataIn: AppData, assignmentId: String) {
                                 })
                                 HorizontalDivider()
                                 DropdownMenuItem(text = { Text("导出 Excel（全班总表）") }, onClick = {
-                                    menu = false; saveXlsx.launch("${c.name}_作业统计_${Exporter.fileStamp()}.xlsx")
+                                    menu = false; kit.openSystemUi { saveXlsx.launch("${c.name}_作业统计_${Exporter.fileStamp()}.xlsx") }
                                 })
                                 DropdownMenuItem(text = { Text("分享本次 Excel") }, onClick = {
                                     menu = false

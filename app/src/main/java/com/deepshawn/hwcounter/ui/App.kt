@@ -185,6 +185,21 @@ class UiKit(
         }
     }
 
+    /** 部分系统没有相册或文档提供程序，也可能限制第三方应用调起它们。 */
+    fun openSystemUi(name: String = "文件选择器", open: () -> Unit) {
+        try {
+            open()
+        } catch (_: android.content.ActivityNotFoundException) {
+            toast("未找到可用的$name")
+        } catch (_: SecurityException) {
+            toast("无法打开${name}，请检查系统权限")
+        } catch (_: IllegalArgumentException) {
+            toast("系统不支持此操作，请更换$name")
+        } catch (_: IllegalStateException) {
+            toast("暂时无法打开${name}，请重试")
+        }
+    }
+
     fun undoable(msg: String) {
         scope.launch {
             snack.currentSnackbarData?.dismiss()
@@ -484,21 +499,22 @@ fun rememberPhotoLauncher(onPhotos: (List<Uri>) -> Unit): PhotoLauncher {
     var pending by remember { mutableStateOf<Uri?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val u = pending
+        pending = null
         if (ok && u != null) onPhotos(listOf(u))
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { list ->
         if (list.isNotEmpty()) onPhotos(list)
     }
-    fun launchCamera() {
-        val dir = File(ctx.cacheDir, "photos").apply { mkdirs() }
+    fun launchCamera() = kit.openSystemUi("相机") {
+        val dir = File(ctx.cacheDir, "photos")
+        if (!dir.isDirectory && !dir.mkdirs()) {
+            kit.toast("无法创建照片目录，请检查存储空间")
+            return@openSystemUi
+        }
         val f = File(dir, "hw_${System.currentTimeMillis()}.jpg")
         val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
         pending = u
-        try {
-            camera.launch(u)
-        } catch (e: Exception) {
-            kit.toast("无法打开相机：${e.message}")
-        }
+        camera.launch(u)
     }
     val perm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) launchCamera() else kit.toast("需要相机权限才能拍照")
@@ -507,10 +523,10 @@ fun rememberPhotoLauncher(onPhotos: (List<Uri>) -> Unit): PhotoLauncher {
         PhotoLauncher(
             takePhoto = {
                 if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera()
-                else perm.launch(Manifest.permission.CAMERA)
+                else kit.openSystemUi("相机授权") { perm.launch(Manifest.permission.CAMERA) }
             },
             pickGallery = {
-                gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                kit.openSystemUi("相册") { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
             },
         )
     }

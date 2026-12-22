@@ -650,7 +650,7 @@ fun ExamImportScreen(vm: AppViewModel, data: AppData, examId: String?) {
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TextButton("识别粘贴内容", onClick = { table = StatTable.splitTable(text); col = 0; title = ""; full = "" }, enabled = text.isNotBlank(), modifier = Modifier.weight(1f), colors = ButtonDefaults.textButtonColorsPrimary())
-                        TextButton("选择文件", onClick = { pick.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f))
+                        TextButton("选择文件", onClick = { kit.openSystemUi { pick.launch(arrayOf("*/*")) } }, modifier = Modifier.weight(1f))
                     }
                 }
             }

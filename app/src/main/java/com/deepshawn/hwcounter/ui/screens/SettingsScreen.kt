@@ -724,8 +724,8 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, section: String? = null) {
             }
             "data" -> {
                 group("数据", key = "data") {
-                    SuperArrow(title = "备份全部数据", summary = "导出为 JSON 文件", onClick = { backup.launch("作业通备份_${com.deepshawn.hwcounter.export.Exporter.fileStamp()}.json") })
-                    SuperArrow(title = "从备份恢复", summary = "数据保存在本机，卸载前请先备份", onClick = { restore.launch(arrayOf("application/json", "*/*")) })
+                    SuperArrow(title = "备份全部数据", summary = "导出为 JSON 文件", onClick = { kit.openSystemUi { backup.launch("作业通备份_${com.deepshawn.hwcounter.export.Exporter.fileStamp()}.json") } })
+                    SuperArrow(title = "从备份恢复", summary = "数据保存在本机，卸载前请先备份", onClick = { kit.openSystemUi { restore.launch(arrayOf("application/json", "*/*")) } })
                     SuperArrow(
                         title = "清空所有数据", onClick = { confirmReset = true },
                         titleColor = top.yukonga.miuix.kmp.basic.BasicComponentDefaults.titleColor(color = MiuixTheme.colorScheme.error),

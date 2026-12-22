@@ -27,7 +27,9 @@ class VoiceListener(
     private var busyRetries = 0
 
     companion object {
-        fun available(ctx: Context) = SpeechRecognizer.isRecognitionAvailable(ctx)
+        fun available(ctx: Context) = try {
+            SpeechRecognizer.isRecognitionAvailable(ctx)
+        } catch (_: RuntimeException) { false }
     }
 
     private val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -44,8 +46,13 @@ class VoiceListener(
 
     fun start() {
         if (!available(ctx)) { onState(State.UNAVAILABLE); return }
+        try {
+            if (sr == null) sr = SpeechRecognizer.createSpeechRecognizer(ctx).also { it.setRecognitionListener(this) }
+        } catch (_: RuntimeException) {
+            onState(State.UNAVAILABLE)
+            return
+        }
         running = true
-        if (sr == null) sr = SpeechRecognizer.createSpeechRecognizer(ctx).also { it.setRecognitionListener(this) }
         listen()
     }
 
@@ -53,6 +60,9 @@ class VoiceListener(
         if (!running) return
         try {
             sr?.startListening(intent)
+        } catch (_: SecurityException) {
+            running = false
+            onState(State.UNAVAILABLE)
         } catch (e: Exception) {
             onState(State.ERROR)
             restart(600)
