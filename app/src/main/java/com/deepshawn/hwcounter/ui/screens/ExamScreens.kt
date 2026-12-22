@@ -277,10 +277,11 @@ fun ExamInfoDialog(initial: Exam?, subjects: List<String>, onDismiss: () -> Unit
         show = true, title = if (initial == null) "新建考试" else "编辑考试", onDismiss = onDismiss,
         confirmText = "保存", confirmEnabled = title.isNotBlank() && fullV != null,
         onConfirm = {
+            val maxScore = fullV ?: return@HyperDialog
             val base = initial ?: Exam(title = title.trim())
             // 保留原来的时分，只改日期
             val keep = initial?.let { it.date - startOfDay(it.date) } ?: (System.currentTimeMillis() - startOfDay(System.currentTimeMillis()))
-            onSave(base.copy(title = title.trim(), subject = subject.trim(), fullScore = fullV!!, date = day + keep, autoScore = auto, skipAnalysis = skip))
+            onSave(base.copy(title = title.trim(), subject = subject.trim(), fullScore = maxScore, date = day + keep, autoScore = auto, skipAnalysis = skip))
         },
     ) {
         TextField(title, { title = it }, label = "考试名称，如：期中考试", singleLine = true, modifier = Modifier.fillMaxWidth())
@@ -346,7 +347,13 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
     val prev = remember(c, e) { c.previousExam(e) }
     val prevRanks = remember(prev) { prev?.ranks().orEmpty() }
     val rules = data.settings.rules.exam
-    val analysis = remember(c, e, rules) { c.examAnalysis(e, rules) }
+    val comparison = remember(st, e.fullScore, prev, c.students) {
+        if (prev == null || st.count == 0 || e.fullScore <= 0) return@remember ""
+        val previous = prev.stat(c.students)
+        if (previous.count == 0) return@remember ""
+        val diff = st.avg / e.fullScore - previous.avg / prev.fullScore
+        " · 比上次（${prev.title}）平均${if (diff >= 0) "高" else "低"} ${pctText(kotlin.math.abs(diff).toFloat())}"
+    }
     val rows = remember(e, c.students, sort) {
         val withScore = c.students.filter { it.id in e.scores }
         val rest = c.students.filter { it.id !in e.scores }
@@ -422,8 +429,7 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
                     Num("低分率", pctText(st.lowRate.toFloat()), Modifier.weight(1f))
                 }
                 Text(
-                    "${st.count} 人有成绩" + (if (st.absent > 0) " · ${st.absent} 人缺考" else "") + (if (st.missing > 0) " · ${st.missing} 人未录入" else "") + " · 标准差 ${st.std.fmt()}" +
-                        (prev?.takeIf { it.fullScore > 0 && e.fullScore > 0 }?.let { p -> val ps = p.stat(c.students); " · 比上次（${p.title}）平均${if (st.avg / e.fullScore >= ps.avg / p.fullScore) "高" else "低"} ${pctText(kotlin.math.abs(st.avg / e.fullScore - ps.avg / p.fullScore).toFloat())}" } ?: ""),
+                    "${st.count} 人有成绩" + (if (st.absent > 0) " · ${st.absent} 人缺考" else "") + (if (st.missing > 0) " · ${st.missing} 人未录入" else "") + " · 标准差 ${st.std.fmt()}" + comparison,
                     fontSize = 12.sp, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                     textAlign = TextAlign.Center,
                 )
@@ -437,7 +443,13 @@ fun ExamDetailScreen(vm: AppViewModel, data: AppData, examId: String) {
                         Text("分布、对比、走势、名单 ›", fontSize = 13.sp, color = colors.primary)
                     }
                     Spacer(Modifier.height(10.dp))
-                    com.deepshawn.hwcounter.ui.examanalysis.FindingList(analysis.findings.take(3))
+                    // 刚保存的空考试先显示录入提示，避免在跳转时为预览生成完整报告。
+                    if (e.scores.isEmpty() && e.fullScore.isFinite() && e.fullScore > 0) {
+                        Text("录入成绩后可查看本场分布和同科对比。", fontSize = 14.sp, color = colors.onSurfaceVariantSummary)
+                    } else {
+                        val findings = remember(c, e, rules) { c.examAnalysis(e, rules).findings.take(3) }
+                        com.deepshawn.hwcounter.ui.examanalysis.FindingList(findings)
+                    }
                 }
             }
         }

@@ -331,12 +331,14 @@ fun SchoolClass.examAnalysis(exam: Exam, rules: ExamRules): ExamAnalysis {
         .let { if (subject.isEmpty() || it.size < 2) emptyList() else it }
 
     // —— 个人发挥：相对全班的位置与自己以往比较 ——
-    val history = sameSubject.filter { it.date < exam.date }.sortedBy { it.date }.map { Sample(it, roster) }.filter { it.avgPct != null }
     val selfDelta = HashMap<String, Pair<Double, Int>>()
-    if (avgPct != null) for (s in roster) {
-        val now = cur.pct(cur.scores[s.id]) ?: continue
-        val past = history.mapNotNull { h -> h.pct(h.scores[s.id])?.let { it - h.avgPct!! } }.takeLast(5)
-        if (past.size >= 2) selfDelta[s.id] = (now - avgPct - past.average()) to past.size
+    if (avgPct != null) {
+        val history = sameSubject.filter { it.date < exam.date }.sortedBy { it.date }.map { Sample(it, roster) }.filter { it.avgPct != null }
+        for (s in roster) {
+            val now = cur.pct(cur.scores[s.id]) ?: continue
+            val past = history.mapNotNull { h -> h.pct(h.scores[s.id])?.let { it - h.avgPct!! } }.takeLast(5)
+            if (past.size >= 2) selfDelta[s.id] = (now - avgPct - past.average()) to past.size
+        }
     }
     val form = if (selfDelta.isEmpty()) null else {
         val items = ordered.mapNotNull { s -> selfDelta[s.id]?.let { ExamAnalysis.FormItem(s, it.first, it.second) } }
@@ -453,8 +455,9 @@ internal fun examFindings(a: ExamAnalysis): List<ExamAnalysis.Finding> = buildLi
         val big = c.shifts[5] + c.shifts[6]; val drop = c.shifts[0] + c.shifts[1]
         if (big + drop > 0) add(if (big > drop) good else if (drop > big) warn else info, "$big 人提高 8 个百分点以上，$drop 人下降 8 个百分点以上。")
     }
-    if (a.trend.size >= 3) {
-        val now = a.trend.last { it.current }
+    // 新建、全员缺考或清空成绩时，走势可以有多场历史成绩，却没有本场数据点。
+    val now = a.trend.lastOrNull { it.current }
+    if (a.trend.size >= 3 && now != null) {
         val subject = a.exam.subject.trim()
         if (a.trend.all { it.current || it.pct < now.pct - ExamAnalysis.EPS }) add(good, "本场是近 ${a.trend.size} 场${subject}考试中平均得分率最高的一次。")
         else if (a.trend.all { it.current || it.pct > now.pct + ExamAnalysis.EPS }) add(warn, "本场是近 ${a.trend.size} 场${subject}考试中平均得分率最低的一次。")

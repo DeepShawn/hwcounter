@@ -20,6 +20,36 @@ class ExamAnalysisTest {
         return SchoolClass(name = "一班", students = st, exams = exams, assignments = hw)
     }
 
+    @Test fun savingAnEmptyExamKeepsHistoryWithoutRankingTheNewExam() {
+        val c = cls()
+        val exam = Exam(title = "月考4", subject = "数学", date = 40 * day)
+        for (prior in 0..3) {
+            val saved = c.copy(exams = c.exams.take(prior)).upsertExam(exam)
+            val a = saved.examAnalysis(saved.exams.last(), ExamRules())
+            assertEquals(0, a.summary.count)
+            assertEquals(c.students.size, a.participation.missing)
+            assertEquals(if (prior >= 2) prior else 0, a.trend.size)
+            assertTrue(a.trend.none { it.current })
+            assertTrue(a.findings.any { "还没有有效成绩" in it.text })
+            assertTrue(a.findings.none { "本场是近" in it.text })
+        }
+    }
+
+    @Test fun enteringAndClearingTheOnlyScoreUpdatesTheCurrentTrendPoint() {
+        val c = cls()
+        val exam = Exam(title = "月考4", subject = "数学", date = 40 * day, scores = mapOf("s0" to 0.0))
+        val saved = c.upsertExam(exam)
+        val scored = saved.examAnalysis(exam, ExamRules())
+        assertEquals(0.0, scored.trend.single { it.current }.pct, 0.0)
+        assertTrue(scored.findings.any { "平均得分率最低" in it.text })
+
+        val absent = exam.copy(scores = emptyMap(), absent = c.students.map { it.id })
+        val updated = saved.upsertExam(absent).examAnalysis(absent, ExamRules())
+        assertEquals(c.students.size, updated.participation.absent)
+        assertEquals(c.exams, updated.trend.map { it.exam })
+        assertTrue(updated.findings.none { "本场是近" in it.text })
+    }
+
     @Test fun quantilesDifficultyDiscrimination() {
         assertEquals(2.5, Analytics.quantile(listOf(1.0, 2.0, 3.0, 4.0), 0.5), 1e-9)
         assertEquals(1.75, Analytics.quantile(listOf(1.0, 2.0, 3.0, 4.0), 0.25), 1e-9)
