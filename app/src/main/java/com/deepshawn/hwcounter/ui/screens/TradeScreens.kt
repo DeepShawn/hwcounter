@@ -620,15 +620,9 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                             else StepButton("+", increase)
                         }
                     }
-                    // 快捷数量：买入按现金，卖出按持仓，做空按保证金（2 倍空头市值）
-                    val quick: List<Pair<String, Long>> = when {
-                        side == "buy" && h < 0 -> listOf("平一半" to (-h + 1) / 2, "全部平空" to -h)
-                        side == "buy" -> listOf(4, 3, 2, 1).map { k -> (if (k == 1) "全仓" else "1/$k") to (cash / k / usePx).toLong() }
-                        h > 0 -> listOf(4, 2, 1).map { k -> (if (k == 1) "全部" else "1/$k") to (h / k) }
-                        else -> listOf(4, 2, 1).map { k -> (if (k == 1) "最多" else "1/$k") to (cash / 2 / k / usePx).toLong() }
-                    }
+                    val quick = remember(side, h, cash, usePx) { orderShortcuts(side, h, cash, usePx) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        quick.forEach { (t, n) ->
+                        quick.options.forEach { (t, n) ->
                             if (liquidOn()) {
                                 TextButton(
                                     t, { qtyText = n.toString() }, Modifier.weight(1f), enabled = n > 0,
@@ -641,6 +635,9 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                                 ) { Text(t, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (n > 0) colors.onSurface else colors.onSurfaceVariantSummary.copy(alpha = 0.5f), maxLines = 1) }
                             }
                         }
+                    }
+                    if (quick.capped) {
+                        Text("单笔上限 $maxOrderQuantityText 股，快捷比例按此上限计算。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                     }
                 }
             }
