@@ -487,8 +487,16 @@ const check = (ok, msg) => { console.log(`${ok ? '✓' : '✗'} ${msg}`); if (!o
   await p2.click('.chip:has-text("排行")'); check(await p2.isVisible('.trade-me:has-text("小明家长")'), '炒股：收益排行');
   await p2.click('.trade-card .btn1'); await p2.waitForSelector('.trade-sheet');
   await p2.click('.trade-list .an-row:has-text("张锦宇")'); await p2.waitForSelector('text=现价 80.00');
+  const orderQty = p2.locator('.trade-sheet input[placeholder="数量（股）"]');
+  check(await orderQty.inputValue() === '10', '炒股：默认 10 股');
+  for (const invalid of ['0', '-1', '1.5', '9007199254740993']) {
+    await orderQty.fill(invalid);
+    check(await p2.isDisabled('.trade-sheet .guide-btns .btn1'), '炒股：不提交无效或失去精度的股数 ' + invalid);
+  }
+  await orderQty.fill('12345678');
+  check(await p2.isVisible('.trade-sheet b:has-text("买入 12345678 股")'), '炒股：八位股数完整预览');
   await p2.click('.trade-sheet .guide-btns .btn1'); await p2.waitForSelector('text=已成交');
-  check(placed.length === 1 && placed[0].p_symbol === 'C:s0' && placed[0].p_side === 'buy' && placed[0].p_qty === 10 && placed[0].p_limit === undefined, '炒股：市价买入下单');
+  check(placed.length === 1 && placed[0].p_symbol === 'C:s0' && placed[0].p_side === 'buy' && placed[0].p_qty === 12345678 && placed[0].p_limit === undefined, '炒股：市价买入按原股数一次下单');
   await p2.click('.chip:has-text("持仓")'); await p2.click('.an-row.tap:has-text("张锦宇")'); await p2.waitForSelector('.trade-sheet');
   await p2.click('.trade-sheet .chip:has-text("限价")'); await p2.fill('.trade-sheet .acct input >> nth=1', '90');
   check(await p2.isVisible('.trade-sheet b:has-text("卖出 10 股")'), '持仓点开：默认卖出');

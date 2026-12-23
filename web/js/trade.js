@@ -233,7 +233,8 @@ function OrderSheet({ prices, init, cash, held, onClose, onDone }) {
   const [limitMode, setLimitMode] = useState(false); const [qty, setQty] = useState('10');
   const [limit, setLimit] = useState(init.p ? px(init.p).toFixed(2) : ''); const [kind, setKind] = useState('C');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  const q = parseInt(qty, 10) || 0; const lim = parseFloat(limit);
+  const q = /^\d+$/.test(qty) ? Number(qty) : 0; const lim = parseFloat(limit);
+  const qtyError = q < 1 ? '数量须为正整数' : !Number.isSafeInteger(q) ? '股数过大，浏览器无法精确表示' : '';
   const h0 = sel ? held[sel.symbol] || 0 : 0; const p0 = sel ? px(sel) : 0;
   const action = side === 'buy' ? (h0 < 0 ? (q <= -h0 ? '买入平空' : '平空并买入') : '买入') : (h0 > 0 ? (q <= h0 ? '卖出' : '卖出并做空') : '卖出做空');
   const place = async () => {
@@ -252,12 +253,12 @@ function OrderSheet({ prices, init, cash, held, onClose, onDone }) {
       <div class="chips"><button class=${'chip' + (side === 'buy' ? ' on' : '')} onClick=${() => setSide('buy')}>买入</button><button class=${'chip' + (side === 'sell' ? ' on' : '')} onClick=${() => setSide('sell')}>${h0 > 0 ? '卖出' : '做空'}</button>
         <button class=${'chip' + (!limitMode ? ' on' : '')} onClick=${() => setLimitMode(false)}>市价</button><button class=${'chip' + (limitMode ? ' on' : '')} onClick=${() => setLimitMode(true)}>限价</button></div>
       ${h0 !== 0 && html`<div class="chips"><button class="chip" onClick=${() => { setSide(h0 > 0 ? 'sell' : 'buy'); setQty(String(Math.abs(h0))); }}>${h0 > 0 ? `全部卖出 ${h0}` : `全部平空 ${-h0}`}</button></div>`}
-      <div class="acct"><input inputmode="numeric" placeholder="数量（股）" value=${qty} onInput=${(e) => setQty(e.target.value.replace(/\D/g, '').slice(0, 7))} />
+      <div class="acct"><input inputmode="numeric" placeholder="数量（股）" value=${qty} onInput=${(e) => setQty(e.target.value)} />
         ${side === 'buy' && html`<div class="chips">${[4, 2, 1].map((k) => html`<button class="chip" onClick=${() => setQty(String(Math.max(1, Math.floor(cash / k / (limitMode && lim > 0 ? lim : p0)))))}>${k === 1 ? '全仓' : `1/${k} 仓`}</button>`)}</div>`}
         ${limitMode && html`<input inputmode="decimal" placeholder=${side === 'buy' ? '限价（股价 ≤ 限价时成交）' : '限价（股价 ≥ 限价时成交）'} value=${limit} onInput=${(e) => setLimit(e.target.value.replace(/[^\d.]/g, '').slice(0, 9))} />`}</div>
-      <p><b>${action} ${q} 股，约 ${m2(q * (limitMode && lim > 0 ? lim : p0))}</b>${limitMode ? '（挂单，到价自动成交，可撤单）' : '（按现价立即成交）'}</p>
+      ${qtyError ? html`<div class="acct-err">${qtyError}</div>` : html`<p><b>${action} ${q} 股，约 ${m2(q * (limitMode && lim > 0 ? lim : p0))}</b>${limitMode ? '（挂单，到价自动成交，可撤单）' : '（按现价立即成交）'}</p>`}
       ${err && html`<div class="acct-err">${err}</div>`}
-      <div class="guide-btns"><button class="btn2" onClick=${() => setSel(null)}>换一只</button><button class="btn1" disabled=${busy || q < 1 || (limitMode && !(lim > 0))} onClick=${place}>${busy ? '提交中…' : action}</button></div>`}
+      <div class="guide-btns"><button class="btn2" onClick=${() => setSel(null)}>换一只</button><button class="btn1" disabled=${busy || !!qtyError || (limitMode && !(lim > 0))} onClick=${place}>${busy ? '提交中…' : action}</button></div>`}
   </div></div>`;
 }
 

@@ -540,7 +540,7 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
         val usePx = estimatedOrderPrice(px, side, limit?.takeIf { it > 0.0 && it <= 100_000.0 })
         val est = qty * usePx
         val action = when {
-            side == "buy" && h < 0 -> if (qty <= -h) "买入平空" else "平空并买入"
+            side == "buy" && h < 0 -> if (qty <= 0 || -qty >= h) "买入平空" else "平空并买入"
             side == "buy" -> "买入"
             h > 0 -> if (qty <= h) "卖出" else "卖出并做空"
             else -> "卖出做空"
@@ -611,18 +611,18 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                     Column {
                         Text("数量（股）", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariantSummary, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val decrease = { qtyText = (qty.coerceIn(1, maxOrderQuantity + 1) - 1).coerceAtLeast(1).toString() }
-                            val increase = { qtyText = (qty.coerceIn(0, maxOrderQuantity - 1) + 1).toString() }
+                            val decrease = { qtyText = stepOrderQuantity(qty, increase = false).toString() }
+                            val increase = { qtyText = stepOrderQuantity(qty, increase = true).toString() }
                             val liquid = liquidOn()
                             if (!liquid) StepButton("−", decrease)
                             FormField(qtyText, { qtyText = it }, "", null, Modifier.weight(1f).padding(horizontal = 10.dp), keyboard = KeyboardType.Number, imeAction = ImeAction.Done, inputDescription = "数量（股）", mono = true, fontSize = 22.sp, textAlign = TextAlign.Center)
-                            if (liquid) LgStepper(decrease, increase, canDecrease = qty > 1, canIncrease = qty < maxOrderQuantity)
+                            if (liquid) LgStepper(decrease, increase, canDecrease = qty > 1, canIncrease = qty < Long.MAX_VALUE)
                             else StepButton("+", increase)
                         }
                     }
                     val quick = remember(side, h, cash, usePx) { orderShortcuts(side, h, cash, usePx) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        quick.options.forEach { (t, n) ->
+                        quick.forEach { (t, n) ->
                             if (liquidOn()) {
                                 TextButton(
                                     t, { qtyText = n.toString() }, Modifier.weight(1f), enabled = n > 0,
@@ -635,9 +635,6 @@ fun TradeOrderScreen(vm: AppViewModel, data: AppData, symbol: String?, initialSi
                                 ) { Text(t, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = if (n > 0) colors.onSurface else colors.onSurfaceVariantSummary.copy(alpha = 0.5f), maxLines = 1) }
                             }
                         }
-                    }
-                    if (quick.capped) {
-                        Text("单笔上限 $maxOrderQuantityText 股，快捷比例按此上限计算。", fontSize = 12.sp, color = colors.onSurfaceVariantSummary)
                     }
                 }
             }

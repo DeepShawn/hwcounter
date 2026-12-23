@@ -313,7 +313,11 @@ begin
   insert into public.hw_trades (user_id, admin_id, symbol, side, qty, price, amount, realized, cash_after, order_id)
   values (p_user, p_admin, p_symbol, p_side, p_qty, p_price, p_qty * p_price, realized, newcash, p_order);
   return null;
-exception when raise_exception then
+exception
+when numeric_value_out_of_range then
+  -- 只回滚当前委托，避免超出存储精度的挂单阻塞后续撮合。
+  return '持仓或金额超出可记录范围';
+when raise_exception then
   if sqlerrm = 'HW_MARGIN' then return '资金不足（做空需要保留 2 倍空头市值的现金）'; end if;
   raise;
 end $$;
@@ -327,7 +331,7 @@ begin
   if uid is null then raise exception 'NOT_AUTHENTICATED' using errcode = '28000'; end if;
   if adm is null then raise exception '只有普通用户能交易（或账号已停用）'; end if;
   if p_side not in ('buy', 'sell') then raise exception '方向不对'; end if;
-  if p_qty < 1 or p_qty > 1000000 then raise exception '数量要在 1 到 1000000 之间'; end if;
+  if p_qty is null or p_qty < 1 then raise exception '数量须为正整数'; end if;
   if p_limit is not null and (p_limit <= 0 or p_limit > 100000) then raise exception '限价不合理'; end if;
   select * into pr from public.hw_prices where admin_id = adm and symbol = p_symbol;
   if pr.symbol is null or not pr.active then raise exception '没有这只股票或已停牌'; end if;
