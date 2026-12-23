@@ -101,6 +101,40 @@ class AuthTradeShotsTest {
     @Test fun liquidUiOrderFormValidatesMarketAndLimitOrdersInLowPerformanceMode() =
         checkOrderForm(UiPrefs(onboarded = true, lowPerf = true, native = true))
 
+    @Test fun largeShortSaleInOriginalStyle() = checkLargeShortSale(liquid = false)
+
+    @Test fun largeShortSaleInLiquidUi() = checkLargeShortSale(liquid = true)
+
+    private fun checkLargeShortSale(liquid: Boolean) {
+        tradeFake = TradeData(
+            me = Trade.Me(role = "member", userId = "u1", cash = 143_881_559.33),
+            prices = listOf(Trade.Price("A:s0", "张锦宇", "A", price = 51.51)),
+        )
+        start(2, listOf(Route.Stats, Route.TradeOrder("A:s0", "sell")), UiPrefs(onboarded = true, native = liquid))
+        val list = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
+        list.performScrollToKey("form")
+        rule.onNode(hasText("单笔上限 1,000,000 股", substring = true)).assertExists()
+        for ((label, qty) in listOf("1/4" to 250000, "1/2" to 500000, "最多" to 1000000)) {
+            click(label)
+            rule.onNode(hasText(qty.toString()) and hasSetTextAction()).assertExists()
+        }
+        list.performScrollToKey("go")
+        rule.onNodeWithText("%,.2f".format(51_510_000.0)).assertExists()
+        rule.onNodeWithText("%,.2f".format(195_391_559.33)).assertExists()
+        rule.onNodeWithText("数量须为 1 至 1,000,000 股的整数").assertDoesNotExist()
+        rule.onNode(hasText("卖出做空 1000000 股") and hasClickAction()).assertIsEnabled()
+        if (liquid) save("native_short_sale_max")
+
+        list.performScrollToKey("type")
+        click("限价单")
+        list.performScrollToKey("form")
+        rule.onNode(hasContentDescription("限价") and hasSetTextAction()).performTextReplacement("100.00")
+        rule.onNode(hasText("单笔上限", substring = true)).assertDoesNotExist()
+        click("最多")
+        list.performScrollToKey("go")
+        rule.onNode(hasText("卖出做空 719407 股") and hasClickAction()).assertIsEnabled()
+    }
+
     private fun checkOrderForm(ui: UiPrefs) {
         tradeFake = TradeData(
             me = Trade.Me(role = "member", userId = "u1", cash = 100.0),
