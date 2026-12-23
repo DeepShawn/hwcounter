@@ -9,6 +9,8 @@ psql -q -v ON_ERROR_STOP=1 -f tests/mock_supabase.sql
 for f in schema.sql 002_public_preview.sql 003_trading.sql 004_parts/004_part1.sql 004_parts/004_part2.sql 004_parts/004_part3.sql; do
   psql -q -v ON_ERROR_STOP=1 -d hwtest -f "$f" >/dev/null
 done
+psql -q -v ON_ERROR_STOP=1 -d hwtest -f migrations/20261223012100_remove_order_share_cap.sql
+psql -q -v ON_ERROR_STOP=1 -d hwtest -f tests/order_quantity.sql
 out=$(psql -q -d hwtest -f tests/attack.sql 2>&1 | grep " = ")
 echo "$out"
 if echo "$out" | grep -q "(bad)"; then echo "有攻击没挡住"; exit 1; fi

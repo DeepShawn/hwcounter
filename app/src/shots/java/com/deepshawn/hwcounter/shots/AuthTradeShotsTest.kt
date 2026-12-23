@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -113,16 +114,16 @@ class AuthTradeShotsTest {
         start(2, listOf(Route.Stats, Route.TradeOrder("A:s0", "sell")), UiPrefs(onboarded = true, native = liquid))
         val list = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex))
         list.performScrollToKey("form")
-        rule.onNode(hasText("单笔上限 1,000,000 股", substring = true)).assertExists()
-        for ((label, qty) in listOf("1/4" to 250000, "1/2" to 500000, "最多" to 1000000)) {
+        rule.onNode(hasText("单笔上限", substring = true)).assertDoesNotExist()
+        for ((label, qty) in listOf("1/4" to 349159, "1/2" to 698318, "最多" to 1396637)) {
             click(label)
             rule.onNode(hasText(qty.toString()) and hasSetTextAction()).assertExists()
         }
         list.performScrollToKey("go")
-        rule.onNodeWithText("%,.2f".format(51_510_000.0)).assertExists()
-        rule.onNodeWithText("%,.2f".format(195_391_559.33)).assertExists()
-        rule.onNodeWithText("数量须为 1 至 1,000,000 股的整数").assertDoesNotExist()
-        rule.onNode(hasText("卖出做空 1000000 股") and hasClickAction()).assertIsEnabled()
+        rule.onNodeWithText("%,.2f".format(71_940_771.87)).assertExists()
+        rule.onNodeWithText("%,.2f".format(215_822_331.20)).assertExists()
+        rule.onNodeWithText("数量须为正整数").assertDoesNotExist()
+        rule.onNode(hasText("卖出做空 1396637 股") and hasClickAction()).assertIsEnabled()
         if (liquid) save("native_short_sale_max")
 
         list.performScrollToKey("type")
@@ -164,11 +165,15 @@ class AuthTradeShotsTest {
         checkButton("卖出 10 股", true)
         list.performScrollToKey("form")
         rule.onNode(hasText("10") and hasSetTextAction()).performTextReplacement("1000001")
-        checkButton("卖出并做空 1000001 股", false)
-        val quantityError = rule.onNodeWithText("数量须为 1 至 1,000,000 股的整数")
+        checkButton("卖出并做空 1000001 股", true)
+        list.performScrollToKey("form")
+        rule.onNode(hasText("1000001") and hasSetTextAction()).performTextReplacement("0")
+        list.performScrollToKey("go")
+        rule.onAllNodes(hasText("卖出") and hasClickAction()).onLast().assertIsNotEnabled()
+        val quantityError = rule.onNodeWithText("数量须为正整数")
         quantityError.assertExists()
         list.performScrollToKey("form")
-        rule.onNode(hasText("1000001") and hasSetTextAction()).performTextReplacement("1")
+        rule.onNode(hasText("0") and hasSetTextAction()).performTextReplacement("1")
         checkButton("卖出 1 股", true)
         quantityError.assertDoesNotExist()
         if (ui.lowPerf) save("native_trade_order_light")
